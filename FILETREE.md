@@ -24,6 +24,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CommandManager_Bets.cs     .call .put .options: leveraged bets, payout tables, settled-bet announcements
     CommandManager_Property.cs .property .buyproperty .sellproperty .autosell
     CommandManager_Economy.cs  leaderboard, net worth graphs, .donate, .jackpot, .stats
+    CommandManager_Seasons.cs  .seasons: archived seasons (list, leaderboard, a player's stats)
     CommandManager_PowerUps.cs .pu: power-ups, catalog, using one
     CommandManager_Cards.cs    gangs: .pack (.cardpull), .gang (.card), .train, .fuse, .scrap and their buttons
     CommandManager_Attacks.cs  .attacks: recap of the latest attacks on you
@@ -66,6 +67,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
       Card.cs CardDeck.cs DiceRoller.cs RouletteBet.cs
       Cards/                   BattlePerson (rarity + level, foil bonus = Power), GangRules (packs, crew, fuse, scrap, battle cries), CardNamer, CardTraits (rarity/foil rolls), CardLevels (power, XP, training)
   Services/
+    SeasonArchive.cs           reads and writes the leaderboard_season<N>.json archives (worth, ranking, summaries)
     CoinService.cs             accounts, interest, leaderboard, top account
     RaffleService.cs           hourly rubber-banded raffle; the power-up won goes off straight away (kept for `.pu use` if it can't)
     PropertyService.cs         houses: buy/sell with cash, rent, daily market step; buys back old apartments
@@ -125,7 +127,7 @@ Common/                        shared net10.0 lib
 
 WebAlerter/                    StrawmanChecker.cs, Models/StrawmanTrade.cs
 
-Tests/                         xunit: ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
+Tests/                         xunit: SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
 ```
 
 ## Where to look

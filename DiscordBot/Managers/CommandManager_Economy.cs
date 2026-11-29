@@ -122,22 +122,9 @@ namespace DiscordBot.Managers
 
         private async Task ArchiveLeaderboard(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
-            string fileNamePrefix = "leaderboard_season", fileNameExtension = ".json";
-            string fileNamePattern = "leaderboard_season*.json";
-            var fileNames = Directory.GetFiles(Directory.GetCurrentDirectory(), fileNamePattern);
-            int i = 1;
-            if (fileNames.Any())
-            {
-                string latestFileNameFullPath = fileNames.OrderByDescending(fn => fn).First();
-                string latestFileName = Path.GetFileName(latestFileNameFullPath);
-                i = 1 + int.Parse(latestFileName.Replace(fileNamePrefix, "").Replace(fileNameExtension, ""));
-            }
-            string fileName = fileNamePattern.Replace("*", i.ToString());
-            string path = Path.Combine(Directory.GetCurrentDirectory(), fileName);
-            var accounts = _coinService.GetAll();
-            File.WriteAllText(path, JsonConvert.SerializeObject(accounts));
-
-            await message.Channel.SendMessageAsync($"Season {i} archived.");
+            //numbered by the highest season so far (as a number: "season10" comes after "season9"), never over an existing file
+            int i = SeasonArchive.Save(_coinService.GetAll());
+            await message.Channel.SendMessageAsync($"Season {i} archived. `.seasons {i}` shows it.");
         }
 
         private async Task Prestige(DiscordSocketClient client, SocketMessage message, List<string> args)
@@ -409,6 +396,11 @@ namespace DiscordBot.Managers
 
         private async Task StatsComponent(SocketMessageComponent component, string action, string[] args)
         {
+            if (action == "season")
+            {
+                await SeasonStatsComponent(component, args);
+                return;
+            }
             if (action != "pick" || !ButtonOwner.TryRead(args, 0, out ulong accountId) || component.Data.Values.Count == 0)
             {
                 await ReplyPrivately(component, "That menu doesn't do anything any more.");

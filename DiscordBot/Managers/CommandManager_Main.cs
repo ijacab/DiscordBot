@@ -161,6 +161,8 @@ namespace DiscordBot.Managers
                 new Command("age", Age) { Description = "Displays age of your discord account", Syntax = "`.age`" },
                 new Command("remindme", AddReminder) { Syntax = "`.remindme \"reminder for something\" 6 hours`" },
                 new Command("roll", Roll) { Syntax = "`.roll 1 100`" },
+                new Command("seasons", Seasons) { Description = "Shows the seasons a bot admin archived with `.archiveleaderboard`: the list with each winner, a season's leaderboard, or one player's stats from it (the same pages as `.stats`). Stocks weren't saved in the archives, so worth is cash + property - debt.", Syntax = "`.seasons`, `.seasons 2`, `.seasons 2 me` or `.seasons 2 @person stocks`" },
+                new Command("season", Seasons) { Hidden = true, Syntax = "`.seasons`" },
                 new Command("archiveleaderboard", ArchiveLeaderboard) { Description = "Archives the leaderboard and resets the current one.", Syntax = ".archiveleaderboard", RequiresAdmin = true, Hidden = true },
                 new Command("start", Start, hidden: true, requiresAdmin: true),
                 new Command("stop", Stop, hidden: true, requiresAdmin: true),
