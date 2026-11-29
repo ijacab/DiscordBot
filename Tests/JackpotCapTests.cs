@@ -15,6 +15,9 @@ namespace Tests
         {
             var coins = new CoinService(new LocalFileService(), new AppSettings { PrestigeDisabled = true });
             coins.GetAll().Accounts.Clear();
+            coins.GetAll().JackpotCap = double.PositiveInfinity; //the test save may hold anything an earlier test left
+            coins.GetAll().JackpotBurned = 0;
+            coins.GetAll().JackpotPool = 0;
             for (int i = 0; i < cash.Length; i++)
                 coins.GetAll().Accounts.Add(new CoinAccount { UserId = (ulong)(i + 1), Name = $"p{i}", NetWorth = cash[i] });
             return coins;
@@ -48,15 +51,53 @@ namespace Tests
         }
 
         [Fact]
-        public void AFallingCap_TrimsTheExistingPool()
+        public void AFallingCap_TrimsThePool_OnlyOnceTheHighReadingIsAnHourOld()
         {
             var coins = Make(1_000_000);
             coins.UpdateJackpotCap(a => a.NetWorth);
             coins.AddToJackpot(150_000);
-            coins.GetAll().Accounts[0].NetWorth = 500_000;
-            double burned = coins.UpdateJackpotCap(a => a.NetWorth);
+            coins.GetAll().Accounts[0].NetWorth = 500_000; //a dip in wealth
+            for (int i = 0; i < CoinService.JackpotWealthReadings - 1; i++)
+                Assert.Equal(0, coins.UpdateJackpotCap(a => a.NetWorth)); //the pool keeps its money while the high reading is inside the hour
+            Assert.Equal(150_000, coins.JackpotPool);
+            Assert.Equal(200_000, coins.JackpotCap);
+
+            double burned = coins.UpdateJackpotCap(a => a.NetWorth); //the high reading has aged out
             Assert.Equal(100_000, coins.JackpotPool);
             Assert.Equal(50_000, burned);
+        }
+
+        [Fact]
+        public void AnUnusableReading_LeavesTheCapAndPoolAlone()
+        {
+            var coins = Make(1_000_000);
+            coins.UpdateJackpotCap(a => a.NetWorth);
+            coins.AddToJackpot(150_000);
+            Assert.Equal(0, coins.UpdateJackpotCap(a => double.NaN));
+            Assert.Equal(0, coins.UpdateJackpotCap(a => -5_000)); //everyone in debt
+            Assert.Equal(0, coins.UpdateJackpotCap(a => double.PositiveInfinity));
+            Assert.Equal(150_000, coins.JackpotPool);
+            Assert.Equal(200_000, coins.JackpotCap);
+        }
+
+        [Fact]
+        public void PayoutsAndShares_WorkOnACappedPool()
+        {
+            var coins = Make(1_000_000);
+            coins.UpdateJackpotCap(a => a.NetWorth);
+            coins.AddToJackpot(1_000_000);
+            Assert.Equal(60_000, coins.TakeFromJackpot(0.30));
+            Assert.Equal(140_000, coins.JackpotPool);
+            Assert.Equal(40_000, coins.RemoveFromJackpot(40_000));
+            Assert.Equal(100_000, coins.JackpotPool);
+        }
+
+        [Fact]
+        public void AnOldSaveWithoutBurned_LoadsAsZero()
+        {
+            var loaded = Newtonsoft.Json.JsonConvert.DeserializeObject<CoinAccounts>("{\"Accounts\":[],\"JackpotPool\":12345.5}");
+            Assert.Equal(12345.5, loaded.JackpotPool);
+            Assert.Equal(0, loaded.JackpotBurned);
         }
 
         [Fact]

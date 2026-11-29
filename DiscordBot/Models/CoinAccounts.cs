@@ -37,6 +37,9 @@ namespace DiscordBot.Models
         }
         private double _jackpotPool;
 
+        /// <summary>Trims the pool to the cap (after the cap fell), burning the excess.</summary>
+        public void ClampJackpotPool() => JackpotPool = _jackpotPool;
+
         /// <summary>The most the pool may hold (<c>CoinService.JackpotWealthShareCap</c> of all player wealth), set every minute. Not saved; unlimited until first worked out.</summary>
         [Newtonsoft.Json.JsonIgnore] public double JackpotCap { get; set; } = double.PositiveInfinity;
         /// <summary>Everything that was sent to a full jackpot and burned, in total since the first cap.</summary>

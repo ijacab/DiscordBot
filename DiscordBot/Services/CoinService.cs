@@ -40,15 +40,30 @@ namespace DiscordBot.Services
         /// </summary>
         public const double JackpotWealthShareCap = 0.20;
 
-        /// <summary>Works the cap out from everyone's worth and trims the pool to it. Returns what was burned by this call.</summary>
+        /// <summary>How many minute readings of total wealth the cap looks back over: it follows the highest of the last hour, so a dip doesn't burn the pool.</summary>
+        public const int JackpotWealthReadings = 60;
+        private readonly System.Collections.Generic.Queue<double> _wealthReadings = new System.Collections.Generic.Queue<double>();
+
+        /// <summary>
+        /// Works the cap out from everyone's worth and trims the pool to it. Returns what was burned by this call. The wealth used is the highest
+        /// reading in the last <see cref="JackpotWealthReadings"/> calls (an hour of minute loops), so a passing dip (a big sale's price impact,
+        /// the daily property step) doesn't burn pool money that wouldn't come back; a lasting fall in wealth does lower the cap after the hour.
+        /// An unusable reading (no accounts, nothing positive, not a number) leaves the cap and the pool alone.
+        /// </summary>
         public double UpdateJackpotCap(Func<CoinAccount, double> totalWorthOf)
         {
             var accounts = _coinAccounts.Accounts.ToList();
             if (accounts.Count == 0) return 0;
             double wealth = accounts.Sum(a => Math.Max(0, totalWorthOf(a)));
+            if (!double.IsFinite(wealth) || wealth <= 0) return 0;
+
+            _wealthReadings.Enqueue(wealth);
+            while (_wealthReadings.Count > JackpotWealthReadings) _wealthReadings.Dequeue();
+            double basis = _wealthReadings.Max();
+
             double before = _coinAccounts.JackpotBurned;
-            _coinAccounts.JackpotCap = Math.Floor(Math.Max(0, wealth) * JackpotWealthShareCap);
-            _coinAccounts.JackpotPool = _coinAccounts.JackpotPool; //trims it if the cap fell
+            _coinAccounts.JackpotCap = Math.Floor(basis * JackpotWealthShareCap);
+            _coinAccounts.ClampJackpotPool();
             return _coinAccounts.JackpotBurned - before;
         }
 
@@ -282,6 +297,7 @@ namespace DiscordBot.Services
             var best = new Dictionary<ulong, WorthRecord>(_coinAccounts.AllTimeBest); //records survive a new season
             bool faces = _coinAccounts.CardFaceRepairDone; //a one-off fix, not part of a season
             _coinAccounts = new CoinAccounts { CarriedGangs = carried, AllTimeBest = best, CardFaceRepairDone = faces };
+            _wealthReadings.Clear(); //the new season's wealth starts fresh
             string content = Serialize();
             await _fileService.UpdateContent(_fileName, content);
         }
