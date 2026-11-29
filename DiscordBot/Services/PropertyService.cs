@@ -161,7 +161,7 @@ namespace DiscordBot.Services
                     data.PropertyTrendDirection = direction;
                     data.PropertyTrendDaysLeft = daysLeft;
                 }
-                MarketEvents.StepProperty(data, ref index);
+                if (eventHeadline != null) MarketEvents.JumpIndex(data, ref index); //house prices take the event's move the day it starts
                 data.PropertyIndex = index;
                 data.LastPropertyDay = today;
                 changed = true;

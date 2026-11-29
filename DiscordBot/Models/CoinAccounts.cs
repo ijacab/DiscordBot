@@ -134,14 +134,15 @@ namespace DiscordBot.Models
         public long NextCrisisAllowedDay { get; set; }
         /// <summary>Set when a crash ends, so stocks take their new level as their base on the next tick.</summary>
         public bool CrisisResetPending { get; set; }
-        /// <summary>The running market event (<see cref="MarketEvents"/>), 0 for none. Ids are saved, so they are never reused.</summary>
+        /// <summary>The market event that is on (<see cref="MarketEvents"/>), 0 for none. Ids are saved, so they are never reused.</summary>
         public int ActiveEventId { get; set; }
         public EventPhase EventPhase { get; set; } = EventPhase.None;
         public int EventDaysLeft { get; set; }
         /// <summary>How big the running event is next to its table (0.6 to 1.4), rolled when it starts.</summary>
         public double EventSize { get; set; } = 1;
-        /// <summary>Set when an event ends, so the stocks it moved take their new level as their base on the next tick.</summary>
-        public int EventResetId { get; set; }
+        /// <summary>An event that has started but whose move hasn't been put on the stocks yet (<c>StockService.ApplyPendingEvent</c>, which runs before the headline is posted), 0 for none.</summary>
+        public int PendingJumpId { get; set; }
+        public double PendingJumpSize { get; set; } = 1;
         /// <summary>The last event that started, so the same one doesn't come twice running.</summary>
         public int LastEventId { get; set; }
         /// <summary>The latest events that started (newest first, at most <see cref="MarketEvents.MaxRecent"/>), for `.news`.</summary>

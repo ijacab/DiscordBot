@@ -339,6 +339,9 @@ namespace DiscordBot.Managers
 
             await Safely("settled bets", () => AnnounceSettledBets(client));
 
+            //a market event that just started moves the stocks now, so its headline (next) is already in the prices
+            await Safely("market event", () => _stockService.ApplyPendingEvent());
+
             //market headlines when a crash starts, bottoms out, recovers or ends, in the last few channels money was used in
             await Safely("market news", async () =>
             {

@@ -185,8 +185,7 @@ namespace DiscordBot.Models
             if (Role == StockRole.Bond)
             {
                 //bonds don't round to the cent, or the small daily yield would be lost on every tick
-                //a market event can push the price (a rate cut, a bond sell-off); a bond has no base to be pulled back to, so it stays
-                double bondMoved = FairPrice * Math.Exp(BondGrowthPerHour * 24 / TicksPerDay + noise * BondNoise + drift.LogPerTick);
+                double bondMoved = FairPrice * Math.Exp(BondGrowthPerHour * 24 / TicksPerDay + noise * BondNoise);
                 PreviousPrice = Price;
                 FairPrice = Math.Max(MinPrice, bondMoved);
                 Impact *= ImpactDecayPerTick;

@@ -111,18 +111,10 @@ namespace DiscordBot.Services
                         coinChanged = true;
                     }
 
-                    if (data.EventResetId != 0)
-                    {
-                        //a market event has ended: the stocks it moved keep their new level
-                        MarketEvents.Rebase(_market.Stocks, data.EventResetId);
-                        data.EventResetId = 0;
-                        coinChanged = true;
-                    }
-
                     //one tick only, even if the bot was down for several periods
                     foreach (var stock in _market.Stocks)
                     {
-                        stock.ApplyTick(_random.NextDouble, MarketEvents.DriftFor(stock, data));
+                        stock.ApplyTick(_random.NextDouble, MarketCycle.DriftFor(stock, data.MarketPhase, data.CrisisSeverity));
                         stock.RecordHistory();
                     }
                     _market.LastTickSlot = slot;
@@ -313,8 +305,35 @@ namespace DiscordBot.Services
             }
         }
 
-        /// <summary>The crash or market event drift on a stock right now, which leveraged bets are priced with.</summary>
-        private MarketDrift CurrentDrift(Stock stock) => MarketEvents.DriftFor(stock, _coinService.GetAll());
+        /// <summary>The market-wide crash drift on a stock right now, which leveraged bets are priced with.</summary>
+        private MarketDrift CurrentDrift(Stock stock)
+        {
+            var data = _coinService.GetAll();
+            return MarketCycle.DriftFor(stock, data.MarketPhase, data.CrisisSeverity);
+        }
+
+        /// <summary>
+        /// Puts a market event that just started on the stocks as one jump (<see cref="MarketEvents.Jump"/>), then closes shorts the move broke.
+        /// Called every minute after the property step that starts events and before the headline is posted, so the news is already in the
+        /// price when anyone reads it. Kept in the saved coin data until done, so a restart in between loses nothing.
+        /// </summary>
+        public async Task ApplyPendingEvent()
+        {
+            lock (_lock)
+            {
+                var data = _coinService.GetAll();
+                if (data.PendingJumpId == 0) return;
+                var ev = MarketEvents.Find(data.PendingJumpId);
+                if (ev != null)
+                {
+                    MarketEvents.Jump(_market.Stocks, ev, data.PendingJumpSize);
+                    LiquidateBrokenShorts();
+                    Save();
+                }
+                data.PendingJumpId = 0;
+            }
+            await _coinService.Update();
+        }
 
         /// <summary>The live symbols in an event group, comma separated, for headlines. Empty when there are none.</summary>
         public string NamesOf(EventTarget target)
