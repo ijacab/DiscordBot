@@ -109,6 +109,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     RaidRules.cs               raid numbers: crew vs security + gang, guards, punching down, loot (hours of profit), stake, protection
     StockThread.cs             saved `.stocksthread` state: thread and board message ids per server
     MarketCycle.cs             rare market-wide crashes: phases, per-tick drift for stocks, property moves
+    MarketEvents.cs            random good/bad market events that hit some groups (stock tiers, crypto, gold, bonds, houses, businesses): catalog, state machine, drift
     PatchNotes.cs              one-line change log shown by .patchnotes
     ConvoModel.cs              `.convo` generator: word Markov chain over the scraped messages, "user: text" lines
     PowerUp.cs                 raffle power-up catalog and the buffs on accounts
@@ -127,7 +128,7 @@ Common/                        shared net10.0 lib
 
 WebAlerter/                    StrawmanChecker.cs, Models/StrawmanTrade.cs
 
-Tests/                         xunit: JackpotCapTests, SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
+Tests/                         xunit: MarketEventTests, JackpotCapTests, SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
 ```
 
 ## Where to look

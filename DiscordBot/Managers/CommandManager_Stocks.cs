@@ -48,7 +48,7 @@ namespace DiscordBot.Managers
             //gold and bonds barely move, so their flat lines are left off (their prices are in the list and `.stocks GOLD` still graphs them)
             await SendMarketChart(message, market.Stocks.Where(s => s.Role == StockRole.Normal));
 
-            string output = "";
+            string output = MarketEvents.StatusLine(_coinService.GetAll()) is string running ? running + "\n\n" : "";
             foreach (var tier in market.Stocks.Where(s => s.Role == StockRole.Normal).GroupBy(s => s.RiskTier).OrderBy(g => g.Key))
             {
                 output += tier.Key == Stock.CryptoTier ? $"**Tier {tier.Key} (crypto)**\n" : $"**Tier {tier.Key}**\n";
@@ -61,7 +61,7 @@ namespace DiscordBot.Managers
             var havens = market.Stocks.Where(s => s.Role != StockRole.Normal).ToList();
             if (havens.Count > 0)
             {
-                output += "**Safe havens** (not hit like normal stocks: gold rises in a crash, bonds pay a steady yield)\n";
+                output += "**Safe havens** (not hit like normal stocks: gold rises in a crash, bonds pay a steady yield, and a market event can still move them)\n";
                 foreach (var stock in havens)
                     output += StockRow(stock, stock.TypeEmoji);
                 output += "\n";
@@ -132,6 +132,20 @@ namespace DiscordBot.Managers
                 .WithImageUrl("attachment://stock.png")
                 .Build();
             await message.Channel.SendFileAsync(chart, "stock.png", embed: embed, components: StockTradeButtons(stock.Symbol));
+        }
+
+        /// <summary>`.news`: the market event running now and the latest ones, plus a note if a crash is under way.</summary>
+        private async Task News(DiscordSocketClient client, SocketMessage message, List<string> args)
+        {
+            var data = _coinService.GetAll();
+            var lines = new List<string>();
+            if (data.MarketPhase != CrisisPhase.None)
+                lines.Add(MarketCycle.RiskLine(data, 0, PropertyMarket.DayNumber(DateTime.UtcNow)));
+            lines.Add(MarketEvents.StatusLine(data) ?? "No market event is running right now. One starts about every 2 to 3 days (never during a crash).");
+            if (data.RecentEvents.Count > 0)
+                lines.Add("**Latest events**\n" + string.Join("\n", data.RecentEvents));
+            lines.Add("*Events move some investments and not others: stocks by risk tier, crypto, gold, bonds, houses and businesses. Each is good or bad news for different holdings.*");
+            await message.Channel.SendMessageAsync(string.Join("\n\n", lines));
         }
 
         private async Task StocksThread(DiscordSocketClient client, SocketMessage message, List<string> args)

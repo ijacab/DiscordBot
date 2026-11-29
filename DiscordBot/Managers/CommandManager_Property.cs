@@ -35,7 +35,8 @@ namespace DiscordBot.Managers
 
             string output = $"The market is {(data.PropertyTrendDirection > 0 ? "rising" : "falling")}. Prices drift about 2% a day in booms and busts of 4 to 8 days, " +
                 "with a random move on top each day that can be 10% to 30% or more on a shock day.\n" +
-                MarketCycle.RiskLine(data, _stockService.RiskyAssetShare(), PropertyMarket.DayNumber(DateTime.UtcNow)) + "\n\n";
+                MarketCycle.RiskLine(data, _stockService.RiskyAssetShare(), PropertyMarket.DayNumber(DateTime.UtcNow)) + "\n" +
+                (MarketEvents.StatusLine(data) is string running ? running + "\n" : "") + "\n";
             output += "**For sale** (price · rent or takings an hour after costs · security)\n";
             foreach (var type in PropertyCatalog.Buyable)
                 output += $"{type.Emoji} **{type.Name}** `{type.Words[0]}`: ${FormatHelper.GetCommaNumber(Math.Round(PropertyCatalog.Price(type.Kind, index)))} · " +

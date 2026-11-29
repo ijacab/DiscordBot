@@ -134,6 +134,18 @@ namespace DiscordBot.Models
         public long NextCrisisAllowedDay { get; set; }
         /// <summary>Set when a crash ends, so stocks take their new level as their base on the next tick.</summary>
         public bool CrisisResetPending { get; set; }
+        /// <summary>The running market event (<see cref="MarketEvents"/>), 0 for none. Ids are saved, so they are never reused.</summary>
+        public int ActiveEventId { get; set; }
+        public EventPhase EventPhase { get; set; } = EventPhase.None;
+        public int EventDaysLeft { get; set; }
+        /// <summary>How big the running event is next to its table (0.6 to 1.4), rolled when it starts.</summary>
+        public double EventSize { get; set; } = 1;
+        /// <summary>Set when an event ends, so the stocks it moved take their new level as their base on the next tick.</summary>
+        public int EventResetId { get; set; }
+        /// <summary>The last event that started, so the same one doesn't come twice running.</summary>
+        public int LastEventId { get; set; }
+        /// <summary>The latest events that started (newest first, at most <see cref="MarketEvents.MaxRecent"/>), for `.news`.</summary>
+        public List<string> RecentEvents { get; set; } = new List<string>();
         /// <summary>Every player's gang kept from last season, given back (at level 0) when their account is made again.</summary>
         public Dictionary<ulong, List<BattlePerson>> CarriedGangs { get; set; } = new Dictionary<ulong, List<BattlePerson>>();
         /// <summary>Set once every gang's cards that shared a face have been given new ones (<c>CommandManager.RepairDuplicateFacesOnce</c>).</summary>

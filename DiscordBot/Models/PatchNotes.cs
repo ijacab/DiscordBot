@@ -65,6 +65,7 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-07", "Market events: every 2-3 days news hits some investments, good or bad: growth stocks, crypto, gold, bonds, houses or businesses. A crash overrides them. `.news` shows the latest."),
             new PatchNote("2026-12-07", "The jackpot can no longer snowball: it holds at most 20% of all player wealth, and money that arrives when it is full is burned. `.jackpot` shows the cap."),
             new PatchNote("2026-12-07", "New `.seasons`: lists the archived seasons, `.seasons 2` shows that season's leaderboard, and `.seasons 2 me` your stats from it."),
             new PatchNote("2026-12-06", "Packs now cost 2% / 10% / 33% of your total worth, never less than before. `.portfolio` lists your property by type."),

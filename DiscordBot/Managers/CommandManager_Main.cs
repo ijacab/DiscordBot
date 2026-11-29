@@ -127,6 +127,8 @@ namespace DiscordBot.Managers
                 new Command("networth", NetWorthGraph) { Description = "Shows a graph of net worth (cash + stocks + property) over the last 30 days, sampled hourly. Add a time like `48h` or `7d` to show just that window, as on `.stocks`. Pass a user to see theirs, or `all` to put everyone on the same graph. Shorthand: `.nw`", Syntax = "`.networth`, `.networth 48h`, `.networth @person 7d` or `.networth all 24h`" },
                 new Command("nw", NetWorthGraph) { Description = "Shorthand for `.networth`.", Syntax = "`.nw`, `.nw 48h`, `.nw @person 7d` or `.nw all 24h`", Hidden = true },
                 new Command("donate", Donate) { Description = "Donate some of your money to someone else.", Syntax = "`.donate @person 1000`" },
+                new Command("news", News) { Description = "Shows the market event running now (booms and busts that hit some stocks, crypto, gold, bonds, houses or businesses and not others, good or bad, about one every 2 to 3 days) and the latest ones.", Syntax = "`.news`" },
+                new Command("events", News) { Hidden = true, Syntax = "`.news`" },
                 new Command("property", Property) { Description = "Lists every house and business for sale (shack to penthouse, food truck to bank) with price, hourly earnings and security, the market and today's crash risk, and what you own. Rent and takings are paid hourly.", Syntax = "`.property`" },
                 new Command("buyproperty", (c, m, a) => BuyProperty(c, m, a)) { Hidden = true, Syntax = "`.buy property`" },
                 new Command("sellproperty", SellProperty) { Hidden = true, Syntax = "`.sell property 1`" },
@@ -315,7 +317,7 @@ namespace DiscordBot.Managers
                 Safely("reminders", () => SendReminders(client)),
                 Safely("interest", () => _coinService.AddInterest()),
                 Safely("stock tick", () => _stockService.TickIfDue()),
-                Safely("property tick", () => _propertyService.TickIfDue(_stockService.RiskyAssetShare)));
+                Safely("property tick", () => _propertyService.TickIfDue(_stockService.RiskyAssetShare, _stockService.NamesOf)));
 
             //the .convo model loads in the background once after a start, and the first scrape of the server's history starts by itself
             await Safely("convo", () =>

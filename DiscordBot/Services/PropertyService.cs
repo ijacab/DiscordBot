@@ -121,9 +121,10 @@ namespace DiscordBot.Services
 
         /// <summary>Called every minute. Steps the market once a UTC day and pays rent for each hour that has passed and holding costs for each day.</summary>
         /// <param name="exposure">The share of player wealth in ordinary stocks and houses (0 to 1), which raises the crash chance. Only asked for on a day a crash could start.</param>
-        public Task TickIfDue(Func<double> exposure = null) => TickIfDue(DateTime.UtcNow, Random.Shared.NextDouble, exposure);
+        /// <param name="namesOf">The live symbols in a market event group, for its headline.</param>
+        public Task TickIfDue(Func<double> exposure = null, Func<EventTarget, string> namesOf = null) => TickIfDue(DateTime.UtcNow, Random.Shared.NextDouble, exposure, namesOf);
 
-        public async Task TickIfDue(DateTime now, Func<double> random, Func<double> exposure = null)
+        public async Task TickIfDue(DateTime now, Func<double> random, Func<double> exposure = null, Func<EventTarget, string> namesOf = null)
         {
             var data = _coinService.GetAll();
             long today = PropertyMarket.DayNumber(now);
@@ -143,6 +144,10 @@ namespace DiscordBot.Services
                 string headline = MarketCycle.AdvanceDay(data, today, random, exposure);
                 if (headline != null) _news.Add(headline);
 
+                //then the market event calendar (a crash cancels any running event)
+                string eventHeadline = MarketEvents.AdvanceDay(data, today, random, namesOf);
+                if (eventHeadline != null) _news.Add(eventHeadline);
+
                 double index = data.PropertyIndex;
                 if (data.MarketPhase != CrisisPhase.None)
                 {
@@ -156,6 +161,7 @@ namespace DiscordBot.Services
                     data.PropertyTrendDirection = direction;
                     data.PropertyTrendDaysLeft = daysLeft;
                 }
+                MarketEvents.StepProperty(data, ref index);
                 data.PropertyIndex = index;
                 data.LastPropertyDay = today;
                 changed = true;
@@ -197,6 +203,7 @@ namespace DiscordBot.Services
         /// </summary>
         public static void PayRentOneHour(CoinAccounts data, DateTime now, Func<double> random)
         {
+            double houseFactor = MarketEvents.HouseIncomeFactor(data), businessFactor = MarketEvents.BusinessIncomeFactor(data);
             foreach (var account in data.Accounts.Where(a => a.Properties.Count > 0).ToList())
             {
                 var squats = account.Running(PowerUpIds.Squatted, now).OrderBy(s => s.ExpiresAtTicks).ToList();
@@ -205,6 +212,8 @@ namespace DiscordBot.Services
                     double net = PropertyCatalog.TypeOf(property.Kind).IncomeSwing > 0
                         ? PropertyCatalog.SwungRent(property.Kind, data.PropertyIndex, random())
                         : PropertyCatalog.NetRentPerHour(property.Kind, data.PropertyIndex);
+                    //a market event can lift or cut what a house or a business earns
+                    net *= PropertyCatalog.TypeOf(property.Kind).IsBusiness ? businessFactor : houseFactor;
                     var squat = squats.FirstOrDefault(s => SquattedPropertyId(account, s) == property.Id);
                     var squatter = squat == null ? null : data.Accounts.FirstOrDefault(a => a.UserId == squat.BeneficiaryUserId);
                     DiscordBot.Models.Money.Credit(data, squatter ?? account, net);
