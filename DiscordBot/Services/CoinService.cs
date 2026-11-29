@@ -29,6 +29,28 @@ namespace DiscordBot.Services
         }
 
         public double JackpotPool => _coinAccounts.JackpotPool;
+        public double JackpotCap => _coinAccounts.JackpotCap;
+        public double JackpotBurned => _coinAccounts.JackpotBurned;
+
+        /// <summary>
+        /// The jackpot can hold at most this share of all player wealth (the sum of every positive total worth). It used to snowball without
+        /// limit: every lost bet, tax and debt repayment fed it, and a winner who re-bet the prize and lost fed it again. Money sent to a full
+        /// pool, and whatever a falling cap trims, is burned (<see cref="CoinAccounts.JackpotBurned"/>), which also takes money out of an economy
+        /// that pays every account $1,000 an hour.
+        /// </summary>
+        public const double JackpotWealthShareCap = 0.20;
+
+        /// <summary>Works the cap out from everyone's worth and trims the pool to it. Returns what was burned by this call.</summary>
+        public double UpdateJackpotCap(Func<CoinAccount, double> totalWorthOf)
+        {
+            var accounts = _coinAccounts.Accounts.ToList();
+            if (accounts.Count == 0) return 0;
+            double wealth = accounts.Sum(a => Math.Max(0, totalWorthOf(a)));
+            double before = _coinAccounts.JackpotBurned;
+            _coinAccounts.JackpotCap = Math.Floor(Math.Max(0, wealth) * JackpotWealthShareCap);
+            _coinAccounts.JackpotPool = _coinAccounts.JackpotPool; //trims it if the cap fell
+            return _coinAccounts.JackpotBurned - before;
+        }
 
         /// <summary>Adds a tax to the jackpot. It is saved with the next Update, which every tax-paying command already does.</summary>
         public void AddToJackpot(double amount)

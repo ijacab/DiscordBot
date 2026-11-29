@@ -360,6 +360,12 @@ namespace DiscordBot.Managers
 
             //after interest and stock ticks, so the hourly sample reflects both
             await Safely("net worth history", () => _coinService.RecordNetWorthHistory(_worth.TotalWorth));
+            //the jackpot is capped at a share of all player wealth; what's over is burned
+            await Safely("jackpot cap", async () =>
+            {
+                if (_coinService.UpdateJackpotCap(_worth.TotalWorth) > 0)
+                    await _coinService.Update();
+            });
             //all-time records are checked every minute, so a peak isn't lost between hourly samples
             await Safely("all-time records", async () =>
             {

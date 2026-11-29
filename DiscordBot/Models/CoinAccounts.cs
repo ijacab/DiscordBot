@@ -21,7 +21,26 @@ namespace DiscordBot.Models
         public List<string> TimesInterestPaidForList { get; set; } = new List<string>();//looks like e.g. "20210202", "20210203"
         public string LastNetWorthSampleHour { get; set; } //yyyyMMddHH (UTC) of the most recent net worth history sample
         /// <summary>Every tax collected (sell tax, donation tax) and every debt repayment. An all-in bet has a small chance to win the whole pool.</summary>
-        public double JackpotPool { get; set; }
+        public double JackpotPool
+        {
+            get => _jackpotPool;
+            set
+            {
+                //the pool can't pass its cap: whatever would go over is burned (a share of all player wealth, see CoinService.UpdateJackpotCap)
+                if (value > JackpotCap)
+                {
+                    JackpotBurned = Math.Round(JackpotBurned + (value - JackpotCap), 2);
+                    value = JackpotCap;
+                }
+                _jackpotPool = value;
+            }
+        }
+        private double _jackpotPool;
+
+        /// <summary>The most the pool may hold (<c>CoinService.JackpotWealthShareCap</c> of all player wealth), set every minute. Not saved; unlimited until first worked out.</summary>
+        [Newtonsoft.Json.JsonIgnore] public double JackpotCap { get; set; } = double.PositiveInfinity;
+        /// <summary>Everything that was sent to a full jackpot and burned, in total since the first cap.</summary>
+        public double JackpotBurned { get; set; }
 
         /// <summary>Sends incoming money to the account's debt first; what pays the debt goes into the jackpot. Returns what's left for cash.</summary>
         public double PayDebtFrom(CoinAccount account, double amount)
