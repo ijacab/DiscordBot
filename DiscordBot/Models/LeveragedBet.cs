@@ -111,7 +111,7 @@ namespace DiscordBot.Models
         private const int MaxCached = 4_000;
 
         private readonly record struct Key(string Symbol, int RiskTier, StockRole Role, bool IsCall, int Leverage, int Ticks, double Fair, double Base,
-            int Momentum, int Recovery, int MegaTicks, double MegaStep, double DriftLog, double DriftSwing, bool DriftReverts, double AnchorRatio);
+            int Momentum, int Recovery, int MegaTicks, double MegaStep, double DriftLog, double DriftSwing, bool DriftReverts, double AnchorRatio, int ToMidnight);
 
         private static readonly Dictionary<Key, double> _cache = new Dictionary<Key, double>();
         private static readonly object _lock = new object();
@@ -119,17 +119,26 @@ namespace DiscordBot.Models
         private static double AnchorRatio(Stock stock) =>
             stock.CrisisAnchor > 0 && stock.FairPrice > 0 ? Math.Round(stock.CrisisAnchor / stock.FairPrice, 3) : 0;
 
-        public static double ExpectedMultiple(Stock stock, bool isCall, int leverage, int ticks, MarketDrift drift)
+        /// <summary>The number of 5 minute ticks from <paramref name="utc"/> until the next UTC midnight, when a market event can jump prices.</summary>
+        public static int TicksToMidnight(DateTime utc) =>
+            (int)Math.Ceiling((utc.Date.AddDays(1) - utc).TotalMinutes / 5);
+
+        /// <param name="ticksToMidnight">
+        /// Ticks until the next UTC midnight, or -1 to leave market events out. A bet that crosses a midnight might see a market event's one-off jump
+        /// (<see cref="MarketEvents.RandomJumpLog"/>), which adds variance a payout floored at zero is worth money from, so the quote averages over it.
+        /// </param>
+        public static double ExpectedMultiple(Stock stock, bool isCall, int leverage, int ticks, MarketDrift drift, int ticksToMidnight = -1)
         {
             var key = new Key(stock.Symbol, stock.RiskTier, stock.Role, isCall, leverage, ticks, Math.Round(stock.FairPrice, 4), stock.BasePrice,
-                stock.MomentumTicks, stock.CrashRecoveryTicks, stock.MegaTicks, stock.MegaStep, drift.LogPerTick, drift.SwingScale, drift.AllowReversion, AnchorRatio(stock));
+                stock.MomentumTicks, stock.CrashRecoveryTicks, stock.MegaTicks, stock.MegaStep, drift.LogPerTick, drift.SwingScale, drift.AllowReversion, AnchorRatio(stock),
+                ticksToMidnight >= 0 && ticksToMidnight < ticks ? ticksToMidnight : -1);
             lock (_lock)
             {
                 if (_cache.TryGetValue(key, out double cached)) return cached;
             }
             int budget = stock.IsCrypto ? CryptoTickBudget : OrdinaryTickBudget;
             int paths = Math.Clamp(budget / ticks, MinPaths, MaxPaths);
-            double value = Simulate(stock, isCall, leverage, ticks, drift, paths, seed: 71_003 + ticks * 7 + leverage * 2 + (isCall ? 1 : 0));
+            double value = Simulate(stock, isCall, leverage, ticks, drift, paths, seed: 71_003 + ticks * 7 + leverage * 2 + (isCall ? 1 : 0), ticksToMidnight);
             lock (_lock)
             {
                 if (_cache.Count >= MaxCached) _cache.Clear();
@@ -139,7 +148,7 @@ namespace DiscordBot.Models
         }
 
         /// <summary>Average payout at close per dollar riding. Public so tests can check a quote against an independent run.</summary>
-        public static double Simulate(Stock stock, bool isCall, int leverage, int ticks, MarketDrift drift, int paths, int seed)
+        public static double Simulate(Stock stock, bool isCall, int leverage, int ticks, MarketDrift drift, int paths, int seed, int ticksToMidnight = -1)
         {
             var random = new Random(seed);
             Func<double> next = random.NextDouble;
@@ -158,8 +167,21 @@ namespace DiscordBot.Models
                 scratch.MegaTicks = stock.MegaTicks;
                 scratch.MegaStep = stock.MegaStep;
                 scratch.CrisisAnchor = entry * AnchorRatio(stock);
+                scratch.BasePrice = stock.BasePrice;
+                int midnight = ticksToMidnight;
                 for (int tick = 0; tick < ticks; tick++)
+                {
+                    if (tick == midnight)
+                    {
+                        //a market event may jump the price (and the base it is pulled back to) at midnight
+                        double factor = Math.Exp(MarketEvents.RandomJumpLog(scratch, next));
+                        scratch.FairPrice = Math.Max(scratch.FloorPrice, scratch.FairPrice * factor);
+                        scratch.BasePrice = Math.Max(scratch.FloorPrice, scratch.BasePrice * factor);
+                        if (scratch.CrisisAnchor > 0) scratch.CrisisAnchor = Math.Max(scratch.FloorPrice, scratch.CrisisAnchor * factor);
+                        midnight += Stock.TicksPerDay;
+                    }
                     scratch.ApplyTick(next, drift);
+                }
                 total += LeverageRules.Value(1, isCall, leverage, entry, scratch.FairPrice);
             }
             return total / paths;

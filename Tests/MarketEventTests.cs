@@ -1,4 +1,6 @@
-﻿using DiscordBot.Models;
+﻿using Common.Services;
+using DiscordBot;
+using DiscordBot.Models;
 using DiscordBot.Services;
 using System;
 using System.Collections.Generic;
@@ -85,12 +87,14 @@ namespace Tests
         public void RentAndTakingsChanges_CannotBeFarmedByBuyingAfterTheHeadline()
         {
             //buying costs 4.5% stamp duty and selling 3%: the extra a day of boosted takings pays at the biggest size stays under that
-            double dayOfTakings = 0.0085 * 0.88 * 24; //the dearest business's gross yield, less vacancy and the agency
+            //the best a business pays an hour per dollar of its price, after vacancy and the agency
+            double perHour = PropertyCatalog.Buyable.Where(t => t.IsBusiness).Max(t => PropertyCatalog.NetRentPerHour(t.Kind, 1.0) / PropertyCatalog.Price(t.Kind, 1.0));
+            double dayOfTakings = perHour * 24;
             foreach (var ev in MarketEvents.Catalog)
             {
                 double extra = Math.Max(ev.BusinessIncome - 1, 0) * (MarketEvents.MaxSize) * dayOfTakings * ev.RunDays;
                 Assert.True(extra < PropertyCatalog.StampDutyRate + PropertyCatalog.SellingCostRate, ev.Name);
-                double houseExtra = Math.Max(ev.HouseIncome - 1, 0) * MarketEvents.MaxSize * PropertyCatalog.HouseGrossYieldPerHour * 24 * ev.RunDays;
+                double houseExtra = Math.Max(ev.HouseIncome - 1, 0) * MarketEvents.MaxSize * PropertyCatalog.NetRentPerHour(PropertyKind.House, 1.0) / PropertyCatalog.Price(PropertyKind.House, 1.0) * 24 * ev.RunDays;
                 Assert.True(houseExtra < PropertyCatalog.StampDutyRate + PropertyCatalog.SellingCostRate, ev.Name);
             }
         }
@@ -295,19 +299,18 @@ namespace Tests
             Start(data, 5, size: 1); //housing boom: +12%
             double index = 1;
 
-            MarketEvents.JumpIndex(data, ref index);
+            MarketEvents.JumpIndex(MarketEvents.Find(data.PendingJumpId), data.PendingJumpSize, ref index);
 
             Assert.Equal(1.12, index, 6);
 
             var squeeze = new CoinAccounts();
             Start(squeeze, 13, size: MarketEvents.MaxSize);
             double tiny = PropertyCatalog.IndexFloor;
-            MarketEvents.JumpIndex(squeeze, ref tiny);
+            MarketEvents.JumpIndex(MarketEvents.Find(squeeze.PendingJumpId), squeeze.PendingJumpSize, ref tiny);
             Assert.True(tiny >= PropertyCatalog.IndexFloor);
 
-            var none = new CoinAccounts();
             double same = 1.3;
-            MarketEvents.JumpIndex(none, ref same);
+            MarketEvents.JumpIndex(null, 1, ref same);
             Assert.Equal(1.3, same);
         }
 
@@ -365,6 +368,8 @@ namespace Tests
             Assert.DoesNotContain("(null)", headline);
 
             Start(data, 11);
+            Assert.Null(MarketEvents.StatusLine(data)); //nobody sees the news before the prices have moved
+            data.PendingJumpId = 0;
             string line = MarketEvents.StatusLine(data);
             Assert.Contains("Accounting scandal", line);
             Assert.Contains("growth stocks -", line);
@@ -381,6 +386,100 @@ namespace Tests
             }
             Assert.Equal(MarketEvents.MaxRecent, data.RecentEvents.Count);
             Assert.StartsWith(DateTime.UnixEpoch.AddDays(Day + MarketEvents.MaxRecent + 2).ToString("d MMM"), data.RecentEvents[0]);
+        }
+
+        private static (StockService Stocks, CoinService Coins) Services()
+        {
+            var coins = new CoinService(new Common.Services.LocalFileService(), new AppSettings { PrestigeDisabled = true });
+            var stocks = new StockService(new Common.Services.LocalFileService(), coins);
+            stocks.ClearAll().Wait();
+            var data = coins.GetAll();
+            data.Accounts.Clear();
+            data.PendingJumpId = 0; data.ActiveEventId = 0; data.EventPhase = EventPhase.None; data.MarketPhase = CrisisPhase.None; data.PropertyIndex = 1;
+            data.RecentEvents.Clear();
+            return (stocks, coins);
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task ApplyPendingEvent_JumpsTheStocksAndHouses_ReturnsTheHeadline_AndOnlyOnce()
+        {
+            var (stocks, coins) = Services();
+            var data = coins.GetAll();
+            var market = stocks.GetMarket();
+            var growth = market.Stocks.First(s => MarketEvents.TargetOf(s) == EventTarget.Growth);
+            double before = growth.FairPrice;
+            Start(data, 2, size: 1); //growth boom +40%, but the house index doesn't move
+            double index = data.PropertyIndex;
+
+            string headline = await stocks.ApplyPendingEvent();
+
+            Assert.NotNull(headline);
+            Assert.Contains(growth.Symbol, headline);
+            Assert.Equal(0, data.PendingJumpId);
+            Assert.Equal(before * 1.4, growth.FairPrice, 1);
+            Assert.Equal(index, data.PropertyIndex);
+            Assert.Null(await stocks.ApplyPendingEvent()); //nothing pending any more
+            Assert.Equal(before * 1.4, growth.FairPrice, 1);
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task ApplyPendingEvent_MovesTheHouseIndex()
+        {
+            var (stocks, coins) = Services();
+            var data = coins.GetAll();
+            Start(data, 5, size: 1); //housing boom +12%
+
+            await stocks.ApplyPendingEvent();
+
+            Assert.Equal(1.12, data.PropertyIndex, 6);
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task ApplyPendingEvent_NeverJumpsTwice_EvenIfThePendingMarkerSurvivesARestart()
+        {
+            var (stocks, coins) = Services();
+            var data = coins.GetAll();
+            var crypto = stocks.GetMarket().Stocks.First(s => s.IsCrypto);
+            Start(data, 4, size: 1); //crypto mania +90%
+            long stamp = data.PendingJumpStamp;
+            double size = data.PendingJumpSize;
+            double before = crypto.FairPrice;
+            await stocks.ApplyPendingEvent();
+            double after = crypto.FairPrice;
+            Assert.True(after > before * 1.5);
+
+            //the coin data was lost before it saved the cleared marker: the same event is pending again, but the market remembers it
+            data.PendingJumpId = 4; data.PendingJumpSize = size; data.PendingJumpStamp = stamp;
+            await stocks.ApplyPendingEvent();
+
+            Assert.Equal(after, crypto.FairPrice);
+            Assert.Equal(0, data.PendingJumpId);
+        }
+
+        [Fact]
+        public void TheTimeToMidnight_IsCountedInFiveMinuteTicks()
+        {
+            Assert.Equal(Stock.TicksPerDay, LeveragePricer.TicksToMidnight(new DateTime(2026, 11, 29, 0, 0, 0, DateTimeKind.Utc)));
+            Assert.Equal(1, LeveragePricer.TicksToMidnight(new DateTime(2026, 11, 29, 23, 57, 0, DateTimeKind.Utc)));
+            Assert.Equal(12, LeveragePricer.TicksToMidnight(new DateTime(2026, 11, 29, 23, 0, 0, DateTimeKind.Utc)));
+        }
+
+        [Theory]
+        [InlineData(3, true, 10)]
+        [InlineData(4, false, 10)]
+        [InlineData(6, true, 5)]
+        public void ABetAcrossMidnight_StillKeepsTheHousesEdge_WithEventsInTheQuote(int tier, bool isCall, int leverage)
+        {
+            //the quote averages over a possible jump at midnight; an independent run with real random events must pay back about 95% of what's paid
+            var stock = Listing("X", tier);
+            int ticks = Stock.TicksPerDay; //24h
+            int toMidnight = 100;
+            double expected = LeveragePricer.ExpectedMultiple(stock, isCall, leverage, ticks, MarketDrift.None, toMidnight);
+            double riding = LeverageRules.RidingShare(expected);
+
+            double independent = LeveragePricer.Simulate(stock, isCall, leverage, ticks, MarketDrift.None, 40_000, seed: 424_242, toMidnight);
+
+            Assert.InRange(riding * independent, LeverageRules.HouseReturn - 0.02, LeverageRules.HouseReturn + 0.02);
         }
     }
 }

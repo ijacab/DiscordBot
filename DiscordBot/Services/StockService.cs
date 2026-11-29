@@ -312,34 +312,54 @@ namespace DiscordBot.Services
             return MarketCycle.DriftFor(stock, data.MarketPhase, data.CrisisSeverity);
         }
 
+        private string NamesOfLocked(EventTarget target) =>
+            string.Join(", ", _market.Stocks.Where(s => MarketEvents.TargetOf(s) == target).Select(s => s.Symbol).OrderBy(s => s));
+
         /// <summary>
-        /// Puts a market event that just started on the stocks as one jump (<see cref="MarketEvents.Jump"/>), then closes shorts the move broke.
-        /// Called every minute after the property step that starts events and before the headline is posted, so the news is already in the
-        /// price when anyone reads it. Kept in the saved coin data until done, so a restart in between loses nothing.
+        /// Puts a market event that just started on the stocks and the house index as one jump (<see cref="MarketEvents.Jump"/>), closes
+        /// shorts the move broke and returns the headline to post, or null when none is pending. Called right after the daily property step
+        /// that starts events, before anything else is posted, and the headline goes out after, so the news is already in the prices. The
+        /// stocks and their stamp are saved first, then the pending jump is cleared in the coin data; a restart between the two sees the stamp
+        /// and doesn't jump the stocks twice (the index only moves with the pending jump being cleared). The headline is built from the saved
+        /// pending event, so it survives a restart too.
         /// </summary>
-        public async Task ApplyPendingEvent()
+        public async Task<string> ApplyPendingEvent()
         {
+            string headline;
             lock (_lock)
             {
                 var data = _coinService.GetAll();
-                if (data.PendingJumpId == 0) return;
+                if (data.PendingJumpId == 0) return null;
                 var ev = MarketEvents.Find(data.PendingJumpId);
-                if (ev != null)
+                if (ev == null)
                 {
-                    MarketEvents.Jump(_market.Stocks, ev, data.PendingJumpSize);
-                    LiquidateBrokenShorts();
-                    Save();
+                    data.PendingJumpId = 0;
+                    headline = null;
                 }
-                data.PendingJumpId = 0;
+                else
+                {
+                    try
+                    {
+                        if (_market.LastEventJumpStamp != data.PendingJumpStamp)
+                        {
+                            MarketEvents.Jump(_market.Stocks, ev, data.PendingJumpSize);
+                            _market.LastEventJumpStamp = data.PendingJumpStamp; //in memory first, so a failed save is never followed by a second jump
+                            LiquidateBrokenShorts();
+                            Save();
+                        }
+                    }
+                    finally
+                    {
+                        double index = data.PropertyIndex;
+                        MarketEvents.JumpIndex(ev, data.PendingJumpSize, ref index);
+                        data.PropertyIndex = index;
+                        data.PendingJumpId = 0;
+                    }
+                    headline = MarketEvents.Headline(ev, data.PendingJumpSize, NamesOfLocked);
+                }
             }
             await _coinService.Update();
-        }
-
-        /// <summary>The live symbols in an event group, comma separated, for headlines. Empty when there are none.</summary>
-        public string NamesOf(EventTarget target)
-        {
-            lock (_lock)
-                return string.Join(", ", _market.Stocks.Where(s => MarketEvents.TargetOf(s) == target).Select(s => s.Symbol).OrderBy(s => s));
+            return headline;
         }
 
         /// <summary>A call or put quote: what share of what's paid rides at the leverage, and what it's expected to pay back.</summary>
@@ -363,6 +383,7 @@ namespace DiscordBot.Services
                 throw new BadInputException("Calls and puts run from 15m to 24h. Pick something in that range.");
             Stock copy;
             MarketDrift drift;
+            bool crashRunning;
             lock (_lock)
             {
                 var stock = _market.Find(symbol) ?? throw new BadInputException($"There's no stock called {symbol.ToUpper()}, dumbass. Check `.stocks`.");
@@ -370,9 +391,12 @@ namespace DiscordBot.Services
                     throw new BadInputException($"{stock.Symbol} is a safe haven. Nobody's gambling on bonds and gold, buy it with `.buy`.");
                 copy = JsonConvert.DeserializeObject<Stock>(JsonConvert.SerializeObject(stock));
                 drift = CurrentDrift(stock);
+                crashRunning = _coinService.GetAll().MarketPhase != CrisisPhase.None;
             }
             //simulated outside the lock so the market isn't held up
-            double expected = LeveragePricer.ExpectedMultiple(copy, isCall, leverage, LeverageRules.TicksFor(duration), drift);
+            //an event can start at midnight and jump the price, which a 24h bet is likely to cross: the quote averages over that (not during a crash, which blocks events)
+            double expected = LeveragePricer.ExpectedMultiple(copy, isCall, leverage, LeverageRules.TicksFor(duration), drift,
+                crashRunning ? -1 : LeveragePricer.TicksToMidnight(DateTime.UtcNow));
             return new BetQuote
             {
                 Stock = copy, IsCall = isCall, Leverage = leverage, Duration = duration,

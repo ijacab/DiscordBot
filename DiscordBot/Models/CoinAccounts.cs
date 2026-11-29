@@ -143,6 +143,8 @@ namespace DiscordBot.Models
         /// <summary>An event that has started but whose move hasn't been put on the stocks yet (<c>StockService.ApplyPendingEvent</c>, which runs before the headline is posted), 0 for none.</summary>
         public int PendingJumpId { get; set; }
         public double PendingJumpSize { get; set; } = 1;
+        /// <summary>Identifies the pending jump (<see cref="MarketEvents.StampOf"/>), so one that was already put on the stocks before a restart isn't applied twice.</summary>
+        public long PendingJumpStamp { get; set; }
         /// <summary>The last event that started, so the same one doesn't come twice running.</summary>
         public int LastEventId { get; set; }
         /// <summary>The latest events that started (newest first, at most <see cref="MarketEvents.MaxRecent"/>), for `.news`.</summary>

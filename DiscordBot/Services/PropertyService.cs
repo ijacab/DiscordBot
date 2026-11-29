@@ -121,10 +121,9 @@ namespace DiscordBot.Services
 
         /// <summary>Called every minute. Steps the market once a UTC day and pays rent for each hour that has passed and holding costs for each day.</summary>
         /// <param name="exposure">The share of player wealth in ordinary stocks and houses (0 to 1), which raises the crash chance. Only asked for on a day a crash could start.</param>
-        /// <param name="namesOf">The live symbols in a market event group, for its headline.</param>
-        public Task TickIfDue(Func<double> exposure = null, Func<EventTarget, string> namesOf = null) => TickIfDue(DateTime.UtcNow, Random.Shared.NextDouble, exposure, namesOf);
+        public Task TickIfDue(Func<double> exposure = null) => TickIfDue(DateTime.UtcNow, Random.Shared.NextDouble, exposure);
 
-        public async Task TickIfDue(DateTime now, Func<double> random, Func<double> exposure = null, Func<EventTarget, string> namesOf = null)
+        public async Task TickIfDue(DateTime now, Func<double> random, Func<double> exposure = null)
         {
             var data = _coinService.GetAll();
             long today = PropertyMarket.DayNumber(now);
@@ -145,8 +144,8 @@ namespace DiscordBot.Services
                 if (headline != null) _news.Add(headline);
 
                 //then the market event calendar (a crash cancels any running event)
-                string eventHeadline = MarketEvents.AdvanceDay(data, today, random, namesOf);
-                if (eventHeadline != null) _news.Add(eventHeadline);
+                //(it only starts the event: the stocks and houses jump, and the headline is built, in StockService.ApplyPendingEvent, before anyone sees it)
+                MarketEvents.AdvanceDay(data, today, random);
 
                 double index = data.PropertyIndex;
                 if (data.MarketPhase != CrisisPhase.None)
@@ -161,7 +160,6 @@ namespace DiscordBot.Services
                     data.PropertyTrendDirection = direction;
                     data.PropertyTrendDaysLeft = daysLeft;
                 }
-                if (eventHeadline != null) MarketEvents.JumpIndex(data, ref index); //house prices take the event's move the day it starts
                 data.PropertyIndex = index;
                 data.LastPropertyDay = today;
                 changed = true;

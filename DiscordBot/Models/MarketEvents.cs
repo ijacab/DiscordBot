@@ -215,11 +215,29 @@ namespace DiscordBot.Models
         }
 
         /// <summary>Moves the property index by the event that just started. The caller does this once, the day it starts.</summary>
-        public static void JumpIndex(CoinAccounts data, ref double index)
+        public static void JumpIndex(MarketEvent ev, double size, ref double index)
         {
-            var ev = Find(data.ActiveEventId);
             if (ev == null || ev.IndexMove == 0) return;
-            index = Math.Max(PropertyCatalog.IndexFloor, index * Math.Exp(IndexLog(ev, data.EventSize)));
+            index = Math.Max(PropertyCatalog.IndexFloor, index * Math.Exp(IndexLog(ev, size)));
+        }
+
+        /// <summary>Identifies the event that started on a day, saved with its pending jump.</summary>
+        public static long StampOf(long day, int eventId) => day * 1000 + eventId;
+
+        /// <summary>
+        /// About how often an event starts on a UTC day (one every 2.5 days or so, see <see cref="DailyChance"/>), for pricing bets that cross
+        /// midnight: the leveraged-bet pricer averages over the jump an event might add.
+        /// </summary>
+        public const double ApproxStartChancePerDay = 0.4;
+
+        /// <summary>One random day's jump on a stock for the bet pricer: nothing most days, else a random event at a random size (3 draws, always).</summary>
+        public static double RandomJumpLog(Stock stock, Func<double> random)
+        {
+            bool happens = random() < ApproxStartChancePerDay;
+            var ev = Catalog[Math.Min(Catalog.Count - 1, (int)(random() * Catalog.Count))];
+            double size = MinSize + (MaxSize - MinSize) * random();
+            var target = TargetOf(stock);
+            return happens && target != null ? TotalLog(ev, target.Value, size) : 0;
         }
 
         /// <summary>What houses' rent is multiplied by right now (1 when no event is running).</summary>
@@ -272,7 +290,8 @@ namespace DiscordBot.Models
             data.EventPhase = EventPhase.Running;
             data.EventDaysLeft = chosen.RunDays;
             data.EventSize = size;
-            data.PendingJumpSize = size; //set before the id, which is what is looked for
+            data.PendingJumpSize = size;
+            data.PendingJumpStamp = StampOf(day, chosen.Id);
             data.PendingJumpId = chosen.Id;
 
             data.RecentEvents.Insert(0, $"{DateOf(day):d MMM} · {chosen.Emoji} {chosen.Name}");
@@ -303,7 +322,7 @@ namespace DiscordBot.Models
             return $"{story}\n**Prices just moved:** {EffectsText(ev, size)}.{income} See `.news`.";
         }
 
-        private static string RunLength(MarketEvent ev) => ev.RunDays == 1 ? "day" : $"{ev.RunDays} days";
+        private static string RunLength(MarketEvent ev) => ev.RunDays == 1 ? "a day" : $"{ev.RunDays} days";
 
         private static string Percent(double move) => (move >= 0 ? "+" : "-") + (Math.Abs(move) * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "%";
 
@@ -326,10 +345,13 @@ namespace DiscordBot.Models
             return string.Join(", ", parts);
         }
 
-        /// <summary>One line for `.stocks`, `.property` and `.news` on the running event, or null when none is running.</summary>
+        /// <summary>
+        /// One line for `.stocks`, `.property` and `.news` on the latest event while it is on, or null when none is. Null too while its
+        /// jump hasn't been put on the stocks yet, so nobody sees the news before the prices have moved.
+        /// </summary>
         public static string StatusLine(CoinAccounts data)
         {
-            var ev = data.EventPhase == EventPhase.None ? null : Find(data.ActiveEventId);
+            var ev = data.EventPhase == EventPhase.None || data.PendingJumpId != 0 ? null : Find(data.ActiveEventId);
             if (ev == null) return null;
             int days = Math.Max(1, data.EventDaysLeft);
             string income = ev.HouseIncome != 1 || ev.BusinessIncome != 1

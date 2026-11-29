@@ -65,6 +65,8 @@ namespace DiscordBot.Models
         public Dictionary<ulong, List<string>> RecentSettled { get; set; } = new Dictionary<ulong, List<string>>();
         /// <summary>Number of 5 minute periods since the unix epoch that prices were last updated for.</summary>
         public long LastTickSlot { get; set; }
+        /// <summary>The market event jump last put on these stocks (<see cref="MarketEvents.StampOf"/>), saved with the prices, so a restart between saving them and clearing the pending jump can't apply it twice.</summary>
+        public long LastEventJumpStamp { get; set; }
         /// <summary>
         /// Layout version. 0 is the old layout, where tiers 1 and 2 also had an ordinary stock. Markets are created at
         /// <see cref="CurrentSchemaVersion"/>, and older ones are migrated by <see cref="StockService"/>.

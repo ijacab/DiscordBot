@@ -141,9 +141,11 @@ namespace DiscordBot.Managers
             var lines = new List<string>();
             if (data.MarketPhase != CrisisPhase.None)
                 lines.Add(MarketCycle.RiskLine(data, 0, PropertyMarket.DayNumber(DateTime.UtcNow)));
-            lines.Add(MarketEvents.StatusLine(data) ?? "No market event is running right now. One starts about every 2 to 3 days (never during a crash).");
-            if (data.RecentEvents.Count > 0)
-                lines.Add("**Latest events**\n" + string.Join("\n", data.RecentEvents.ToList()));
+            lines.Add(MarketEvents.StatusLine(data) ?? "No market event is on right now. They come every few days (never during a crash).");
+            //one whose jump hasn't been put on the prices yet isn't shown
+            var recent = data.RecentEvents.ToList().Skip(data.PendingJumpId != 0 ? 1 : 0).ToList();
+            if (recent.Count > 0)
+                lines.Add("**Latest events**\n" + string.Join("\n", recent));
             lines.Add("*Events move some investments and not others: stocks by risk tier, crypto, gold, bonds, houses and businesses. Each is good or bad news for different holdings.*");
             await message.Channel.SendMessageAsync(string.Join("\n\n", lines));
         }
