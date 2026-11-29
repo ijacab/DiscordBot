@@ -39,7 +39,7 @@ namespace DiscordBot.Services
             var found = new List<Entry>();
             foreach (string file in System.IO.Directory.GetFiles(Folder, $"{FilePrefix}*{FileExtension}"))
             {
-                var match = Regex.Match(System.IO.Path.GetFileName(file), $"^{FilePrefix}(\\d{{1,6}}){Regex.Escape(FileExtension)}$");
+                var match = Regex.Match(System.IO.Path.GetFileName(file), $"^{FilePrefix}([0-9]{{1,6}}){Regex.Escape(FileExtension)}$");
                 if (match.Success) found.Add(new Entry(int.Parse(match.Groups[1].Value), file, File.GetLastWriteTimeUtc(file)));
             }
             return found.OrderBy(e => e.Number).ToList();
@@ -48,16 +48,48 @@ namespace DiscordBot.Services
         /// <summary>The number the next archive gets: one more than the highest so far.</summary>
         public static int NextNumber() => List().Select(e => e.Number).DefaultIfEmpty(0).Max() + 1;
 
-        /// <summary>Saves a season under the next number, through a temp file, never over an existing one. Returns the number.</summary>
-        public static int Save(CoinAccounts data)
+        private static readonly object _saveLock = new object();
+
+        /// <summary>
+        /// Saves a season under the next number, through a temp file, never over an existing one. <paramref name="totalWorth"/> (the live total
+        /// worth, with stocks) is written beside the accounts as <see cref="CoinAccounts.ArchivedWorth"/>, since the stock market isn't part of
+        /// the file. The accounts are serialised under <see cref="Money.Sync"/>, like the real save. Returns the number.
+        /// </summary>
+        public static int Save(CoinAccounts data, Func<CoinAccount, double> totalWorth = null)
         {
-            System.IO.Directory.CreateDirectory(Folder);
-            int number = NextNumber();
-            string path = PathOf(number);
-            string temp = path + ".tmp";
-            File.WriteAllText(temp, JsonConvert.SerializeObject(data));
-            File.Move(temp, path, overwrite: false);
-            return number;
+            //the worth is worked out first: it takes the stock lock, which must not be taken inside Money.Sync
+            Dictionary<ulong, double> worth = null;
+            if (totalWorth != null)
+            {
+                worth = new Dictionary<ulong, double>();
+                foreach (var account in data.Accounts.ToList()) worth[account.UserId] = Math.Round(totalWorth(account), 2);
+            }
+            string json;
+            lock (Money.Sync) json = JsonConvert.SerializeObject(data);
+            if (worth != null)
+            {
+                var document = Newtonsoft.Json.Linq.JObject.Parse(json);
+                document["ArchivedWorth"] = Newtonsoft.Json.Linq.JObject.FromObject(worth.ToDictionary(p => p.Key.ToString(), p => p.Value));
+                json = document.ToString(Formatting.None);
+            }
+
+            lock (_saveLock)
+            {
+                System.IO.Directory.CreateDirectory(Folder);
+                int number = NextNumber();
+                string path = PathOf(number);
+                string temp = path + ".tmp";
+                try
+                {
+                    File.WriteAllText(temp, json);
+                    File.Move(temp, path, overwrite: false);
+                }
+                finally
+                {
+                    if (File.Exists(temp)) File.Delete(temp);
+                }
+                return number;
+            }
         }
 
         private static readonly object _cacheLock = new object();
@@ -99,13 +131,20 @@ namespace DiscordBot.Services
             return all.Count == 0 ? "No seasons have been archived yet." : $"There's no season {number}. Archived seasons: {string.Join(", ", all.Select(e => e.Number))}.";
         }
 
-        /// <summary>What a player was worth in that season: cash + property (at the archived property index) - debt. Stocks weren't saved.</summary>
+        /// <summary>What a player was worth: cash + property (at the given property index) - debt. This leaves out stocks, which aren't in the accounts.</summary>
         public static double WorthOf(CoinAccount account, double propertyIndex) =>
             account.NetWorth + account.Properties.Sum(p => PropertyCatalog.SaleValue(p.Kind, propertyIndex)) - account.Debt;
 
+        /// <summary>A player's worth in that season: the total saved when it was archived (with stocks) if there is one, else <see cref="WorthOf"/>.</summary>
+        public static double WorthIn(CoinAccounts data, CoinAccount account) =>
+            data.ArchivedWorth != null && data.ArchivedWorth.TryGetValue(account.UserId, out double saved) ? saved : WorthOf(account, data.PropertyIndex);
+
+        /// <summary>Whether the season's worth includes stocks (it was archived after the total was saved).</summary>
+        public static bool HasStockWorth(CoinAccounts data) => data.ArchivedWorth != null && data.ArchivedWorth.Count > 0;
+
         /// <summary>The season's players, richest first.</summary>
         public static List<CoinAccount> Ranked(CoinAccounts data) =>
-            data.Accounts.OrderByDescending(a => WorthOf(a, data.PropertyIndex)).ThenBy(a => a.UserId).ToList();
+            data.Accounts.OrderByDescending(a => WorthIn(data, a)).ThenBy(a => a.UserId).ToList();
 
         /// <summary>The player count and top three of a season, remembered until its file changes.</summary>
         public static Summary Summarise(Entry entry)
@@ -113,7 +152,7 @@ namespace DiscordBot.Services
             lock (_cacheLock)
                 if (_summaries.TryGetValue(entry.Path, out var known) && known.Written == entry.ArchivedUtc) return known.Summary;
             var data = Load(entry.Number);
-            var summary = new Summary(data.Accounts.Count, Ranked(data).Take(3).Select(a => (a.Name ?? "unknown", WorthOf(a, data.PropertyIndex))).ToList());
+            var summary = new Summary(data.Accounts.Count, Ranked(data).Take(3).Select(a => (a.Name ?? "unknown", WorthIn(data, a))).ToList());
             lock (_cacheLock) _summaries[entry.Path] = (entry.ArchivedUtc, summary);
             return summary;
         }

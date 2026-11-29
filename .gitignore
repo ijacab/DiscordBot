@@ -35,6 +35,8 @@ token.txt
 convo_data/
 # `.convoset` values (stay on the Pi)
 convo_settings.json
+leaderboard_season*.json
+leaderboard_season*.json.tmp
 convo_settings.json.tmp
 # the `.sug` suggestions list (stays on the Pi)
 suggestions.txt

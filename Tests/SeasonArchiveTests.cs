@@ -96,6 +96,22 @@ namespace Tests
         }
 
         [Fact]
+        public void Save_WithTotalWorth_RanksByItSoStocksCount()
+        {
+            var data = Season((1, "cash", 5_000, 0), (2, "crypto", 100, 0));
+            int n = SeasonArchive.Save(data, a => a.UserId == 2 ? 9_000_000 : 5_000); //the crypto player's stocks aren't in the accounts
+            var loaded = SeasonArchive.Load(n);
+            Assert.True(SeasonArchive.HasStockWorth(loaded));
+            Assert.Equal(new[] { "crypto", "cash" }, SeasonArchive.Ranked(loaded).Select(a => a.Name));
+            Assert.Equal(9_000_000, SeasonArchive.WorthIn(loaded, loaded.Accounts[1]));
+            Assert.Empty(data.ArchivedWorth); //the live save isn't touched
+
+            int old = SeasonArchive.Save(data); //no totals: falls back to cash + property - debt
+            Assert.False(SeasonArchive.HasStockWorth(SeasonArchive.Load(old)));
+            Assert.Equal(new[] { "cash", "crypto" }, SeasonArchive.Ranked(SeasonArchive.Load(old)).Select(a => a.Name));
+        }
+
+        [Fact]
         public void Summary_HasThePlayerCountAndTopThree_AndFindMatchesIdOrName()
         {
             SeasonArchive.Save(Season((1, "alice", 400, 0), (2, "bob", 900, 0), (3, "cara", 700, 0), (4, "dan", 100, 0)));

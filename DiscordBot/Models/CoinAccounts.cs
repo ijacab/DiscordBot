@@ -116,6 +116,12 @@ namespace DiscordBot.Models
         public Dictionary<ulong, List<BattlePerson>> CarriedGangs { get; set; } = new Dictionary<ulong, List<BattlePerson>>();
         /// <summary>Set once every gang's cards that shared a face have been given new ones (<c>CommandManager.RepairDuplicateFacesOnce</c>).</summary>
         public bool CardFaceRepairDone { get; set; }
+        /// <summary>
+        /// Each player's total worth (cash + stocks + property - debt) when a season was archived (<c>SeasonArchive.Save</c>), by user id. Only
+        /// archive files carry it: stocks aren't saved in the accounts, so the archive keeps the worth that includes them.
+        /// </summary>
+        public Dictionary<ulong, double> ArchivedWorth { get; set; } = new Dictionary<ulong, double>();
+        public bool ShouldSerializeArchivedWorth() => ArchivedWorth.Count > 0;
         /// <summary>Old saves: the single card each player kept from last season. Read and moved into <see cref="CarriedGangs"/>, never written.</summary>
         public Dictionary<ulong, BattlePerson> CarriedCards { get; set; } = new Dictionary<ulong, BattlePerson>();
         public bool ShouldSerializeCarriedCards() => CarriedCards.Count > 0;

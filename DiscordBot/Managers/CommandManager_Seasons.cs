@@ -19,7 +19,8 @@ namespace DiscordBot.Managers
     {
         private const int SeasonListSize = 15;
         private const int SeasonBoardSize = 20;
-        private const string SeasonStocksNote = "Stocks weren't saved in the archive, so worth here is cash + property - debt.";
+        private const string SeasonStocksNote = "Seasons archived before total worth was saved count cash + property - debt only (stocks weren't saved).";
+        private const string SeasonWorthNote = "Worth is the total (cash, stocks, property less debt) taken when the season was archived.";
 
         /// <summary>
         /// `.seasons` lists the archived seasons, `.seasons 2` is that season's leaderboard and `.seasons 2 @person [page]` one player's stats
@@ -37,7 +38,7 @@ namespace DiscordBot.Managers
                     else
                     {
                         int number = int.Parse(args[0].TrimStart('#'));
-                        if (args.Count == 1) await message.Channel.SendMessageAsync(embed: SeasonBoardEmbed(number, message.Author.Id, message.Author.Username));
+                        if (args.Count == 1) await message.Channel.SendMessageAsync(embed: SeasonBoardEmbed(number, message.Author.Id));
                         else
                         {
                             var (embed, menu) = SeasonStatsEmbed(number, args[1], args.Count > 2 ? args[2] : null, message);
@@ -62,38 +63,50 @@ namespace DiscordBot.Managers
 
         private static string Medal(int place) => place == 1 ? "🥇" : place == 2 ? "🥈" : place == 3 ? "🥉" : $"{place}.";
 
+        /// <summary>An embed whose text is split into fields of a few rows each, so no field passes Discord's limit and no row is cut.</summary>
+        private static Embed RowsEmbed(string title, IReadOnlyList<string> rows, int rowsPerField, string footer)
+        {
+            var embed = new EmbedBuilder().WithTitle(title).WithColor(Color.DarkPurple);
+            for (int i = 0; i < rows.Count; i += rowsPerField)
+            {
+                string text = string.Join("\n", rows.Skip(i).Take(rowsPerField));
+                embed.AddField(i == 0 ? "⠀" : "⠀", text.Length > 1000 ? text.Substring(0, 1000) : text);
+            }
+            if (!string.IsNullOrEmpty(footer)) embed.WithFooter(footer.Length > 2000 ? footer.Substring(0, 2000) : footer);
+            return embed.Build();
+        }
+
         private Embed SeasonListEmbed()
         {
             var seasons = SeasonArchive.List();
             if (seasons.Count == 0)
                 throw new BadInputException("No seasons have been archived yet. A bot admin saves one with `.archiveleaderboard`.");
-            var text = new StringBuilder();
+            var rows = new List<string>();
             foreach (var entry in seasons.OrderByDescending(e => e.Number).Take(SeasonListSize))
             {
-                string when = entry.ArchivedUtc.ToString("d MMM yyyy");
+                string when = entry.ArchivedUtc.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
                 try
                 {
                     var summary = SeasonArchive.Summarise(entry);
                     string top = string.Join(" · ", summary.Top.Select((t, i) => $"{Medal(i + 1)} {Format.Sanitize(t.Name)} {Money.Format(t.Worth)}"));
-                    text.AppendLine($"**Season {entry.Number}** · {when} · {summary.Players} players" + (top.Length > 0 ? $"\n  {top}" : ""));
+                    rows.Add($"**Season {entry.Number}** · {when} · {summary.Players} players" + (top.Length > 0 ? $"\n  {top}" : ""));
                 }
                 catch (BadInputException)
                 {
-                    text.AppendLine($"**Season {entry.Number}** · {when} · file couldn't be read");
+                    rows.Add($"**Season {entry.Number}** · {when} · file couldn't be read");
                 }
             }
-            if (seasons.Count > SeasonListSize) text.AppendLine($"…and {seasons.Count - SeasonListSize} older.");
-            text.AppendLine("\n`.seasons 2` is that season's leaderboard, `.seasons 2 @person` a player's stats from it.");
-            text.AppendLine($"*{SeasonStocksNote}*");
-            return DiscordHelper.GetEmbedBuilder("🗓️ Seasons", text.ToString()).Build();
+            if (seasons.Count > SeasonListSize) rows.Add($"…and {seasons.Count - SeasonListSize} older.");
+            rows.Add("`.seasons 2` is that season's leaderboard, `.seasons 2 @person` a player's stats from it.");
+            return RowsEmbed("🗓️ Seasons", rows, 4, SeasonStocksNote);
         }
 
-        private Embed SeasonBoardEmbed(int number, ulong userId, string userName)
+        private Embed SeasonBoardEmbed(int number, ulong userId)
         {
             var data = SeasonArchive.Load(number);
             var ranked = SeasonArchive.Ranked(data);
             if (ranked.Count == 0) throw new BadInputException($"Season {number} has no players.");
-            var text = new StringBuilder();
+            var rows = new List<string>();
             for (int i = 0; i < ranked.Count && i < SeasonBoardSize; i++)
             {
                 var account = ranked[i];
@@ -101,14 +114,12 @@ namespace DiscordBot.Managers
                 double property = account.Properties.Sum(p => PropertyCatalog.SaleValue(p.Kind, data.PropertyIndex));
                 if (property > 0) parts.Add($"🏠 {Money.Format(property)}");
                 if (account.Debt > 0) parts.Add($"💳 -{Money.Format(account.Debt)}");
-                text.AppendLine($"{Medal(i + 1)} **{Format.Sanitize(account.Name ?? "unknown")}**: {Money.Format(SeasonArchive.WorthOf(account, data.PropertyIndex))}");
-                text.AppendLine($"  ↳ {string.Join(" · ", parts)}");
+                rows.Add($"{Medal(i + 1)} **{Format.Sanitize(account.Name ?? "unknown")}**: {Money.Format(SeasonArchive.WorthIn(data, account))}\n  ↳ {string.Join(" · ", parts)}");
             }
             int me = ranked.FindIndex(a => a.UserId == userId);
             if (me >= SeasonBoardSize)
-                text.AppendLine($"\n…you were {me + 1} with {Money.Format(SeasonArchive.WorthOf(ranked[me], data.PropertyIndex))}.");
-            text.AppendLine($"\n*{SeasonStocksNote}*");
-            return DiscordHelper.GetEmbedBuilder($"🗓️ Season {number} · {ranked.Count} players", text.ToString()).Build();
+                rows.Add($"…you were {me + 1} with {Money.Format(SeasonArchive.WorthIn(data, ranked[me]))}.");
+            return RowsEmbed($"🗓️ Season {number} · {ranked.Count} players", rows, 5, SeasonArchive.HasStockWorth(data) ? SeasonWorthNote : SeasonStocksNote);
         }
 
         /// <summary>One player's stats page from a season, and the page menu.</summary>
@@ -146,7 +157,7 @@ namespace DiscordBot.Managers
                 Now = archived,
                 NameOf = id => data.Accounts.FirstOrDefault(a => a.UserId == id)?.Name ?? id.ToString(),
             };
-            string text = StatsReport.Build(section.Key, account, context) + $"\n\n*Season {number} archive. Stock holdings and live counters (raffle entries) weren't saved.*";
+            string text = StatsReport.Build(section.Key, account, context) + $"\n\n*Season {number} archive. Stock holdings, the jackpot's live roll count and raffle entries weren't saved, so those read as none.*";
             return DiscordHelper.GetEmbedBuilder($"{account.Name} · Season {number} · {section.Emoji} {section.Label}", text).Build();
         }
 

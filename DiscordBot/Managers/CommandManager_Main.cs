@@ -163,7 +163,7 @@ namespace DiscordBot.Managers
                 new Command("roll", Roll) { Syntax = "`.roll 1 100`" },
                 new Command("seasons", Seasons) { Description = "Shows the seasons a bot admin archived with `.archiveleaderboard`: the list with each winner, a season's leaderboard, or one player's stats from it (the same pages as `.stats`). Stocks weren't saved in the archives, so worth is cash + property - debt.", Syntax = "`.seasons`, `.seasons 2`, `.seasons 2 me` or `.seasons 2 @person stocks`" },
                 new Command("season", Seasons) { Hidden = true, Syntax = "`.seasons`" },
-                new Command("archiveleaderboard", ArchiveLeaderboard) { Description = "Archives the leaderboard and resets the current one.", Syntax = ".archiveleaderboard", RequiresAdmin = true, Hidden = true },
+                new Command("archiveleaderboard", ArchiveLeaderboard) { Description = "Saves this season (every account and its stats, plus each player's total worth) as a numbered archive, for `.seasons`. It doesn't reset anything: `.clear coin` does.", Syntax = ".archiveleaderboard", RequiresAdmin = true, Hidden = true },
                 new Command("start", Start, hidden: true, requiresAdmin: true),
                 new Command("stop", Stop, hidden: true, requiresAdmin: true),
                 new Command("freespace", GetFreeSpace, hidden: true, requiresAdmin: true),

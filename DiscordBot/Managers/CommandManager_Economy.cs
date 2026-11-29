@@ -123,7 +123,7 @@ namespace DiscordBot.Managers
         private async Task ArchiveLeaderboard(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
             //numbered by the highest season so far (as a number: "season10" comes after "season9"), never over an existing file
-            int i = SeasonArchive.Save(_coinService.GetAll());
+            int i = SeasonArchive.Save(_coinService.GetAll(), _worth.TotalWorth); //with each player's total worth, since stocks aren't in the accounts
             await message.Channel.SendMessageAsync($"Season {i} archived. `.seasons {i}` shows it.");
         }
 

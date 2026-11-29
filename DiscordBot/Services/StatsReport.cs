@@ -241,7 +241,7 @@ namespace DiscordBot.Services
             int usedThisHour = a.JackpotRollHour == hour ? a.JackpotRollsThisHour : 0;
             return new Page()
                 .Row("Jackpot right now", M(c.JackpotPool))
-                .Row("Your rolls used this hour", $"{usedThisHour} of 2")
+                .Row("Your rolls used this hour", $"{usedThisHour} of {DiscordBot.Managers.BetManager.JackpotRollsPerHour}")
                 .Heading("Your jackpots")
                 .Row("All-in rolls made", N(s.JackpotRolls))
                 .Row("Jackpots won", N(s.JackpotsWon))
