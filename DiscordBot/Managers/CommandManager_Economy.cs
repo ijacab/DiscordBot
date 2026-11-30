@@ -299,8 +299,11 @@ namespace DiscordBot.Managers
             Money.Debit(account, donationAmount, $"You've got {Money.Format(Math.Max(0, account.NetWorth))}. Can't donate more than you have... SCHYUPID IDIOT");
             double tax = Math.Round(donationAmount * DonationTax, 2);
             double received = donationAmount - tax;
+            //jackpot prize money can't go back into the jackpot, so it's the first money given away, and what's left of it goes with it to the receiver
+            double prizeShare = donationAmount > 0 ? Math.Min(account.PrizeMoney, donationAmount) / donationAmount : 0;
+            _coinService.AddToJackpot(tax, account, spent: donationAmount);
+            receiver.PrizeMoney += received * prizeShare;
             Money.Credit(_coinService.GetAll(), receiver, received); //pays off their debt first, like any money coming in
-            _coinService.AddToJackpot(tax);
 
             var given = account.Stats;
             given.TotalMoneyDonated += donationAmount;
@@ -331,9 +334,10 @@ namespace DiscordBot.Managers
             return message.Channel.SendMessageAsync($"The jackpot is ${FormatHelper.GetCommaNumber(_coinService.JackpotPool)}. 75% of every lost bet, every sell tax, donation tax and debt repayment goes in. " +
                 $"Bet all your cash (`max`) up to ${BetManager.JackpotSmallBetLimit:N0}, or {BetManager.JackpotBigBetShare:P0} of your cash or more on a bigger bet, with no stocks or property held, and you have a {BetManager.JackpotWinChance:P0} chance to win it all, with {BetManager.JackpotRollsPerHour} rolls per hour each. " +
                 "Three 💎 on the `.slots` machine win it too. The Jackpot Dip, Pot Shot, Pot Share and Scratchie power-ups take shares of it. " +
+                "Money won from the jackpot can't go back into it: when you spend it (lost bets, taxes, fees, debt, donations) that part is burned instead. " +
                 (double.IsFinite(_coinService.JackpotCap)
-                    ? $"The pool can't pass {CoinService.JackpotWealthShareCap:P0} of all player wealth or {CoinService.JackpotTopPlayerShareCap:P0} of the richest player's, whichever is more (${FormatHelper.GetCommaNumber(_coinService.JackpotCap)} right now): money that arrives when it's full is burned (${FormatHelper.GetCommaNumber(_coinService.JackpotBurned)} so far)."
-                    : $"The pool can't pass {CoinService.JackpotWealthShareCap:P0} of all player wealth or {CoinService.JackpotTopPlayerShareCap:P0} of the richest player's, whichever is more: money that arrives when it's full is burned."));
+                    ? $"The pool can't pass {CoinService.JackpotWealthShareCap:P0} of all player wealth or {CoinService.JackpotTopPlayerShareCap:P0} of the richest player's worth, whichever is more (${FormatHelper.GetCommaNumber(_coinService.JackpotCap)} right now): money that arrives when it's full is burned (${FormatHelper.GetCommaNumber(_coinService.JackpotBurned)} so far)."
+                    : $"The pool can't pass {CoinService.JackpotWealthShareCap:P0} of all player wealth or {CoinService.JackpotTopPlayerShareCap:P0} of the richest player's worth, whichever is more: money that arrives when it's full is burned."));
         }
 
         private async Task Stats(DiscordSocketClient client, SocketMessage message, List<string> args)

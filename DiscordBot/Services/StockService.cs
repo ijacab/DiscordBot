@@ -222,7 +222,7 @@ namespace DiscordBot.Services
                 double gross = Math.Round(shares * fill, 2);
                 double tax = account.IsActive(PowerUpIds.TaxHaven, DateTime.UtcNow) ? 0 : Stock.TaxOn(gross);
                 double costOfShares = _market.GetAverageCost(account.UserId, stock.Symbol) * shares;
-                _coinService.AddToJackpot(tax);
+                _coinService.AddToJackpot(tax, account);
                 stock.ApplyTrade(-shares);
                 DiscordBot.Models.Money.Credit(_coinService.GetAll(), account, gross - tax); //sale money pays any debt first, into the jackpot
                 _market.AddShares(account.UserId, stock.Symbol, -shares);
@@ -267,7 +267,7 @@ namespace DiscordBot.Services
                 if (margin + tax > account.NetWorth)
                     throw new BadInputException($"Shorting {shares} shares of {stock.Symbol} needs ${margin + tax:N2} (margin plus tax) but you only have ${account.NetWorth:N2}.");
 
-                _coinService.AddToJackpot(tax);
+                _coinService.AddToJackpot(tax, account);
                 stock.ApplyTrade(-shares);
                 DiscordBot.Models.Money.Debit(account, margin + tax);
                 _market.AddShort(account.UserId, stock.Symbol, shares, fill, margin);
@@ -440,7 +440,7 @@ namespace DiscordBot.Services
                 };
                 _market.Bets.Add(bet);
                 DiscordBot.Models.Money.Debit(account, paid);
-                _coinService.AddToJackpot(bet.Fee);
+                _coinService.AddToJackpot(bet.Fee, account);
                 account.Stats.OptionContractsBought++;
                 account.Stats.OptionPremiumsPaid += paid;
                 Save();
@@ -547,7 +547,7 @@ namespace DiscordBot.Services
                 double fee = Math.Round(payout * Stock.OptionFeeRate, 2);
                 double paid = Math.Round(payout - fee, 2);
                 _market.Options.Remove(option);
-                _coinService.AddToJackpot(fee);
+                _coinService.AddToJackpot(fee, account);
                 DiscordBot.Models.Money.Credit(_coinService.GetAll(), account, paid);
                 account.Stats.OptionPayouts += paid;
                 string kind = option.IsCall ? "call" : "put";

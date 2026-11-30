@@ -493,7 +493,7 @@ namespace DiscordBot.Models
             {
                 double paid = Math.Floor(amount * scale * 100) / 100;
                 if (paid <= 0) continue;
-                if (to == null) data.JackpotPool += paid;
+                if (to == null) data.AddToJackpot(paid, winner);
                 else to.NetWorth += paid;
                 taken += paid;
             }

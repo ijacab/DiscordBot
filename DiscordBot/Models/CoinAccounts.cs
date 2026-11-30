@@ -51,7 +51,7 @@ namespace DiscordBot.Models
             double before = account.Debt;
             double left = account.PayDebtFrom(amount);
             account.Stats.DebtRepaid += before - account.Debt;
-            AddDebtRepaymentToJackpot(before - account.Debt);
+            AddDebtRepaymentToJackpot(before - account.Debt, account);
             return left;
         }
 
@@ -60,14 +60,34 @@ namespace DiscordBot.Models
         {
             double paid = account.RepayFromCash();
             account.Stats.DebtRepaid += paid;
-            AddDebtRepaymentToJackpot(paid);
+            AddDebtRepaymentToJackpot(paid, account);
             return paid;
         }
 
-        /// <summary>Debt paid off goes into the jackpot.</summary>
-        public void AddDebtRepaymentToJackpot(double paid)
+        /// <summary>Debt paid off goes into the jackpot (less any of it that was jackpot prize money, see <see cref="AddToJackpot"/>).</summary>
+        public void AddDebtRepaymentToJackpot(double paid, CoinAccount payer = null) => AddToJackpot(paid, payer);
+
+        /// <summary>
+        /// The one way money goes into the jackpot. <paramref name="payer"/> is the player it came out of. Money that a player won from the
+        /// jackpot (<see cref="CoinAccount.PrizeMoney"/>) can't go back into it: it is treated as the first money they spend, and the part of
+        /// this payment that comes out of it is burned instead of added. <paramref name="spent"/> is what the payer parted with in all, when
+        /// only a share of it goes to the jackpot (a lost bet: 75% of the loss), so the prize money is used up by the whole outlay. Returns
+        /// what really went in.
+        /// </summary>
+        public double AddToJackpot(double amount, CoinAccount payer = null, double? spent = null)
         {
-            if (paid > 0) JackpotPool = Math.Round(JackpotPool + paid, 2);
+            if (!(amount > 0)) return 0;
+            double burn = 0;
+            if (payer != null && payer.PrizeMoney > 0)
+            {
+                double outlay = Math.Max(amount, spent ?? amount);
+                double tainted = Math.Min(payer.PrizeMoney, outlay);
+                burn = amount * (tainted / outlay);
+                payer.PrizeMoney = Math.Max(0, payer.PrizeMoney - tainted);
+            }
+            double added = Math.Round(amount - burn, 2);
+            JackpotPool = Math.Round(JackpotPool + added, 2);
+            return added;
         }
 
         /// <summary>The hourly raffle slot that was last drawn, so each slot is drawn once.</summary>
@@ -177,6 +197,12 @@ namespace DiscordBot.Models
             public string Name { get; set; }
             public ulong UserId { get; set; }
             public double NetWorth { get; set; }
+            /// <summary>
+            /// How much of this player's money still came out of the jackpot (what they won from it). When they spend money that would go to the
+            /// jackpot (lost bets, taxes, fees, debt repayments) this is used up first and that part is burned, so prize money never goes back in.
+            /// Donating passes it on to the receiver.
+            /// </summary>
+            public double PrizeMoney { get; set; }
             public double NetWinningsToday { get; set; } = 0;
             public string MostRecentDateBonusMet { get; set; }
             public int PrestigeLevel { get; set; } = 0;

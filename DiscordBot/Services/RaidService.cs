@@ -310,7 +310,7 @@ namespace DiscordBot.Services
                 DiscordBot.Models.Money.Debit(account, cost);
                 account.GuardsUntilUtcTicks = from + RaidRules.GuardsDuration.Ticks;
                 account.Stats.GuardsSpent += cost;
-                _coinService.AddToJackpot(cost);
+                _coinService.AddToJackpot(cost, account);
                 return cost;
             }
         }
@@ -330,7 +330,7 @@ namespace DiscordBot.Services
                 var (levels, cost) = CardLevels.Train(card, account.NetWorth, maxLevels);
                 DiscordBot.Models.Money.Debit(account, cost);
                 account.Stats.CardTrainingSpent += cost;
-                _coinService.AddToJackpot(cost);
+                _coinService.AddToJackpot(cost, account);
                 return (levels, cost);
             }
         }

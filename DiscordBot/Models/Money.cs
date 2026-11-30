@@ -87,6 +87,15 @@ namespace DiscordBot.Models
             return toCash;
         }
 
+        /// <summary>Pays jackpot prize money in: like <see cref="Credit"/>, but marked as the jackpot's money, which can't go back into it (<see cref="CoinAccount.PrizeMoney"/>).</summary>
+        public static double CreditPrize(CoinAccounts data, CoinAccount to, double amount)
+        {
+            EnsureValid(amount);
+            if (amount <= 0) return 0;
+            to.PrizeMoney += amount; //marked first, so any debt it pays off isn't fed straight back
+            return Credit(data, to, amount);
+        }
+
         /// <summary>Takes cash out of an account. Refuses (throws) when it isn't there.</summary>
         public static void Debit(CoinAccount from, double amount, string refusal = null)
         {

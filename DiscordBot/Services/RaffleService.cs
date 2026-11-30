@@ -757,7 +757,7 @@ namespace DiscordBot.Services
                     double amount = _coinService.TakeFromJackpot(PowerUpCatalog.JackpotDipPercent);
                     if (amount <= 0)
                         throw new BadInputException("The jackpot is empty. Keep it for later.");
-                    DiscordBot.Models.Money.Credit(_coinService.GetAll(), user, amount);
+                    DiscordBot.Models.Money.CreditPrize(_coinService.GetAll(), user, amount);
                     return $"💰 **Jackpot Dip!** You scooped {Money(amount)} out of the jackpot.";
                 }
                 case PowerUpIds.PotShot:
@@ -765,7 +765,7 @@ namespace DiscordBot.Services
                     double amount = _coinService.TakeFromJackpot(PowerUpCatalog.PotShotPercent);
                     if (amount <= 0)
                         throw new BadInputException("The jackpot is empty. Keep it for later.");
-                    DiscordBot.Models.Money.Credit(_coinService.GetAll(), user, amount);
+                    DiscordBot.Models.Money.CreditPrize(_coinService.GetAll(), user, amount);
                     return $"🎯 **Pot Shot!** You took {Money(amount)} out of the jackpot.";
                 }
                 case PowerUpIds.PotShare:
@@ -780,7 +780,7 @@ namespace DiscordBot.Services
                         throw new BadInputException("There's not enough in the jackpot to share out. Keep it for later.");
                     _coinService.RemoveFromJackpot(each * poorest.Count);
                     foreach (var recipient in poorest)
-                        DiscordBot.Models.Money.Credit(_coinService.GetAll(), recipient, each);
+                        DiscordBot.Models.Money.CreditPrize(_coinService.GetAll(), recipient, each);
                     return $"🍕 **Pot Share!** You split {Money(each * poorest.Count)} of the jackpot between the poorest {poorest.Count} active players: {Money(each)} each, you included.";
                 }
                 case PowerUpIds.FreeCardPull:
@@ -825,7 +825,7 @@ namespace DiscordBot.Services
                         double jackpot = _coinService.TakeFromJackpot(1);
                         if (jackpot > 0)
                         {
-                            DiscordBot.Models.Money.Credit(_coinService.GetAll(), user, jackpot);
+                            DiscordBot.Models.Money.CreditPrize(_coinService.GetAll(), user, jackpot);
                             return $"🎫 **Scratchie: JACKPOT!!!** You scratched off the whole jackpot: {Money(jackpot)}!";
                         }
                         pick = last - 1; //an empty jackpot pays the next best prize

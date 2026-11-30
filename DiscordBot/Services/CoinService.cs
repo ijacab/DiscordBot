@@ -42,7 +42,7 @@ namespace DiscordBot.Services
         /// </summary>
         public const double JackpotWealthShareCap = 0.20;
         /// <summary>The cap is never less than this share of the top player's total worth.</summary>
-        public const double JackpotTopPlayerShareCap = 0.60;
+        public const double JackpotTopPlayerShareCap = 1.50;
 
         /// <summary>How many minute readings of the cap the pool looks back over: it follows the highest of the last hour, so a dip doesn't burn the pool.</summary>
         public const int JackpotWealthReadings = 60;
@@ -76,11 +76,8 @@ namespace DiscordBot.Services
         }
 
         /// <summary>Adds a tax to the jackpot. It is saved with the next Update, which every tax-paying command already does.</summary>
-        public void AddToJackpot(double amount)
-        {
-            if (amount > 0)
-                _coinAccounts.JackpotPool += amount;
-        }
+        public void AddToJackpot(double amount, CoinAccount payer = null, double? spent = null) =>
+            _coinAccounts.AddToJackpot(amount, payer, spent);
 
         /// <summary>Takes up to this much out of the jackpot and returns what was there to take. Saved with the next Update.</summary>
         public double RemoveFromJackpot(double amount)
@@ -290,21 +287,9 @@ namespace DiscordBot.Services
         /// <summary>A new season. Everyone's gang is kept, every card back at level 0, and given back when their account is made again.</summary>
         public async Task ClearAll()
         {
-            var carried = new Dictionary<ulong, List<BattlePerson>>();
-            foreach (var account in _coinAccounts.Accounts.Where(a => a.Cards.Count > 0))
-            {
-                foreach (var card in account.Cards)
-                {
-                    CardLevels.ResetForNewSeason(card);
-                    card.RestedUntilUtcTicks = 0;
-                }
-                carried[account.UserId] = account.Cards;
-            }
-            foreach (var pair in _coinAccounts.CarriedGangs.Where(p => !carried.ContainsKey(p.Key)))
-                carried[pair.Key] = pair.Value; //kept from an earlier season and not picked up yet
             var best = new Dictionary<ulong, WorthRecord>(_coinAccounts.AllTimeBest); //records survive a new season
             bool faces = _coinAccounts.CardFaceRepairDone; //a one-off fix, not part of a season
-            _coinAccounts = new CoinAccounts { CarriedGangs = carried, AllTimeBest = best, CardFaceRepairDone = faces };
+            _coinAccounts = new CoinAccounts { AllTimeBest = best, CardFaceRepairDone = faces }; //gangs go too: a new season starts with no cards
             _wealthReadings.Clear(); //the new season's wealth starts fresh
             string content = Serialize();
             await _fileService.UpdateContent(_fileName, content);

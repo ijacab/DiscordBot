@@ -45,6 +45,7 @@ namespace DiscordBot.Managers
                 _coinService.AllTimeLeaders(_worth.TotalWorth, DateTime.UtcNow); //the season's peaks go on the all-time board before the reset
                 await _coinService.ClearAll();
                 await _stockService.ClearAll();
+                ClearCardPictures(); //the gangs went with the accounts, so their pictures are no use
             }
             else
             {
@@ -53,6 +54,24 @@ namespace DiscordBot.Managers
 
             await message.Channel.SendMessageAsync($"Cleared all custom {args[0]}");
 
+        }
+
+        /// <summary>Deletes every saved card picture (a new season starts with no cards). One that can't be deleted is left, it is only a picture.</summary>
+        private void ClearCardPictures()
+        {
+            try
+            {
+                if (!System.IO.Directory.Exists(CardDirectory)) return;
+                foreach (var file in System.IO.Directory.GetFiles(CardDirectory))
+                {
+                    try { System.IO.File.Delete(file); }
+                    catch (Exception ex) { _logger.LogWarning(ex, "Couldn't delete card picture {File}", file); }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Couldn't clear the card pictures");
+            }
         }
 
         private async Task Start(DiscordSocketClient client, SocketMessage message, List<string> args)

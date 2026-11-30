@@ -134,7 +134,7 @@ namespace DiscordBot.Managers
                 return;
 
             double won = _coinService.TakeJackpot();
-            Money.Credit(_coinService.GetAll(), gambler, won);
+            Money.CreditPrize(_coinService.GetAll(), gambler, won); //marked as the jackpot's money, which can't go back into it
             _pendingJackpotWins[gambler.UserId] = won;
             gambler.Stats.JackpotsWon++;
             gambler.Stats.JackpotMoneyWon += won;
@@ -303,9 +303,10 @@ namespace DiscordBot.Managers
             //a game whose losers' money is paid to a winner passes false
             if (feedJackpot)
             {
-                double fed = JackpotShareOfLoss(betAmount - totalWinnings);
-                _coinService.AddToJackpot(fed);
-                coinAccount.Stats.MoneyFedToJackpot += fed;
+                double lost = betAmount - totalWinnings;
+                double fed = JackpotShareOfLoss(lost);
+                double added = _coinService.GetAll().AddToJackpot(fed, coinAccount, spent: Math.Max(lost, 0)); //prize money that was lost isn't fed back
+                coinAccount.Stats.MoneyFedToJackpot += added;
             }
 
             await _coinService.Update(coinAccount.UserId, coinAccount.NetWorth, userName, updateRemote);

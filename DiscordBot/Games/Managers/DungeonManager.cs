@@ -232,12 +232,14 @@ namespace DiscordBot.Games.Managers
                 if (account != null)
                     account.Stats.DungeonBuyInsLost += forfeit.Amount;
             }
-            double forfeited = forfeits.Sum(f => BetManager.JackpotShareOfLoss(f.Amount));
-            if (forfeited > 0)
+            double forfeited = 0;
+            foreach (var forfeit in forfeits)
             {
-                _coinService.AddToJackpot(forfeited);
-                await _coinService.Update();
+                var payer = _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == forfeit.UserId);
+                forfeited += _coinService.GetAll().AddToJackpot(BetManager.JackpotShareOfLoss(forfeit.Amount), payer, spent: forfeit.Amount);
             }
+            if (forfeited > 0)
+                await _coinService.Update();
 
             if (_session.Ended)
             {

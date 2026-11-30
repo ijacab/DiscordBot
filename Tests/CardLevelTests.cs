@@ -90,25 +90,22 @@ namespace Tests
         }
 
         [Fact]
-        public async System.Threading.Tasks.Task NewSeason_KeepsTheWholeGangAtLevelZero()
+        public async System.Threading.Tasks.Task NewSeason_ClearsTheWholeGang_LikeEverythingElse()
         {
             var coins = new CoinService(new LocalFileService(), new AppSettings { PrestigeDisabled = true });
             coins.GetAll().Accounts.Clear();
             var card = RaidTests.AverageCard(25);
-            card.Wins = 9;
-            card.RestedUntilUtcTicks = DateTime.UtcNow.AddHours(1).Ticks;
             var other = RaidTests.AverageCard(3, CardRarity.Epic);
             coins.GetAll().Accounts.Add(new CoinAccount { UserId = 42, Name = "veteran", NetWorth = 5_000_000, Cards = { card, other } });
+            coins.GetAll().CarriedGangs[43] = new System.Collections.Generic.List<BattlePerson> { RaidTests.AverageCard(5) }; //kept from an older season
 
             await coins.ClearAll();
             var account = await coins.Get(42, "veteran");
+            var other43 = await coins.Get(43, "someone");
 
             Assert.Equal(10_000, account.NetWorth);
-            Assert.Equal(2, account.Cards.Count);
-            Assert.Contains(card, account.Cards);
-            Assert.All(account.Cards, c => Assert.Equal(0, c.Level));
-            Assert.Equal(0, card.Wins);
-            Assert.Equal(0, card.RestedUntilUtcTicks);
+            Assert.Empty(account.Cards);
+            Assert.Empty(other43.Cards);
             Assert.Empty(coins.GetAll().CarriedGangs);
         }
     }
