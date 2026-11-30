@@ -53,16 +53,17 @@ namespace DiscordBot.Services
         /// <see cref="JackpotTopPlayerShareCap"/> of the richest player's, and trims the pool to it. Returns what was burned by this call. The
         /// cap used is the highest reading in the last <see cref="JackpotWealthReadings"/> calls (an hour of minute loops), so a passing dip (a big
         /// sale's price impact, the daily property step) doesn't burn pool money that wouldn't come back; a lasting fall does lower the cap after the hour.
-        /// An unusable reading (no accounts, nothing positive, not a number) leaves the cap and the pool alone.
+        /// An unusable reading (no accounts, nothing positive) leaves the cap and the pool alone; an account whose worth isn't a number counts as 0.
         /// </summary>
         public double UpdateJackpotCap(Func<CoinAccount, double> totalWorthOf)
         {
             var accounts = _coinAccounts.Accounts.ToList();
             if (accounts.Count == 0) return 0;
-            var worths = accounts.Select(a => Math.Max(0, totalWorthOf(a))).ToList();
+            //one account with a worth that isn't a number counts as nothing, rather than freezing the cap for everyone
+            var worths = accounts.Select(a => { double w = totalWorthOf(a); return double.IsFinite(w) ? Math.Max(0, w) : 0; }).ToList();
             double wealth = worths.Sum();
             double top = worths.Max();
-            if (!double.IsFinite(wealth) || wealth <= 0 || !double.IsFinite(top)) return 0;
+            if (!double.IsFinite(wealth) || wealth <= 0) return 0;
 
             _wealthReadings.Enqueue(Math.Max(wealth * JackpotWealthShareCap, top * JackpotTopPlayerShareCap));
             while (_wealthReadings.Count > JackpotWealthReadings) _wealthReadings.Dequeue();

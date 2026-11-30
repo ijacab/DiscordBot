@@ -99,6 +99,40 @@ namespace Tests
         }
 
         [Fact]
+        public void OneAccountWithAnUnusableWorth_CountsAsNothing_AndTheCapStillWorks()
+        {
+            var coins = Make(200_000, 200_000, 200_000, 200_000, 200_000);
+            coins.GetAll().Accounts[0].NetWorth = double.NaN;
+            coins.GetAll().Accounts[1].NetWorth = double.PositiveInfinity;
+            coins.UpdateJackpotCap(a => a.NetWorth);
+            Assert.Equal(120_000, coins.JackpotCap); //three players of 200,000: 20% of 600,000 beats 60% of 200,000 only just, both 120,000
+        }
+
+        [Fact]
+        public void ASpikeInTheTopPlayersWorth_KeepsItsCapForAnHour_ThenFalls()
+        {
+            var coins = Make(1_000_000, 100_000, 100_000);
+            coins.UpdateJackpotCap(a => a.NetWorth);
+            Assert.Equal(600_000, coins.JackpotCap);
+            coins.AddToJackpot(500_000);
+
+            coins.GetAll().Accounts[0].NetWorth = 100_000; //the leader loses it
+            for (int i = 0; i < CoinService.JackpotWealthReadings - 1; i++) coins.UpdateJackpotCap(a => a.NetWorth);
+            Assert.Equal(500_000, coins.JackpotPool);
+            coins.UpdateJackpotCap(a => a.NetWorth); //an hour on
+            Assert.Equal(60_000, coins.JackpotCap);
+            Assert.Equal(60_000, coins.JackpotPool);
+        }
+
+        [Fact]
+        public void ASinglePlayer_CanHoldSixtyPercentOfTheirOwnWorth()
+        {
+            var coins = Make(500_000);
+            coins.UpdateJackpotCap(a => a.NetWorth);
+            Assert.Equal(300_000, coins.JackpotCap);
+        }
+
+        [Fact]
         public void AnUnusableReading_LeavesTheCapAndPoolAlone()
         {
             var coins = Even(1_000_000);
