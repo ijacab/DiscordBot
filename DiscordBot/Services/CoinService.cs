@@ -61,6 +61,9 @@ namespace DiscordBot.Services
             if (accounts.Count == 0) return 0;
             //one account with a worth that isn't a number counts as nothing, rather than freezing the cap for everyone
             var worths = accounts.Select(a => { double w = totalWorthOf(a); return double.IsFinite(w) ? Math.Max(0, w) : 0; }).ToList();
+            //prize money can't be more than what the player is worth: what they lost some other way (a crash, a raid) is no longer theirs to burn
+            for (int i = 0; i < accounts.Count; i++)
+                accounts[i].PrizeMoney = Math.Min(accounts[i].PrizeMoney, worths[i]);
             double wealth = worths.Sum();
             double top = worths.Max();
             if (!double.IsFinite(wealth) || wealth <= 0) return 0;

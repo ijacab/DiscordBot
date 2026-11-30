@@ -153,5 +153,31 @@ namespace Tests
             var old = Newtonsoft.Json.JsonConvert.DeserializeObject<CoinAccounts>("{\"Accounts\":[{\"UserId\":6,\"Name\":\"old\",\"NetWorth\":5}]}");
             Assert.Equal(0, old.Accounts[0].PrizeMoney);
         }
+
+        [Fact]
+        public async Task WinningTheJackpotOnALostBet_StillFeedsTheLoss_AndOnlyThePrizeIsTagged()
+        {
+            var (coins, bets, account) = Setup(10_000);
+            coins.GetAll().JackpotPool = 500_000;
+            bets.NextJackpotRoll = () => 0.0; //the roll wins
+
+            await Play(bets, account, 10_000, 0); //all in, lost, and the jackpot is won on the same bet
+
+            Assert.Equal(7_500, coins.JackpotPool, 2); //the lost stake was clean money: 75% of it refills the emptied pool
+            Assert.Equal(500_000, account.NetWorth, 2);
+            Assert.Equal(500_000, account.PrizeMoney, 2); //the whole prize, and none of the clean stake, is tagged
+            Assert.Contains("JACKPOT", bets.TakeJackpotWin(account.UserId));
+        }
+
+        [Fact]
+        public void PrizeMoneyThatIsGone_ByOtherRoutes_IsClampedToWhatThePlayerIsWorth()
+        {
+            var (coins, _, account) = Setup(10_000);
+            account.PrizeMoney = 1_000_000; //they won it, then lost almost all of it to a crash, a raid...
+
+            coins.UpdateJackpotCap(a => a.NetWorth);
+
+            Assert.Equal(10_000, account.PrizeMoney, 2);
+        }
     }
 }

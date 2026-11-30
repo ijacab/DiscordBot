@@ -114,27 +114,34 @@ namespace DiscordBot.Managers
 
         /// <summary>
         /// A qualifying bet has a small chance to take the whole pool, up to <see cref="JackpotRollsPerHour"/> rolls an hour.
-        /// The win is paid to the gambler.
+        /// The pool is taken here and returned (0 for no win); <see cref="PayJackpotWin"/> pays it to the gambler once the bet's loss has been fed
+        /// to the pool, so the gambler's clean money lost on this bet is not treated as spent prize money.
         /// </summary>
-        private void RollJackpot(CoinAccount gambler)
+        private double RollJackpot(CoinAccount gambler)
         {
             if (_coinService.JackpotPool <= 0)
-                return;
+                return 0;
 
             var now = DateTime.UtcNow;
             if (!TryUseJackpotRoll(gambler, now))
             {
                 _pendingJackpotNotes[gambler.UserId] = $"🎰 No jackpot rolls left this hour ({JackpotRollsPerHour} an hour).";
-                return;
+                return 0;
             }
 
             gambler.Stats.JackpotRolls++;
             double chance = gambler.IsActive(PowerUpIds.JackpotFever, now) ? PowerUpCatalog.JackpotFeverChance : JackpotWinChance;
             if (!RollsJackpot(NextJackpotRoll(), chance))
-                return;
+                return 0;
 
-            double won = _coinService.TakeJackpot();
-            Money.CreditPrize(_coinService.GetAll(), gambler, won); //marked as the jackpot's money, which can't go back into it
+            return _coinService.TakeJackpot();
+        }
+
+        /// <summary>Pays a jackpot win taken by <see cref="RollJackpot"/>: marked as the jackpot's money, which can't go back into it.</summary>
+        private void PayJackpotWin(CoinAccount gambler, double won)
+        {
+            if (won <= 0) return;
+            Money.CreditPrize(_coinService.GetAll(), gambler, won);
             _pendingJackpotWins[gambler.UserId] = won;
             gambler.Stats.JackpotsWon++;
             gambler.Stats.JackpotMoneyWon += won;
@@ -296,8 +303,7 @@ namespace DiscordBot.Managers
                 && Money.Held(userId) <= 0
                 && !_stockService.HasPositions(userId)
                 && coinAccount.Properties.Count == 0;
-            if (allInWithNothingElseInvested)
-                RollJackpot(coinAccount);
+            double jackpotWon = allInWithNothingElseInvested ? RollJackpot(coinAccount) : 0;
 
             //most of what is lost goes into the jackpot (after the roll, so you can't win your own loss straight back).
             //a game whose losers' money is paid to a winner passes false
@@ -308,6 +314,9 @@ namespace DiscordBot.Managers
                 double added = _coinService.GetAll().AddToJackpot(fed, coinAccount, spent: Math.Max(lost, 0)); //prize money that was lost isn't fed back
                 coinAccount.Stats.MoneyFedToJackpot += added;
             }
+
+            //paid after the loss was fed (so you can't win your own loss straight back, and the stake you lost isn't counted as spent prize money)
+            PayJackpotWin(coinAccount, jackpotWon);
 
             await _coinService.Update(coinAccount.UserId, coinAccount.NetWorth, userName, updateRemote);
             return (bonusWinnings, totalWinnings, netWinnings, bonusGranted);

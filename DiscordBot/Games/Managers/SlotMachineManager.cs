@@ -140,8 +140,8 @@ namespace DiscordBot.Games.Managers
                 {
                     //the pool pays, up to the cap; if it holds less than the floor, the floor is still paid
                     baseWinnings = SlotMachine.JackpotPayout(bet, _coinService.JackpotPool);
-                    _coinService.RemoveFromJackpot(baseWinnings);
-                    account.PrizeMoney += baseWinnings; //the jackpot's money can't go back into it (ResolveBet pays it out next)
+                    double fromPool = _coinService.RemoveFromJackpot(baseWinnings);
+                    account.PrizeMoney += fromPool; //the jackpot's money can't go back into it (ResolveBet pays it out next); a floor top-up is new money
                 }
                 else
                 {
