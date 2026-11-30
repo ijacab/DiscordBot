@@ -400,60 +400,81 @@ namespace Tests
             return (stocks, coins);
         }
 
+        /// <summary>These tests run against the shared save file, so an event left running there would change other tests' rents.</summary>
+        private static void Cleanup(CoinService coins)
+        {
+            var data = coins.GetAll();
+            data.PendingJumpId = 0; data.ActiveEventId = 0; data.EventPhase = EventPhase.None; data.EventDaysLeft = 0; data.PropertyIndex = 1;
+            data.RecentEvents.Clear();
+            coins.Update().Wait();
+        }
+
         [Fact]
         public async System.Threading.Tasks.Task ApplyPendingEvent_JumpsTheStocksAndHouses_ReturnsTheHeadline_AndOnlyOnce()
         {
             var (stocks, coins) = Services();
-            var data = coins.GetAll();
-            var market = stocks.GetMarket();
-            var growth = market.Stocks.First(s => MarketEvents.TargetOf(s) == EventTarget.Growth);
-            double before = growth.FairPrice;
-            Start(data, 2, size: 1); //growth boom +40%, but the house index doesn't move
-            double index = data.PropertyIndex;
+            try
+            {
+                var data = coins.GetAll();
+                var market = stocks.GetMarket();
+                var growth = market.Stocks.First(s => MarketEvents.TargetOf(s) == EventTarget.Growth);
+                double before = growth.FairPrice;
+                Start(data, 2, size: 1); //growth boom +40%, but the house index doesn't move
+                double index = data.PropertyIndex;
 
-            string headline = await stocks.ApplyPendingEvent();
+                string headline = await stocks.ApplyPendingEvent();
 
-            Assert.NotNull(headline);
-            Assert.Contains(growth.Symbol, headline);
-            Assert.Equal(0, data.PendingJumpId);
-            Assert.Equal(before * 1.4, growth.FairPrice, 1);
-            Assert.Equal(index, data.PropertyIndex);
-            Assert.Null(await stocks.ApplyPendingEvent()); //nothing pending any more
-            Assert.Equal(before * 1.4, growth.FairPrice, 1);
+                Assert.NotNull(headline);
+                Assert.Contains(growth.Symbol, headline);
+                Assert.Equal(0, data.PendingJumpId);
+                Assert.Equal(before * 1.4, growth.FairPrice, 1);
+                Assert.Equal(index, data.PropertyIndex);
+                Assert.Null(await stocks.ApplyPendingEvent()); //nothing pending any more
+                Assert.Equal(before * 1.4, growth.FairPrice, 1);
+            }
+            finally { Cleanup(coins); }
         }
 
         [Fact]
         public async System.Threading.Tasks.Task ApplyPendingEvent_MovesTheHouseIndex()
         {
             var (stocks, coins) = Services();
-            var data = coins.GetAll();
-            Start(data, 5, size: 1); //housing boom +12%
+            try
+            {
+                var data = coins.GetAll();
+                Start(data, 5, size: 1); //housing boom +12%
 
-            await stocks.ApplyPendingEvent();
+                await stocks.ApplyPendingEvent();
 
-            Assert.Equal(1.12, data.PropertyIndex, 6);
+                Assert.Equal(1.12, data.PropertyIndex, 6);
+            }
+            finally { Cleanup(coins); }
         }
 
         [Fact]
         public async System.Threading.Tasks.Task ApplyPendingEvent_NeverJumpsTwice_EvenIfThePendingMarkerSurvivesARestart()
         {
             var (stocks, coins) = Services();
-            var data = coins.GetAll();
-            var crypto = stocks.GetMarket().Stocks.First(s => s.IsCrypto);
-            Start(data, 4, size: 1); //crypto mania +90%
-            long stamp = data.PendingJumpStamp;
-            double size = data.PendingJumpSize;
-            double before = crypto.FairPrice;
-            await stocks.ApplyPendingEvent();
-            double after = crypto.FairPrice;
-            Assert.True(after > before * 1.5);
+            try
+            {
+                var data = coins.GetAll();
+                var crypto = stocks.GetMarket().Stocks.First(s => s.IsCrypto);
+                Start(data, 4, size: 1); //crypto mania +90%
+                long stamp = data.PendingJumpStamp;
+                double size = data.PendingJumpSize;
+                double before = crypto.FairPrice;
+                await stocks.ApplyPendingEvent();
+                double after = crypto.FairPrice;
+                Assert.True(after > before * 1.5);
 
-            //the coin data was lost before it saved the cleared marker: the same event is pending again, but the market remembers it
-            data.PendingJumpId = 4; data.PendingJumpSize = size; data.PendingJumpStamp = stamp;
-            await stocks.ApplyPendingEvent();
+                //the coin data was lost before it saved the cleared marker: the same event is pending again, but the market remembers it
+                data.PendingJumpId = 4; data.PendingJumpSize = size; data.PendingJumpStamp = stamp;
+                await stocks.ApplyPendingEvent();
 
-            Assert.Equal(after, crypto.FairPrice);
-            Assert.Equal(0, data.PendingJumpId);
+                Assert.Equal(after, crypto.FairPrice);
+                Assert.Equal(0, data.PendingJumpId);
+            }
+            finally { Cleanup(coins); }
         }
 
         [Fact]

@@ -33,36 +33,43 @@ namespace DiscordBot.Services
         public double JackpotBurned => _coinAccounts.JackpotBurned;
 
         /// <summary>
-        /// The jackpot can hold at most this share of all player wealth (the sum of every positive total worth). It used to snowball without
+        /// The jackpot can hold at most this share of all player wealth (the sum of every positive total worth), or
+        /// <see cref="JackpotTopPlayerShareCap"/> of the richest player's worth if that is more (a few big players hold most of the wealth,
+        /// and a pot smaller than the leader's net worth would never be worth chasing). It used to snowball without
         /// limit: every lost bet, tax and debt repayment fed it, and a winner who re-bet the prize and lost fed it again. Money sent to a full
         /// pool, and whatever a falling cap trims, is burned (<see cref="CoinAccounts.JackpotBurned"/>), which also takes money out of an economy
         /// that pays every account $1,000 an hour.
         /// </summary>
         public const double JackpotWealthShareCap = 0.20;
+        /// <summary>The cap is never less than this share of the top player's total worth.</summary>
+        public const double JackpotTopPlayerShareCap = 0.60;
 
-        /// <summary>How many minute readings of total wealth the cap looks back over: it follows the highest of the last hour, so a dip doesn't burn the pool.</summary>
+        /// <summary>How many minute readings of the cap the pool looks back over: it follows the highest of the last hour, so a dip doesn't burn the pool.</summary>
         public const int JackpotWealthReadings = 60;
         private readonly System.Collections.Generic.Queue<double> _wealthReadings = new System.Collections.Generic.Queue<double>();
 
         /// <summary>
-        /// Works the cap out from everyone's worth and trims the pool to it. Returns what was burned by this call. The wealth used is the highest
-        /// reading in the last <see cref="JackpotWealthReadings"/> calls (an hour of minute loops), so a passing dip (a big sale's price impact,
-        /// the daily property step) doesn't burn pool money that wouldn't come back; a lasting fall in wealth does lower the cap after the hour.
+        /// Works the cap out from everyone's worth, the higher of <see cref="JackpotWealthShareCap"/> of all of it and
+        /// <see cref="JackpotTopPlayerShareCap"/> of the richest player's, and trims the pool to it. Returns what was burned by this call. The
+        /// cap used is the highest reading in the last <see cref="JackpotWealthReadings"/> calls (an hour of minute loops), so a passing dip (a big
+        /// sale's price impact, the daily property step) doesn't burn pool money that wouldn't come back; a lasting fall does lower the cap after the hour.
         /// An unusable reading (no accounts, nothing positive, not a number) leaves the cap and the pool alone.
         /// </summary>
         public double UpdateJackpotCap(Func<CoinAccount, double> totalWorthOf)
         {
             var accounts = _coinAccounts.Accounts.ToList();
             if (accounts.Count == 0) return 0;
-            double wealth = accounts.Sum(a => Math.Max(0, totalWorthOf(a)));
-            if (!double.IsFinite(wealth) || wealth <= 0) return 0;
+            var worths = accounts.Select(a => Math.Max(0, totalWorthOf(a))).ToList();
+            double wealth = worths.Sum();
+            double top = worths.Max();
+            if (!double.IsFinite(wealth) || wealth <= 0 || !double.IsFinite(top)) return 0;
 
-            _wealthReadings.Enqueue(wealth);
+            _wealthReadings.Enqueue(Math.Max(wealth * JackpotWealthShareCap, top * JackpotTopPlayerShareCap));
             while (_wealthReadings.Count > JackpotWealthReadings) _wealthReadings.Dequeue();
-            double basis = _wealthReadings.Max();
+            double cap = _wealthReadings.Max();
 
             double before = _coinAccounts.JackpotBurned;
-            _coinAccounts.JackpotCap = Math.Floor(basis * JackpotWealthShareCap);
+            _coinAccounts.JackpotCap = Math.Floor(cap);
             _coinAccounts.ClampJackpotPool();
             return _coinAccounts.JackpotBurned - before;
         }

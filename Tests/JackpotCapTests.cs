@@ -11,6 +11,9 @@ namespace Tests
     /// <summary>The jackpot can't grow past a share of all player wealth: the rest is burned.</summary>
     public class JackpotCapTests
     {
+        /// <summary>Ten equal players holding this much between them: the 20% of all wealth rule decides the cap (the richest holds only a tenth).</summary>
+        private static CoinService Even(double total) => Make(Enumerable.Repeat(total / 10, 10).ToArray());
+
         private static CoinService Make(params double[] cash)
         {
             var coins = new CoinService(new LocalFileService(), new AppSettings { PrestigeDisabled = true });
@@ -35,7 +38,7 @@ namespace Tests
         [Fact]
         public void ThePoolStopsAtTwentyPercentOfAllWealth_AndTheRestIsBurned()
         {
-            var coins = Make(600_000, 400_000, -50_000); //wealth counts only the positive worths: 1,000,000
+            var coins = Make(250_000, 250_000, 250_000, 250_000, -50_000); //wealth counts only the positive worths: 1,000,000, the richest holds a quarter
             coins.UpdateJackpotCap(a => a.NetWorth);
             Assert.Equal(200_000, coins.JackpotCap);
 
@@ -53,10 +56,10 @@ namespace Tests
         [Fact]
         public void AFallingCap_TrimsThePool_OnlyOnceTheHighReadingIsAnHourOld()
         {
-            var coins = Make(1_000_000);
+            var coins = Even(1_000_000);
             coins.UpdateJackpotCap(a => a.NetWorth);
             coins.AddToJackpot(150_000);
-            coins.GetAll().Accounts[0].NetWorth = 500_000; //a dip in wealth
+            foreach (var a in coins.GetAll().Accounts) a.NetWorth /= 2; //a dip in wealth
             for (int i = 0; i < CoinService.JackpotWealthReadings - 1; i++)
                 Assert.Equal(0, coins.UpdateJackpotCap(a => a.NetWorth)); //the pool keeps its money while the high reading is inside the hour
             Assert.Equal(150_000, coins.JackpotPool);
@@ -68,9 +71,37 @@ namespace Tests
         }
 
         [Fact]
+        public void TheCapIsSixtyPercentOfTheTopPlayer_WhenThatIsMoreThanTwentyPercentOfEveryone()
+        {
+            var coins = Make(1_000_000, 100_000, 100_000); //20% of all is 240,000; 60% of the richest is 600,000
+            coins.UpdateJackpotCap(a => a.NetWorth);
+            Assert.Equal(600_000, coins.JackpotCap);
+
+            coins.AddToJackpot(700_000);
+            Assert.Equal(600_000, coins.JackpotPool);
+            Assert.Equal(100_000, coins.JackpotBurned);
+        }
+
+        [Fact]
+        public void TheCapIsTwentyPercentOfEveryone_WhenThatIsMoreThanSixtyPercentOfTheTopPlayer()
+        {
+            var coins = Make(300_000, 300_000, 300_000, 300_000); //20% of all is 240,000; 60% of the richest is 180,000
+            coins.UpdateJackpotCap(a => a.NetWorth);
+            Assert.Equal(240_000, coins.JackpotCap);
+        }
+
+        [Fact]
+        public void TheTopPlayersWorth_CountsOnlyWhenPositive_AndAnyoneCanBeTheTop()
+        {
+            var coins = Make(-500_000, 50_000); //the only positive worth is the top: 60% of it beats 20%
+            coins.UpdateJackpotCap(a => a.NetWorth);
+            Assert.Equal(30_000, coins.JackpotCap);
+        }
+
+        [Fact]
         public void AnUnusableReading_LeavesTheCapAndPoolAlone()
         {
-            var coins = Make(1_000_000);
+            var coins = Even(1_000_000);
             coins.UpdateJackpotCap(a => a.NetWorth);
             coins.AddToJackpot(150_000);
             Assert.Equal(0, coins.UpdateJackpotCap(a => double.NaN));
@@ -83,7 +114,7 @@ namespace Tests
         [Fact]
         public void PayoutsAndShares_WorkOnACappedPool()
         {
-            var coins = Make(1_000_000);
+            var coins = Even(1_000_000);
             coins.UpdateJackpotCap(a => a.NetWorth);
             coins.AddToJackpot(1_000_000);
             Assert.Equal(60_000, coins.TakeFromJackpot(0.30));
@@ -103,7 +134,7 @@ namespace Tests
         [Fact]
         public void AfterAWin_ThePoolStartsAgainFromZero_AndRefillsUpToTheCap()
         {
-            var coins = Make(1_000_000);
+            var coins = Even(1_000_000);
             coins.UpdateJackpotCap(a => a.NetWorth);
             coins.AddToJackpot(1_000_000);
             Assert.Equal(200_000, coins.TakeJackpot());
@@ -115,7 +146,7 @@ namespace Tests
         [Fact]
         public void BurnedAndTheCap_SaveAndLoadSensibly()
         {
-            var coins = Make(1_000_000);
+            var coins = Even(1_000_000);
             coins.UpdateJackpotCap(a => a.NetWorth);
             coins.AddToJackpot(300_000);
             string json = Newtonsoft.Json.JsonConvert.SerializeObject(coins.GetAll());
