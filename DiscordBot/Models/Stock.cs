@@ -165,7 +165,7 @@ namespace DiscordBot.Models
         /// <summary>What kind of listing this is, for headers: "safe haven", "bond", or the tier for ordinary stocks.</summary>
         public string KindLabel => Role == StockRole.SafeHaven ? "safe haven" : Role == StockRole.Bond ? "bond" : $"tier {RiskTier}";
 
-        /// <summary>Standard deviation of one tick's move as a fraction of the price (calls and puts are priced by simulation, see <see cref="LeveragePricer"/>).</summary>
+        /// <summary>Standard deviation of one tick's move as a fraction of the price.</summary>
         public double TickVolatility => IsCrypto ? CryptoTickVolatility : MaxSwingByTier[RiskTier] / Math.Sqrt(3);
 
         /// <summary>

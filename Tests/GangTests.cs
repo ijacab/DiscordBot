@@ -21,7 +21,7 @@ namespace Tests
         {
             string json = "{\"Accounts\":[{\"UserId\":5,\"Name\":\"old\",\"RaidStance\":2,\"RaidProtectedUntilUtcTicks\":5," +
                 "\"BattlePerson\":{\"Name\":\"Gary\",\"Level\":12,\"Xp\":7,\"Rarity\":2,\"Ability\":4,\"Foil\":true}}]," +
-                "\"CarriedCards\":{\"9\":{\"Name\":\"Kept\",\"Rarity\":3}}}";
+                "\"CarriedCards\":{\"9\":{\"Name\":\"Kept\",\"Rarity\":3}},\"CarriedGangs\":{\"8\":[{\"Name\":\"Old\"}]}}";
             var data = JsonConvert.DeserializeObject<CoinAccounts>(json);
             var account = data.Accounts.Single();
             var card = Assert.Single(account.Cards);
@@ -30,16 +30,15 @@ namespace Tests
             Assert.Equal(CardRarity.Epic, card.Rarity);
             Assert.False(string.IsNullOrEmpty(card.Id));
             Assert.Null(account.LegacyCard);
-            Assert.Equal("Kept", Assert.Single(data.CarriedGangs[9]).Name);
-            Assert.Empty(data.CarriedCards);
 
             //and they save in the new shape only, and load back the same
             string saved = JsonConvert.SerializeObject(data);
             Assert.DoesNotContain("\"BattlePerson\"", saved);
-            Assert.DoesNotContain("CarriedCards", saved);
+            Assert.DoesNotContain("CarriedCards", saved); //gangs kept from an old season are dropped: a new season starts with no cards
+            Assert.DoesNotContain("CarriedGangs", saved);
+            Assert.DoesNotContain("Kept", saved);
             var again = JsonConvert.DeserializeObject<CoinAccounts>(saved);
             Assert.Equal(card.Id, Assert.Single(again.Accounts.Single().Cards).Id);
-            Assert.Single(again.CarriedGangs[9]);
         }
 
         [Fact]

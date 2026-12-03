@@ -476,31 +476,5 @@ namespace Tests
             }
             finally { Cleanup(coins); }
         }
-
-        [Fact]
-        public void TheTimeToMidnight_IsCountedInFiveMinuteTicks()
-        {
-            Assert.Equal(Stock.TicksPerDay, LeveragePricer.TicksToMidnight(new DateTime(2026, 11, 29, 0, 0, 0, DateTimeKind.Utc)));
-            Assert.Equal(1, LeveragePricer.TicksToMidnight(new DateTime(2026, 11, 29, 23, 57, 0, DateTimeKind.Utc)));
-            Assert.Equal(12, LeveragePricer.TicksToMidnight(new DateTime(2026, 11, 29, 23, 0, 0, DateTimeKind.Utc)));
-        }
-
-        [Theory]
-        [InlineData(3, true, 10)]
-        [InlineData(4, false, 10)]
-        [InlineData(6, true, 5)]
-        public void ABetAcrossMidnight_StillKeepsTheHousesEdge_WithEventsInTheQuote(int tier, bool isCall, int leverage)
-        {
-            //the quote averages over a possible jump at midnight; an independent run with real random events must pay back about 95% of what's paid
-            var stock = Listing("X", tier);
-            int ticks = Stock.TicksPerDay; //24h
-            int toMidnight = 100;
-            double expected = LeveragePricer.ExpectedMultiple(stock, isCall, leverage, ticks, MarketDrift.None, toMidnight);
-            double riding = LeverageRules.RidingShare(expected);
-
-            double independent = LeveragePricer.Simulate(stock, isCall, leverage, ticks, MarketDrift.None, 40_000, seed: 424_242, toMidnight);
-
-            Assert.InRange(riding * independent, LeverageRules.HouseReturn - 0.02, LeverageRules.HouseReturn + 0.02);
-        }
     }
 }

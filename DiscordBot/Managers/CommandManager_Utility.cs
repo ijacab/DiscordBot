@@ -281,6 +281,24 @@ namespace DiscordBot.Managers
             return ($"{mention} sold {shares} share(s) of {stock.Symbol} at an average ${Stock.FormatPrice(gross / shares)} for ${FormatHelper.GetCommaNumber(gross)}, less ${FormatHelper.GetCommaNumber(tax)} sell tax (goes to the jackpot). {stock.Symbol} is now ${Stock.FormatPrice(stock.Price)}. Cash is now ${FormatHelper.GetCommaNumber(account.NetWorth)}.", stock.Symbol);
         }
 
+        /// <summary>Shorts for a player and returns the public line, for `.short` and the Short button.</summary>
+        private async Task<(string Text, string Symbol)> ShortStockText(ulong userId, string username, string mention, string symbol, string amount)
+        {
+            EnsureNotBetting(userId, "trading stocks");
+            CoinAccount account = await _coinService.Get(userId, username);
+            var (stock, shares, margin, tax) = _stockService.Short(account, symbol, amount);
+            return ($"{mention} shorted {shares} share(s) of {stock.Symbol} at an average ${Stock.FormatPrice(margin / shares)}: ${FormatHelper.GetCommaNumber(margin)} held as margin, plus ${FormatHelper.GetCommaNumber(tax)} sell tax (goes to the jackpot). You win what it falls, and lose what it rises; at ${Stock.FormatPrice(margin / shares * 2)} the short is closed and the margin lost. Cash is now ${FormatHelper.GetCommaNumber(account.NetWorth)}.", stock.Symbol);
+        }
+
+        /// <summary>Covers a short for a player and returns the public line, for `.cover` and the Cover button.</summary>
+        private async Task<(string Text, string Symbol)> CoverStockText(ulong userId, string username, string mention, string symbol, string amount)
+        {
+            EnsureNotBetting(userId, "trading stocks");
+            CoinAccount account = await _coinService.Get(userId, username);
+            var (stock, shares, returned, profit) = _stockService.Cover(account, symbol, amount);
+            return ($"{mention} covered {shares} share(s) of {stock.Symbol} and got back ${FormatHelper.GetCommaNumber(returned)} ({SignedMoney(profit)}). {stock.Symbol} is now ${Stock.FormatPrice(stock.Price)}. Cash is now ${FormatHelper.GetCommaNumber(account.NetWorth)}.", stock.Symbol);
+        }
+
         /// <summary>Refuses while the player has a bet open, so a bet's stake can't be spent twice.</summary>
         private void EnsureNotBetting(ulong userId, string doing)
         {

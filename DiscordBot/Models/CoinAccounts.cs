@@ -169,8 +169,6 @@ namespace DiscordBot.Models
         public int LastEventId { get; set; }
         /// <summary>The latest events that started (newest first, at most <see cref="MarketEvents.MaxRecent"/>), for `.news`.</summary>
         public List<string> RecentEvents { get; set; } = new List<string>();
-        /// <summary>Every player's gang kept from last season, given back (at level 0) when their account is made again.</summary>
-        public Dictionary<ulong, List<BattlePerson>> CarriedGangs { get; set; } = new Dictionary<ulong, List<BattlePerson>>();
         /// <summary>Set once every gang's cards that shared a face have been given new ones (<c>CommandManager.RepairDuplicateFacesOnce</c>).</summary>
         public bool CardFaceRepairDone { get; set; }
         /// <summary>
@@ -179,18 +177,8 @@ namespace DiscordBot.Models
         /// </summary>
         public Dictionary<ulong, double> ArchivedWorth { get; set; } = new Dictionary<ulong, double>();
         public bool ShouldSerializeArchivedWorth() => ArchivedWorth.Count > 0;
-        /// <summary>Old saves: the single card each player kept from last season. Read and moved into <see cref="CarriedGangs"/>, never written.</summary>
-        public Dictionary<ulong, BattlePerson> CarriedCards { get; set; } = new Dictionary<ulong, BattlePerson>();
-        public bool ShouldSerializeCarriedCards() => CarriedCards.Count > 0;
-
-        [System.Runtime.Serialization.OnDeserialized]
-        private void MoveOldCarriedCards(System.Runtime.Serialization.StreamingContext context)
-        {
-            foreach (var pair in CarriedCards)
-                if (pair.Value != null && !CarriedGangs.ContainsKey(pair.Key))
-                    CarriedGangs[pair.Key] = new List<BattlePerson> { pair.Value };
-            CarriedCards.Clear();
-        }
+        //old saves kept every gang from the last season ("CarriedGangs", before that "CarriedCards") and handed it back when the account
+        //was made again. A new season now starts with no cards, so those are no longer read: they are dropped on the next save
 
         public class CoinAccount
         {

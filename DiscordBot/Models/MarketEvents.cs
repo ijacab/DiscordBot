@@ -68,8 +68,8 @@ namespace DiscordBot.Models
     /// <summary>
     /// Random market news besides the crash (<see cref="MarketCycle"/>): shocks that hit some investments and not others, good or bad,
     /// about one every two to three days. The move is one jump when the event starts, before its headline is posted, so the news is
-    /// already in the price and there is no trade left in it (a gradual drift, or a fade-back afterwards, would be a sure thing to trade,
-    /// and leveraged bets are priced as if nothing drifts). Stocks keep their new level (their base moves too). House prices jump
+    /// already in the price and there is no trade left in it (a gradual drift, or a fade-back afterwards, would be a sure thing to trade).
+    /// Stocks keep their new level (their base moves too). House prices jump
     /// the same way, and an event can also lift or cut what houses pay or businesses take for its <see cref="MarketEvent.RunDays"/> days.
     /// One runs at a time, never the same one twice running, and a crash cancels it and blocks new ones.
     /// The state machine draws from the random function only on a day an event could start, after the crash's own draws, so the crash is unaffected.
@@ -223,22 +223,6 @@ namespace DiscordBot.Models
 
         /// <summary>Identifies the event that started on a day, saved with its pending jump.</summary>
         public static long StampOf(long day, int eventId) => day * 1000 + eventId;
-
-        /// <summary>
-        /// About how often an event starts on a UTC day (one every 2.5 days or so, see <see cref="DailyChance"/>), for pricing bets that cross
-        /// midnight: the leveraged-bet pricer averages over the jump an event might add.
-        /// </summary>
-        public const double ApproxStartChancePerDay = 0.4;
-
-        /// <summary>One random day's jump on a stock for the bet pricer: nothing most days, else a random event at a random size (3 draws, always).</summary>
-        public static double RandomJumpLog(Stock stock, Func<double> random)
-        {
-            bool happens = random() < ApproxStartChancePerDay;
-            var ev = Catalog[Math.Min(Catalog.Count - 1, (int)(random() * Catalog.Count))];
-            double size = MinSize + (MaxSize - MinSize) * random();
-            var target = TargetOf(stock);
-            return happens && target != null ? TotalLog(ev, target.Value, size) : 0;
-        }
 
         /// <summary>What houses' rent is multiplied by right now (1 when no event is running).</summary>
         public static double HouseIncomeFactor(CoinAccounts data) => IncomeFactor(data, e => e.HouseIncome);

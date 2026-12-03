@@ -216,7 +216,7 @@ namespace DiscordBot.Managers
                 var data = _coinService.GetAll();
                 List<(ulong Owner, List<BattlePerson> Cards)> gangs;
                 lock (_packLock)
-                    gangs = data.Accounts.Select(a => (a.UserId, a.Cards)).Concat(data.CarriedGangs.Select(p => (p.Key, p.Value))).ToList();
+                    gangs = data.Accounts.Select(a => (a.UserId, a.Cards)).ToList();
 
                 foreach (var (owner, gang) in gangs)
                 {

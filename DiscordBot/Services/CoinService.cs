@@ -176,9 +176,6 @@ namespace DiscordBot.Services
                 NetWorth = netWorth,
                 MostRecentDateBonusMet = DateTimeOffset.UtcNow.ToString("yyyyMMdd")
             };
-            if (_coinAccounts.CarriedGangs.Remove(userId, out var gang) && gang != null)
-                coinAccount.Cards.AddRange(gang); //their gang from last season, at level 0
-
             _coinAccounts.Accounts.Add(coinAccount);
 
             string content = Serialize();
@@ -287,16 +284,34 @@ namespace DiscordBot.Services
         /// </summary>
         public const double HourlyIncome = 1_000;
 
-        /// <summary>A new season. Everyone's gang is kept, every card back at level 0, and given back when their account is made again.</summary>
+        /// <summary>
+        /// A new season: every account goes, cash, property, debt and gang cards with it. Only the all-time records and the one-off
+        /// face-repair flag stay. The save is written twice, a few seconds apart, so a save of the old season that was already being
+        /// written when the clear ran can't be the one left on disk.
+        /// </summary>
         public async Task ClearAll()
         {
-            var best = new Dictionary<ulong, WorthRecord>(_coinAccounts.AllTimeBest); //records survive a new season
-            bool faces = _coinAccounts.CardFaceRepairDone; //a one-off fix, not part of a season
-            _coinAccounts = new CoinAccounts { AllTimeBest = best, CardFaceRepairDone = faces }; //gangs go too: a new season starts with no cards
-            _wealthReadings.Clear(); //the new season's wealth starts fresh
-            string content = Serialize();
-            await _fileService.UpdateContent(_fileName, content);
+            lock (Money.Sync)
+            {
+                var best = new Dictionary<ulong, WorthRecord>(_coinAccounts.AllTimeBest); //records survive a new season
+                bool faces = _coinAccounts.CardFaceRepairDone; //a one-off fix, not part of a season
+                _coinAccounts = new CoinAccounts { AllTimeBest = best, CardFaceRepairDone = faces };
+                _wealthReadings.Clear(); //the new season's wealth starts fresh
+            }
+            await _fileService.UpdateContent(_fileName, Serialize());
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(ClearRewriteDelay);
+                    await Update();
+                }
+                catch (Exception) { } //the next ordinary save writes it anyway
+            });
         }
+
+        /// <summary>How long after a clear the save is written again, in the background.</summary>
+        public static readonly TimeSpan ClearRewriteDelay = TimeSpan.FromSeconds(3);
 
         public async Task AddInterest()
         {

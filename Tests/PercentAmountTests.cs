@@ -95,7 +95,7 @@ namespace Tests
         }
 
         [Fact]
-        public void ShortingAndCoveringAndOptionsTakeAPercentageToo()
+        public void ShortingAndCoveringTakeAPercentageToo()
         {
             var (stocks, account, symbol) = Setup(200_000, 910_007);
             var (_, shorted, margin, tax) = stocks.Short(account, symbol, "25%");
@@ -103,11 +103,6 @@ namespace Tests
             Assert.True(margin + tax <= 50_000);
 
             Assert.Equal(shorted / 2, stocks.Cover(account, symbol, "50%").Shares);
-
-            double cash = account.NetWorth;
-            var (bet, _) = stocks.OpenBet(account, 0, symbol, true, "50%", 2, TimeSpan.FromHours(1));
-            Assert.Equal(Math.Floor(cash * 0.5 * 100) / 100, bet.Paid, 2);
-            Assert.Equal(cash - bet.Paid, account.NetWorth, 2);
         }
     }
 }

@@ -66,7 +66,7 @@ namespace DiscordBot.Managers
                     output += StockRow(stock, stock.TypeEmoji);
                 output += "\n";
             }
-            output += "*Prices change every 5 minutes. Tiers 3 to 6 run from moderate to crypto and insane. Use `.stocks SYMBOL 48h` for a graph, `.buy`/`.sell`, `.short`/`.cover`, `.call`/`.put`.*";
+            output += "*Prices change every 5 minutes. Tiers 3 to 6 run from moderate to crypto and insane. Use `.stocks SYMBOL 48h` for a graph, `.buy`/`.sell` to bet it goes up, `.short`/`.cover` to bet it goes down.*";
 
             await message.Channel.SendMessageAsync(embed: DiscordHelper.GetEmbedBuilder("Stock Market", output).Build(),
                 components: StockPickMenu(StockTickerCard.Ordered(market.Stocks)));
@@ -209,19 +209,22 @@ namespace DiscordBot.Managers
             await message.Channel.SendMessageAsync(text, components: StockTradeButtons(symbol));
         }
 
-        /// <summary>Shorting is gone: a put does the same job with the downside capped at what you put in.</summary>
-        private Task ShortStock(DiscordSocketClient client, SocketMessage message, List<string> args) =>
-            message.Channel.SendMessageAsync($"{message.Author.Mention} shorting is dead. Bet on a stock tanking with a put instead: `.put SYMBOL 1000 2x` is a short that can't lose more than you put in. Old shorts still close with `.cover`.");
+        /// <summary>Calls, puts and options were removed for being too complicated; shorts are back instead.</summary>
+        private Task CallsAreGone(DiscordSocketClient client, SocketMessage message, List<string> args) =>
+            message.Channel.SendMessageAsync($"{message.Author.Mention} calls and puts are gone, they were too complicated. Bet a stock goes up with `.buy`, or down with `.short SYMBOL 1000`.");
+
+        private async Task ShortStock(DiscordSocketClient client, SocketMessage message, List<string> args)
+        {
+            if (args.Count != 2) throw new BadSyntaxException();
+            var (text, symbol) = await ShortStockText(message.Author.Id, message.Author.Username, message.Author.Mention, args[0], args[1]);
+            await message.Channel.SendMessageAsync(text, components: StockTradeButtons(symbol));
+        }
 
         private async Task CoverStock(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
             if (args.Count != 2) throw new BadSyntaxException();
-            EnsureNotBetting(message);
-
-            CoinAccount account = await _coinService.Get(message.Author.Id, message.Author.Username);
-            var (stock, shares, returned, profit) = _stockService.Cover(account, args[0], args[1]);
-
-            await message.Channel.SendMessageAsync($"{message.Author.Mention} covered {shares} share(s) of {stock.Symbol} and got back ${FormatHelper.GetCommaNumber(returned)} ({SignedMoney(profit)}). {stock.Symbol} is now ${Stock.FormatPrice(stock.Price)}. Cash is now ${FormatHelper.GetCommaNumber(account.NetWorth)}.");
+            var (text, symbol) = await CoverStockText(message.Author.Id, message.Author.Username, message.Author.Mention, args[0], args[1]);
+            await message.Channel.SendMessageAsync(text, components: StockTradeButtons(symbol));
         }
 
         private static string FormatRemaining(TimeSpan span)
@@ -254,8 +257,6 @@ namespace DiscordBot.Managers
             var market = _stockService.GetMarket();
             var holdings = market.GetHoldings(account.UserId);
             var shorts = market.GetShorts(account.UserId);
-            var options = market.GetOptions(account.UserId).OrderBy(o => o.ExpiresAtUtcTicks).ToList();
-            var bets = market.GetBets(account.UserId).OrderBy(b => b.ExpiresUtcTicks).ToList();
             double stocksValue = _stockService.GetPortfolioValue(account.UserId);
             double propertyValue = _coinService.PropertyValue(account);
             double index = _coinService.GetAll().PropertyIndex;
@@ -266,7 +267,8 @@ namespace DiscordBot.Managers
             if (holdings.Count > 0 || shorts.Count > 0)
             {
                 var (totalGain, totalCost) = market.GetUnrealisedGain(account.UserId);
-                double sharesValue = holdings.Sum(h => (market.Find(h.Key)?.Price ?? 0) * h.Value);
+                double sharesValue = holdings.Sum(h => (market.Find(h.Key)?.Price ?? 0) * h.Value)
+                    + shorts.Sum(x => x.Value.EquityAt(market.Find(x.Key)?.Price ?? x.Value.EntryPrice));
                 lines.Add($"\n📈 **Stocks {Money.Format(sharesValue)}**");
                 foreach (var holding in holdings.OrderByDescending(h => (market.Find(h.Key)?.Price ?? 0) * h.Value))
                 {
@@ -284,25 +286,12 @@ namespace DiscordBot.Managers
                     var stock = market.Find(held.Key);
                     double gain = held.Value.EquityAt(stock.Price) - held.Value.Margin;
                     lines.Add($"{(gain >= 0 ? "📈" : "📉")} **{held.Key}** · short {held.Value.Shares:N0} shares · now ${Stock.FormatPrice(stock.Price)} each");
-                    lines.Add($"  ↳ sold at ${Stock.FormatPrice(held.Value.EntryPrice)} · {Money.Signed(gain)} · `.cover {held.Key} all` to close");
+                    lines.Add($"  ↳ sold at ${Stock.FormatPrice(held.Value.EntryPrice)} · worth {Money.Format(held.Value.EquityAt(stock.Price))} now · {Money.Signed(gain)} · closed if it reaches ${Stock.FormatPrice(held.Value.EntryPrice * 2)}");
                 }
                 if (holdings.Count > 0)
                     lines.Add(totalCost > 0
                         ? $"📊 All stocks: {Money.Signed(totalGain)} ({totalGain / totalCost * 100:+0.##;-0.##;0}%) on what you paid"
                         : "📊 All stocks: no known buy prices");
-            }
-
-            //calls and puts: what each pays if it closed now
-            if (bets.Count > 0 || options.Count > 0)
-            {
-                lines.Add($"\n🎲 **Calls and puts {Money.Format(bets.Sum(b => b.ValueAt(market.Find(b.Symbol)?.FairPrice ?? b.EntryPrice)) + options.Sum(o => o.PayoutAt(market.Find(o.Symbol)?.FairPrice ?? o.Strike)))}**");
-                foreach (var bet in bets)
-                {
-                    double value = bet.ValueAt(market.Find(bet.Symbol)?.FairPrice ?? bet.EntryPrice);
-                    lines.Add($"{(value >= bet.Paid ? "🟢" : "🔴")} {bet.Leverage}x {bet.Symbol} {bet.Kind} · {Money.Format(value)} of {Money.Format(bet.Paid)} · {FormatRemaining(bet.ExpiresAt - DateTime.UtcNow)} left");
-                }
-                foreach (var option in options)
-                    lines.Add($"🎟️ old {option.Symbol} {(option.IsCall ? "call" : "put")} · {Money.Format(option.PayoutAt(market.Find(option.Symbol)?.FairPrice ?? option.Strike))} · {FormatRemaining(option.ExpiresAt - DateTime.UtcNow)} left");
             }
 
             //property: a total, then a line per type owned (houses first, then businesses, in catalog order)
@@ -313,7 +302,7 @@ namespace DiscordBot.Managers
                 lines.Add($"\n💳 **Debt {Money.Format(-account.Debt)}**, growing {CoinAccount.HourlyDebtInterest:P0} an hour. Auto-sell is {(account.AutoSellForDebt ? "on" : "off (`.autosell on`)")}.");
 
             //sell menus and the auto-sell switch only for your own portfolio, and they only work for you
-            var components = account.UserId == message.Author.Id ? PortfolioComponents(account, holdings) : null;
+            var components = account.UserId == message.Author.Id ? PortfolioComponents(account, holdings, shorts) : null;
             await SendPagedEmbeds(message.Channel, $"{account.Name}'s portfolio", lines, components);
         }
 

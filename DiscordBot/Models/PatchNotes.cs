@@ -66,6 +66,8 @@ namespace DiscordBot.Models
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
             new PatchNote("2026-12-07", "Market events: every 2-3 days news hits some investments, good or bad: growth stocks, crypto, gold, bonds, houses or businesses. A crash overrides them. `.news` shows the latest."),
+            new PatchNote("2026-12-08", "Shorting is back: `.short SYMBOL 1000` bets a stock goes down (Short/Cover buttons on every stock). Calls and puts are gone; any still open were paid out at their value."),
+            new PatchNote("2026-12-08", "Gangs kept from older seasons no longer come back after `.clear coin`, and admins can wipe every gang now with `.clear cards`."),
             new PatchNote("2026-12-07", "`.clear coin` now clears everyone's cards too, not only cash and stocks: a new season starts with no gang."),
             new PatchNote("2026-12-07", "Jackpot money can't go back into the jackpot: what you spend of a prize (bets, taxes, fees, debt, donations) is burned. The cap is now 20% of all wealth or 150% of the top player's worth."),
             new PatchNote("2026-12-07", "The jackpot cap is now 20% of all player wealth or 60% of the richest player's worth, whichever is higher, so a few big players no longer leave it tiny. `.jackpot` shows it."),

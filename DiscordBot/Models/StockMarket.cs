@@ -72,7 +72,7 @@ namespace DiscordBot.Models
         /// <see cref="CurrentSchemaVersion"/>, and older ones are migrated by <see cref="StockService"/>.
         /// </summary>
         public int SchemaVersion { get; set; }
-        public const int CurrentSchemaVersion = 2;
+        public const int CurrentSchemaVersion = 3;
 
         public Stock Find(string symbol)
         {
@@ -323,6 +323,31 @@ namespace DiscordBot.Models
             }
 
             Stocks.Remove(stock);
+            return owed;
+        }
+
+        /// <summary>
+        /// Calls and puts (and the old options before them) were removed: pays every one still open out at what it's worth now, as if it closed
+        /// this minute, and empties the lists. Returns what each player is owed.
+        /// </summary>
+        public Dictionary<ulong, double> CloseAllBetsAndOptions()
+        {
+            var owed = new Dictionary<ulong, double>();
+            void Owe(ulong userId, double amount) => owed[userId] = owed.GetValueOrDefault(userId) + Math.Max(0, amount);
+            foreach (var bet in Bets.ToList())
+            {
+                double payout = bet.ValueAt(Find(bet.Symbol)?.FairPrice ?? bet.EntryPrice);
+                Owe(bet.UserId, payout);
+                AddSettledResult(bet.UserId, $"Calls and puts are gone: your {bet.Leverage}x {bet.Symbol} {bet.Kind} was closed and paid ${payout:N2} (for ${bet.Paid:N2}).");
+            }
+            foreach (var option in Options.ToList())
+            {
+                double payout = option.PayoutAt(Find(option.Symbol)?.FairPrice ?? option.Strike);
+                Owe(option.UserId, payout);
+                AddSettledResult(option.UserId, $"Options are gone: your {option.Contracts}x {option.Symbol} {(option.IsCall ? "call" : "put")} was closed and paid ${payout:N2}.");
+            }
+            Bets.Clear();
+            Options.Clear();
             return owed;
         }
 

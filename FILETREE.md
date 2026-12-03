@@ -21,7 +21,6 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CommandManager_Main.cs     ctor, _commands registry, RunCommand dispatch/parsing
     CommandManager_Games.cs    .roulette .blackjack .duckrace .dungeon handlers (typed paths)
     CommandManager_Stocks.cs   .stocks .buy .sell .portfolio .stocksthread, old shorts (.cover)
-    CommandManager_Bets.cs     .call .put .options: leveraged bets, payout tables, settled-bet announcements
     CommandManager_Property.cs .property .buyproperty .sellproperty .autosell
     CommandManager_Economy.cs  leaderboard, net worth graphs, .donate, .jackpot, .stats
     CommandManager_Seasons.cs  .seasons: archived seasons (list, leaderboard, a player's stats)
@@ -102,7 +101,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CoinAccounts.cs CoinAccountStats.cs PrestigeLevel.cs Reminder.cs
     Stock.cs StockMarket.cs    stock + risk tiers (max swing per tick), market/portfolios
     Money.cs                   THE money rules: amount parsing, Credit/Debit/Charge/Seize, held cash, save lock
-    LeveragedBet.cs            calls and puts: bet model, LeverageRules, LeveragePricer (simulated fees)
+    LeveragedBet.cs            removed calls/puts: the saved model only, so old markets load (paid out on migration)
     AttackHistory.cs           the per-player attack log (`.attacks`): records and how they read
     SyncSet.cs                 small thread-safe set (open bets)
     MoneyComponents.cs         money button prefixes (stk/pu/prop/debt/card/raid) and ButtonOwner (owner-only buttons)
@@ -128,7 +127,7 @@ Common/                        shared net10.0 lib
 
 WebAlerter/                    StrawmanChecker.cs, Models/StrawmanTrade.cs
 
-Tests/                         xunit: JackpotPrizeTests, MarketEventTests, JackpotCapTests, SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
+Tests/                         xunit: ShortTests, JackpotPrizeTests, MarketEventTests, JackpotCapTests, SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
 ```
 
 ## Where to look

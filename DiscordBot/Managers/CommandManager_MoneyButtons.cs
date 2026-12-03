@@ -25,12 +25,14 @@ namespace DiscordBot.Managers
 
         private static string Id(string game, string action, params string[] args) => ComponentId.Build(game, action, args);
 
-        /// <summary>Buy and sell buttons for one stock. They act for whoever clicks.</summary>
+        /// <summary>Buy, sell, short and cover buttons for one stock. They act for whoever clicks.</summary>
         private static MessageComponent StockTradeButtons(string symbol) => new ComponentBuilder()
-            .WithButton("Buy…", Id(MoneyComponents.Stock, "buy", symbol), ButtonStyle.Success)
-            .WithButton("Buy max", Id(MoneyComponents.Stock, "buymax", symbol), ButtonStyle.Success)
-            .WithButton("Sell…", Id(MoneyComponents.Stock, "sell", symbol), ButtonStyle.Danger)
-            .WithButton("Sell all", Id(MoneyComponents.Stock, "sellall", symbol), ButtonStyle.Danger)
+            .WithButton("Buy…", Id(MoneyComponents.Stock, "buy", symbol), ButtonStyle.Success, row: 0)
+            .WithButton("Buy max", Id(MoneyComponents.Stock, "buymax", symbol), ButtonStyle.Success, row: 0)
+            .WithButton("Sell…", Id(MoneyComponents.Stock, "sell", symbol), ButtonStyle.Danger, row: 0)
+            .WithButton("Sell all", Id(MoneyComponents.Stock, "sellall", symbol), ButtonStyle.Danger, row: 0)
+            .WithButton("Short…", Id(MoneyComponents.Stock, "short", symbol), ButtonStyle.Secondary, row: 1)
+            .WithButton("Cover…", Id(MoneyComponents.Stock, "cover", symbol), ButtonStyle.Secondary, row: 1)
             .Build();
 
         /// <summary>A menu under `.stocks` to open one stock's card privately, with its trade buttons.</summary>
@@ -64,7 +66,7 @@ namespace DiscordBot.Managers
             .WithStyle(account.AutoSellForDebt ? ButtonStyle.Secondary : ButtonStyle.Primary);
 
         /// <summary>Menus to sell a stock or a house, and the auto-sell switch, under the owner's own `.portfolio`.</summary>
-        private MessageComponent PortfolioComponents(CoinAccount account, IReadOnlyDictionary<string, int> holdings)
+        private MessageComponent PortfolioComponents(CoinAccount account, IReadOnlyDictionary<string, int> holdings, IReadOnlyDictionary<string, ShortPosition> shorts = null)
         {
             string owner = account.UserId.ToString();
             var builder = new ComponentBuilder();
@@ -76,6 +78,15 @@ namespace DiscordBot.Managers
                 var menu = new SelectMenuBuilder().WithCustomId(Id(MoneyComponents.Stock, "sellpick", owner)).WithPlaceholder("Sell a stock…");
                 foreach (var holding in holdings.OrderBy(h => h.Key).Take(25))
                     menu.AddOption(Trim($"{holding.Key} · {holding.Value:N0} shares", 100), holding.Key);
+                builder.WithSelectMenu(menu, row++);
+                any = true;
+            }
+
+            if (shorts != null && shorts.Count > 0)
+            {
+                var menu = new SelectMenuBuilder().WithCustomId(Id(MoneyComponents.Stock, "coverpick", owner)).WithPlaceholder("Cover a short…");
+                foreach (var held in shorts.OrderBy(h => h.Key).Take(25))
+                    menu.AddOption(Trim($"{held.Key} · short {held.Value.Shares:N0} shares", 100), held.Key);
                 builder.WithSelectMenu(menu, row++);
                 any = true;
             }
@@ -170,6 +181,22 @@ namespace DiscordBot.Managers
                     if (args.Length < 1) break;
                     await component.RespondWithModalAsync(AmountModal(Id(MoneyComponents.Stock, "sellamt", args[0]), $"Sell {args[0]}", "Shares", "100, 50% or all"));
                     return;
+                case "short":
+                    if (args.Length < 1) break;
+                    await component.RespondWithModalAsync(AmountModal(Id(MoneyComponents.Stock, "shortamt", args[0]), $"Short {args[0]}", "Shares", "100, 25% of your cash or max"));
+                    return;
+                case "cover":
+                    if (args.Length < 1) break;
+                    await component.RespondWithModalAsync(AmountModal(Id(MoneyComponents.Stock, "coveramt", args[0]), $"Cover {args[0]}", "Shares", "100, 50% or all"));
+                    return;
+                case "coverpick":
+                {
+                    if (!await IsOwner(component, args)) return;
+                    string symbol = component.Data.Values?.FirstOrDefault();
+                    if (string.IsNullOrEmpty(symbol)) break;
+                    await component.RespondWithModalAsync(AmountModal(Id(MoneyComponents.Stock, "coveramt", symbol), $"Cover {symbol}", "Shares", "100, 50% or all"));
+                    return;
+                }
                 case "sellpick":
                 {
                     if (!await IsOwner(component, args)) return;
@@ -194,10 +221,10 @@ namespace DiscordBot.Managers
             await ReplyPrivately(component, "That button doesn't do anything any more.");
         }
 
-        /// <summary>The amount forms from Buy… and Sell….</summary>
+        /// <summary>The amount forms from Buy…, Sell…, Short… and Cover….</summary>
         private async Task StockModal(SocketModal modal, string action, string[] args)
         {
-            if (args.Length < 1 || (action != "buyamt" && action != "sellamt"))
+            if (args.Length < 1 || (action != "buyamt" && action != "sellamt" && action != "shortamt" && action != "coveramt"))
             {
                 await ReplyPrivately(modal, "That form doesn't do anything any more.");
                 return;
@@ -206,18 +233,22 @@ namespace DiscordBot.Managers
             await modal.DeferAsync();
             var user = modal.User;
             string amount = modal.Data.Components.FirstOrDefault(c => c.CustomId == "amount")?.Value?.Trim().ToLowerInvariant() ?? "";
-            if (action == "buyamt" && amount == "all") amount = "max"; //"all your cash" means the most you can buy
+            if ((action == "buyamt" || action == "shortamt") && amount == "all") amount = "max"; //"all your cash" means the most you can buy
             try
             {
-                var (text, symbol) = action == "buyamt"
-                    ? await BuyStockText(user.Id, user.Username, user.Mention, args[0], amount)
-                    : await SellStockText(user.Id, user.Username, user.Mention, args[0], amount);
+                var (text, symbol) = action switch
+                {
+                    "buyamt" => await BuyStockText(user.Id, user.Username, user.Mention, args[0], amount),
+                    "shortamt" => await ShortStockText(user.Id, user.Username, user.Mention, args[0], amount),
+                    "coveramt" => await CoverStockText(user.Id, user.Username, user.Mention, args[0], amount),
+                    _ => await SellStockText(user.Id, user.Username, user.Mention, args[0], amount),
+                };
                 await modal.FollowupAsync(text, components: StockTradeButtons(symbol));
                 MarkActiveFromInteraction(modal);
             }
             catch (BadSyntaxException)
             {
-                await ReplyPrivately(modal, $"That amount doesn't look right. Use a whole number of shares, a percentage like 50%, or {(action == "buyamt" ? "max" : "all")}.");
+                await ReplyPrivately(modal, $"That amount doesn't look right. Use a whole number of shares, a percentage like 50%, or {(action == "buyamt" || action == "shortamt" ? "max" : "all")}.");
             }
         }
 

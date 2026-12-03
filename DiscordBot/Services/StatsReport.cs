@@ -19,7 +19,6 @@ namespace DiscordBot.Services
         public int Players { get; init; }
         public IReadOnlyList<(string Symbol, int Shares, double Price)> Holdings { get; init; } = Array.Empty<(string, int, double)>();
         public int OpenShorts { get; init; }
-        public int OpenOptions { get; init; }
         public double JackpotPool { get; init; }
         public int EnteredDraws { get; init; }
         public bool PrestigeDisabled { get; init; } = true;
@@ -192,7 +191,7 @@ namespace DiscordBot.Services
             var page = new Page().Row("Portfolio value", M(c.StocksValue));
             if (c.Holdings.Count > 0)
                 page.Row("Holdings", string.Join(", ", c.Holdings.OrderByDescending(h => h.Shares * h.Price).Take(12).Select(h => $"{h.Symbol} x{N(h.Shares)}")));
-            page.Row("Open shorts", c.OpenShorts.ToString()).Row("Open options", c.OpenOptions.ToString());
+            page.Row("Open shorts", c.OpenShorts.ToString());
             page.Heading("Trading")
                 .Row("Buys", N(s.StockBuys)).Row("Sells", N(s.StockSells))
                 .Row("Shares bought / sold", $"{s.SharesBought:N0} / {s.SharesSold:N0}")
@@ -201,14 +200,15 @@ namespace DiscordBot.Services
                 .Row("Realised profit", Signed(s.StockRealizedProfit))
                 .Row("Best sale", Signed(s.BestStockSale)).Row("Worst sale", Signed(s.WorstStockSale))
                 .Row("Tax paid (into the jackpot)", M(s.SellTaxPaid));
-            page.Heading("Shorts and options")
+            page.Heading("Shorts")
                 .Row("Shorts opened / covered", $"{N(s.ShortsOpened)} / {N(s.ShortsCovered)}")
-                .Row("Short profit", Signed(s.ShortProfit))
-                .Row("Option contracts bought", N(s.OptionContractsBought))
-                .Row("Premiums and fees paid", M(s.OptionPremiumsPaid))
-                .Row("Option payouts", M(s.OptionPayouts))
-                .Row("Expired in the money", N(s.OptionsExpiredInTheMoney))
-                .Row("Options net", Signed(s.OptionPayouts - s.OptionPremiumsPaid));
+                .Row("Short profit", Signed(s.ShortProfit));
+            if (s.OptionContractsBought > 0) //calls, puts and options are gone; an older season's still show
+                page.Heading("Calls, puts and options (removed)")
+                    .Row("Bought", N(s.OptionContractsBought))
+                    .Row("Paid", M(s.OptionPremiumsPaid))
+                    .Row("Paid out", M(s.OptionPayouts))
+                    .Row("Net", Signed(s.OptionPayouts - s.OptionPremiumsPaid));
             return page.ToString();
         }
 

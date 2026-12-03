@@ -30,7 +30,7 @@ namespace DiscordBot.Managers
         private async Task Clear(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
             if (args.Count == 0)
-                throw new BadInputException("Clear WHAT? `.clear mapping`, `.clear remind` or `.clear coin` (a new season).");
+                throw new BadInputException("Clear WHAT? `.clear mapping`, `.clear remind`, `.clear coin` (a new season) or `.clear cards` (every gang, now).");
             if (args[0].StartsWith("mapping"))
             {
                 await _mappingService.ClearAll();
@@ -39,6 +39,20 @@ namespace DiscordBot.Managers
             else if (args[0].StartsWith("remind"))
             {
                 await _reminderService.ClearAll();
+            }
+            else if (args[0].StartsWith("card"))
+            {
+                int cleared;
+                lock (RaidService.Sync)
+                {
+                    var accounts = _coinService.GetAll().Accounts;
+                    cleared = accounts.Sum(a => a.Cards.Count);
+                    foreach (var account in accounts) account.Cards.Clear();
+                }
+                await _coinService.Update();
+                ClearCardPictures();
+                await message.Channel.SendMessageAsync($"Cleared every gang: {cleared:N0} cards gone.");
+                return;
             }
             else if (args[0].StartsWith("coin"))
             {

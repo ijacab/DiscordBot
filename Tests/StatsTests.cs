@@ -31,7 +31,7 @@ namespace Tests
         private static StatsContext Context(CoinAccount a) => new StatsContext
         {
             StocksValue = 2_000, PropertyValue = 150_000, HourlyRent = 400, Rank = 2, Players = 5, JackpotPool = 9_999,
-            Holdings = new[] { ("ABC", 10, 5.0) }, OpenShorts = 1, OpenOptions = 2, EnteredDraws = 4, NameOf = id => "user" + id,
+            Holdings = new[] { ("ABC", 10, 5.0) }, OpenShorts = 1, EnteredDraws = 4, NameOf = id => "user" + id,
         };
 
         [Fact]

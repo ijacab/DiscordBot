@@ -97,7 +97,6 @@ namespace Tests
             var card = RaidTests.AverageCard(25);
             var other = RaidTests.AverageCard(3, CardRarity.Epic);
             coins.GetAll().Accounts.Add(new CoinAccount { UserId = 42, Name = "veteran", NetWorth = 5_000_000, Cards = { card, other } });
-            coins.GetAll().CarriedGangs[43] = new System.Collections.Generic.List<BattlePerson> { RaidTests.AverageCard(5) }; //kept from an older season
 
             await coins.ClearAll();
             var account = await coins.Get(42, "veteran");
@@ -106,7 +105,6 @@ namespace Tests
             Assert.Equal(10_000, account.NetWorth);
             Assert.Empty(account.Cards);
             Assert.Empty(other43.Cards);
-            Assert.Empty(coins.GetAll().CarriedGangs);
         }
     }
 }

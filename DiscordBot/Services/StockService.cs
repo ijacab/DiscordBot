@@ -87,15 +87,21 @@ namespace DiscordBot.Services
 
                 if (_market.SchemaVersion < StockMarket.CurrentSchemaVersion)
                 {
-                    //tiers 1 and 2 are safe havens only now: take their ordinary stocks off, paying out every holder
-                    foreach (var stock in _market.Stocks.Where(s => s.Role == StockRole.Normal && s.RiskTier < 3).ToList())
+                    void Pay(Dictionary<ulong, double> owed)
                     {
-                        foreach (var (userId, amount) in _market.Retire(stock))
+                        foreach (var (userId, amount) in owed)
                         {
                             var account = data.Accounts.FirstOrDefault(a => a.UserId == userId);
-                            if (account != null) DiscordBot.Models.Money.Credit(data, account, amount);
+                            if (account != null && amount > 0) DiscordBot.Models.Money.Credit(data, account, amount);
                         }
                     }
+                    //tiers 1 and 2 are safe havens only now: take their ordinary stocks off, paying out every holder
+                    if (_market.SchemaVersion < 2)
+                        foreach (var stock in _market.Stocks.Where(s => s.Role == StockRole.Normal && s.RiskTier < 3).ToList())
+                            Pay(_market.Retire(stock));
+                    //calls and puts are gone: every one still open is paid out at what it's worth now
+                    if (_market.SchemaVersion < 3)
+                        Pay(_market.CloseAllBetsAndOptions());
                     _market.SchemaVersion = StockMarket.CurrentSchemaVersion;
                     changed = true;
                     coinChanged = true;
@@ -122,12 +128,6 @@ namespace DiscordBot.Services
                     LiquidateBrokenShorts();
                 }
 
-                changed |= SettleExpiredOptions(now);
-                if (SettleBets(now))
-                {
-                    changed = true;
-                    coinChanged = true;
-                }
                 if (changed) Save();
             }
             if (coinChanged) await _coinService.Update();
@@ -250,6 +250,8 @@ namespace DiscordBot.Services
             lock (_lock)
             {
                 var stock = _market.Find(symbol) ?? throw new BadInputException($"There's no stock called {symbol.ToUpper()}.");
+                if (stock.Role != StockRole.Normal)
+                    throw new BadInputException($"{stock.Symbol} is a safe haven. You can only short ordinary stocks and crypto.");
                 int room = int.MaxValue - (_market.GetShort(account.UserId, stock.Symbol)?.Shares ?? 0);
                 if (room < 1) throw StockMarket.TooManyShares(stock.Symbol);
                 bool isPercent = TryParsePercent(amount, out double share);
@@ -305,13 +307,6 @@ namespace DiscordBot.Services
             }
         }
 
-        /// <summary>The market-wide crash drift on a stock right now, which leveraged bets are priced with.</summary>
-        private MarketDrift CurrentDrift(Stock stock)
-        {
-            var data = _coinService.GetAll();
-            return MarketCycle.DriftFor(stock, data.MarketPhase, data.CrisisSeverity);
-        }
-
         private string NamesOfLocked(EventTarget target) =>
             string.Join(", ", _market.Stocks.Where(s => MarketEvents.TargetOf(s) == target).Select(s => s.Symbol).OrderBy(s => s));
 
@@ -362,201 +357,9 @@ namespace DiscordBot.Services
             return headline;
         }
 
-        /// <summary>A call or put quote: what share of what's paid rides at the leverage, and what it's expected to pay back.</summary>
-        public sealed class BetQuote
-        {
-            public Stock Stock { get; set; }
-            public bool IsCall { get; set; }
-            public int Leverage { get; set; }
-            public TimeSpan Duration { get; set; }
-            public double ExpectedMultiple { get; set; }
-            public double RidingShare { get; set; }
-            public bool TooDear => 1 - RidingShare > LeverageRules.MaxFeeShare;
-        }
-
-        /// <summary>Prices a call or put on <paramref name="symbol"/> from the stock's current state. Takes a moment the first time (it simulates).</summary>
-        public BetQuote QuoteBet(string symbol, bool isCall, int leverage, TimeSpan duration)
-        {
-            if (!LeverageRules.Leverages.Contains(leverage))
-                throw new BadInputException($"Leverage is {string.Join(", ", LeverageRules.Leverages.Select(l => l + "x"))}. Pick one.");
-            if (duration < LeverageRules.MinDuration || duration > LeverageRules.MaxDuration)
-                throw new BadInputException("Calls and puts run from 15m to 24h. Pick something in that range.");
-            Stock copy;
-            MarketDrift drift;
-            bool crashRunning;
-            lock (_lock)
-            {
-                var stock = _market.Find(symbol) ?? throw new BadInputException($"There's no stock called {symbol.ToUpper()}, dumbass. Check `.stocks`.");
-                if (stock.Role != StockRole.Normal)
-                    throw new BadInputException($"{stock.Symbol} is a safe haven. Nobody's gambling on bonds and gold, buy it with `.buy`.");
-                copy = JsonConvert.DeserializeObject<Stock>(JsonConvert.SerializeObject(stock));
-                drift = CurrentDrift(stock);
-                crashRunning = _coinService.GetAll().MarketPhase != CrisisPhase.None;
-            }
-            //simulated outside the lock so the market isn't held up
-            //an event can start at midnight and jump the price, which a 24h bet is likely to cross: the quote averages over that (not during a crash, which blocks events)
-            double expected = LeveragePricer.ExpectedMultiple(copy, isCall, leverage, LeverageRules.TicksFor(duration), drift,
-                crashRunning ? -1 : LeveragePricer.TicksToMidnight(DateTime.UtcNow));
-            return new BetQuote
-            {
-                Stock = copy, IsCall = isCall, Leverage = leverage, Duration = duration,
-                ExpectedMultiple = expected, RidingShare = LeverageRules.RidingShare(expected),
-            };
-        }
-
-        /// <summary>
-        /// Opens a call or put for an amount of cash ("1000", "25%" of cash, "max"). Most of it rides at the leverage and the fee
-        /// goes into the jackpot. Settles on the fair price when it closes (<see cref="SettleBets"/>).
-        /// </summary>
-        public (LeveragedBet Bet, BetQuote Quote) OpenBet(CoinAccount account, ulong channelId, string symbol, bool isCall, string amount, int leverage, TimeSpan duration)
-        {
-            var quote = QuoteBet(symbol, isCall, leverage, duration);
-            if (quote.TooDear)
-                throw new BadInputException($"A {leverage}x {quote.Stock.Symbol} {(isCall ? "call" : "put")} is too damn likely to pay right now, so the fee would eat over {LeverageRules.MaxFeeShare:P0} of it. Use less leverage or a shorter bet.");
-            lock (_lock)
-            {
-                var stock = _market.Find(quote.Stock.Symbol) ?? throw new BadInputException($"{quote.Stock.Symbol} just got taken off the market.");
-                double cash = Math.Max(0, account.NetWorth);
-                double paid = TryParsePercent(amount, out double share) ? Math.Floor(cash * share * 100) / 100
-                    : IsAllOrMax(amount) ? Math.Floor(cash * 100) / 100
-                    : ParseMoney(amount);
-                if (paid < 1) throw new BadInputException("Bet at least $1, you cheapskate.");
-                if (paid > account.NetWorth)
-                    throw new BadInputException($"You've got ${cash:N2} in cash. You can't bet ${paid:N2}.");
-
-                double stake = Math.Round(paid * quote.RidingShare, 2);
-                var bet = new LeveragedBet
-                {
-                    UserId = account.UserId,
-                    ChannelId = channelId,
-                    Symbol = stock.Symbol,
-                    IsCall = isCall,
-                    Leverage = leverage,
-                    Paid = paid,
-                    Stake = stake,
-                    EntryPrice = stock.FairPrice,
-                    OpenedUtcTicks = DateTime.UtcNow.Ticks,
-                    ExpiresUtcTicks = (DateTime.UtcNow + duration).Ticks,
-                };
-                _market.Bets.Add(bet);
-                DiscordBot.Models.Money.Debit(account, paid);
-                _coinService.AddToJackpot(bet.Fee, account);
-                account.Stats.OptionContractsBought++;
-                account.Stats.OptionPremiumsPaid += paid;
-                Save();
-                return PersistAccount(account, (bet, quote));
-            }
-        }
-
-        /// <summary>Whether a sell, cover or bet amount means everything: "all" or "max".</summary>
+        /// <summary>Whether a sell or cover amount means everything: "all" or "max".</summary>
         private static bool IsAllOrMax(string amount) =>
             amount.Equals("all", StringComparison.OrdinalIgnoreCase) || amount.Equals("max", StringComparison.OrdinalIgnoreCase);
-
-        /// <summary>A whole-dollar (or cents) amount like 1000, 1,000 or $1000.50. Anything else, NaN included, is a syntax error.</summary>
-        private static double ParseMoney(string amount)
-        {
-            string text = (amount ?? "").Trim().Replace(",", "").Replace("$", "");
-            if (!double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double value)
-                || !double.IsFinite(value) || value <= 0)
-                throw new BadSyntaxException();
-            return Math.Floor(value * 100) / 100;
-        }
-
-        /// <summary>A call or put that closed: who, what it paid and where to say so.</summary>
-        public sealed class SettledBet
-        {
-            public LeveragedBet Bet { get; set; }
-            public double ClosePrice { get; set; }
-            public double Payout { get; set; }
-        }
-
-        private readonly List<SettledBet> _settledBets = new List<SettledBet>();
-
-        /// <summary>Calls and puts that closed since the last call, for announcing. Empties the list.</summary>
-        public List<SettledBet> TakeSettledBets()
-        {
-            lock (_lock)
-            {
-                var list = _settledBets.ToList();
-                _settledBets.Clear();
-                return list;
-            }
-        }
-
-        /// <summary>Pays out calls and puts whose time is up, on the fair price. Caller holds the lock. True when any closed.</summary>
-        private bool SettleBets(long nowTicks)
-        {
-            var due = _market.Bets.Where(b => b.ExpiresUtcTicks <= nowTicks).ToList();
-            foreach (var bet in due)
-            {
-                double close = _market.Find(bet.Symbol)?.FairPrice ?? bet.EntryPrice;
-                double payout = bet.ValueAt(close);
-                PayBet(bet, payout, close, "closed");
-            }
-            return due.Count > 0;
-        }
-
-        private void PayBet(LeveragedBet bet, double payout, double close, string how)
-        {
-            _market.Bets.Remove(bet);
-            var data = _coinService.GetAll();
-            var account = data.Accounts.FirstOrDefault(a => a.UserId == bet.UserId);
-            if (account != null && payout > 0)
-            {
-                DiscordBot.Models.Money.Credit(data, account, payout); //winnings pay any debt first
-                account.Stats.OptionPayouts += payout;
-                if (payout > bet.Paid) account.Stats.OptionsExpiredInTheMoney++;
-            }
-            _market.AddSettledResult(bet.UserId,
-                $"{bet.Leverage}x {bet.Symbol} {bet.Kind} {how} at ${Stock.FormatPrice(close)} (in at ${Stock.FormatPrice(bet.EntryPrice)}): paid ${payout:N2} for ${bet.Paid:N2}.");
-            _settledBets.Add(new SettledBet { Bet = bet, ClosePrice = close, Payout = payout });
-        }
-
-        /// <summary>Closes a call or put early at what it would pay now. Only debt auto-sell does this; players ride them out.</summary>
-        public (LeveragedBet Bet, double Paid) CloseBetForDebt(CoinAccount account, string betId)
-        {
-            lock (_lock)
-            {
-                var bet = _market.Bets.FirstOrDefault(b => b.Id == betId && b.UserId == account.UserId)
-                    ?? throw new BadInputException("That bet has already closed.");
-                double close = _market.Find(bet.Symbol)?.FairPrice ?? bet.EntryPrice;
-                double payout = bet.ValueAt(close);
-                if (payout <= 0) throw new BadInputException("That bet is worth nothing right now.");
-                PayBet(bet, payout, close, "sold early to pay debt");
-                _settledBets.RemoveAt(_settledBets.Count - 1); //auto-sell announces it itself
-                Save();
-                _coinService.Update().GetAwaiter().GetResult();
-                return (bet, payout);
-            }
-        }
-
-        /// <summary>
-        /// Cashes an open option out early at what it would pay now (on the fair price, as `.portfolio` values it), less the
-        /// option fee into the jackpot. Debt auto-sell uses it; an option worth nothing can't be cashed out.
-        /// </summary>
-        public (OptionContract Option, double Paid) CloseOption(CoinAccount account, string optionId)
-        {
-            lock (_lock)
-            {
-                var option = _market.Options.FirstOrDefault(o => o.Id == optionId && o.UserId == account.UserId)
-                    ?? throw new BadInputException("That option has already expired or been closed.");
-                double fair = _market.Find(option.Symbol)?.FairPrice ?? option.Strike;
-                double payout = option.PayoutAt(fair);
-                if (payout <= 0) throw new BadInputException("That option is worth nothing right now.");
-
-                double fee = Math.Round(payout * Stock.OptionFeeRate, 2);
-                double paid = Math.Round(payout - fee, 2);
-                _market.Options.Remove(option);
-                _coinService.AddToJackpot(fee, account);
-                DiscordBot.Models.Money.Credit(_coinService.GetAll(), account, paid);
-                account.Stats.OptionPayouts += paid;
-                string kind = option.IsCall ? "call" : "put";
-                _market.AddSettledResult(option.UserId,
-                    $"{option.Contracts}x {option.Symbol} {kind} @ ${Stock.FormatPrice(option.Strike)} cashed out early at ${Stock.FormatPrice(fair)} to pay debt: ${paid:N2} after the fee, for ${option.Premium:N2}.");
-                Save();
-                return PersistAccount(account, (option, paid));
-            }
-        }
 
         /// <summary>Closes shorts whose price has doubled, since their loss is the whole margin. Caller holds the lock.</summary>
         private void LiquidateBrokenShorts()
@@ -570,31 +373,6 @@ namespace DiscordBot.Services
                     _market.ReduceShort(user, held.Key, held.Value.Shares);
                     _market.AddSettledResult(user, $"Short {held.Key} liquidated at ${Stock.FormatPrice(stock.Price)}, margin lost.");
                 }
-        }
-
-        /// <summary>Pays and removes expired options, settled on the fair price. Returns whether any expired. Caller holds the lock.</summary>
-        private bool SettleExpiredOptions(long nowTicks)
-        {
-            var expired = _market.Options.Where(o => o.ExpiresAtUtcTicks <= nowTicks).ToList();
-            foreach (var option in expired)
-            {
-                double fair = _market.Find(option.Symbol)?.FairPrice ?? option.Strike;
-                double payout = option.PayoutAt(fair);
-                _market.Options.Remove(option);
-
-                var account = _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == option.UserId);
-                if (account != null && payout > 0)
-                {
-                    DiscordBot.Models.Money.Credit(_coinService.GetAll(), account, payout);
-                    account.Stats.OptionPayouts += payout;
-                    account.Stats.OptionsExpiredInTheMoney++;
-                    _coinService.Update(account.UserId, account.NetWorth, account.Name).GetAwaiter().GetResult();
-                }
-                string kind = option.IsCall ? "call" : "put";
-                _market.AddSettledResult(option.UserId,
-                    $"{option.Contracts}x {option.Symbol} {kind} @ ${Stock.FormatPrice(option.Strike)} expired at ${Stock.FormatPrice(fair)}: paid ${payout:N2} for ${option.Premium:N2}.");
-            }
-            return expired.Count > 0;
         }
 
         /// <summary>

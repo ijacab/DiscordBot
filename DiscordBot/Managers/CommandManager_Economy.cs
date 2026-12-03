@@ -381,7 +381,6 @@ namespace DiscordBot.Managers
                 Players = ordered.Count,
                 Holdings = market.GetHoldings(account.UserId).Select(h => (h.Key, h.Value, market.Find(h.Key)?.Price ?? 0)).ToList(),
                 OpenShorts = market.GetShorts(account.UserId).Count,
-                OpenOptions = market.Options.Count(o => o.UserId == account.UserId),
                 JackpotPool = _coinService.JackpotPool,
                 EnteredDraws = RaffleService.EnteredDrawCount(account, DateTime.UtcNow),
                 PrestigeDisabled = _appSettings.PrestigeDisabled,
