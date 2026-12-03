@@ -265,8 +265,8 @@ namespace DiscordBot.Services
             var s = a.Stats;
             long now = c.Now.Ticks;
             string Name(string id) => PowerUpCatalog.Find(id)?.Name ?? id;
-            var held = a.HeldPowerUps.Where(h => h.ExpiresAtTicks == 0 || h.ExpiresAtTicks > now).Select(h => Name(h.Id)).ToList();
-            var active = a.ActivePowerUps.Where(p => p.ExpiresAtTicks > now && p.ChargesLeft != 0).Select(p => Name(p.Id)).ToList();
+            var held = a.HeldPowerUps.Where(h => (h.ExpiresAtTicks == 0 || h.ExpiresAtTicks > now) && PowerUpCatalog.Find(h.Id) != null).Select(h => Name(h.Id)).ToList();
+            var active = a.ActivePowerUps.Where(p => p.ExpiresAtTicks > now && p.ChargesLeft != 0 && PowerUpCatalog.Find(p.Id) != null).Select(p => Name(p.Id)).ToList();
             return new Page()
                 .Row("Kept to use", held.Count == 0 ? "none" : string.Join(", ", held.Take(15)))
                 .Row("Running now", active.Count == 0 ? "none" : string.Join(", ", active.Take(15)))

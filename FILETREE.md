@@ -20,7 +20,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
   Managers/
     CommandManager_Main.cs     ctor, _commands registry, RunCommand dispatch/parsing
     CommandManager_Games.cs    .roulette .blackjack .duckrace .dungeon handlers (typed paths)
-    CommandManager_Stocks.cs   .stocks .buy .sell .portfolio .stocksthread, old shorts (.cover)
+    CommandManager_Stocks.cs   .stocks .buy .sell .portfolio .stocksthread, .short/.cover
     CommandManager_Property.cs .property .buyproperty .sellproperty .autosell
     CommandManager_Economy.cs  leaderboard, net worth graphs, .donate, .jackpot, .stats
     CommandManager_Seasons.cs  .seasons: archived seasons (list, leaderboard, a player's stats)
@@ -70,7 +70,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CoinService.cs             accounts, interest, leaderboard, top account
     RaffleService.cs           hourly rubber-banded raffle; the power-up won goes off straight away (kept for `.pu use` if it can't)
     PropertyService.cs         houses: buy/sell with cash, rent, daily market step; buys back old apartments
-    DebtService.cs             `.autosell`: sells stocks, covers shorts, cashes out options, then sells property, every minute to pay off debt
+    DebtService.cs             `.autosell`: sells stocks, covers shorts, then sells property, every minute to pay off debt
     RaidService.cs             `.raid` (odds, stakes, loot, limits, revenge, bounties), guards and card training
     WorthService.cs            the one total-worth formula (cash + stocks/bets + property - debt) and leaderboard order
     SuggestionList.cs          the `.sug` master suggestions file (`suggestions.txt`, gitignored)

@@ -396,6 +396,19 @@ namespace DiscordBot.Models
         }
 
         /// <summary>
+        /// The most shares one short can sell: enough to push the quote down <see cref="MaxShortImpact"/> at most. A bigger short would sell
+        /// far below the fair price (crypto sells all the way to its floor), so its margin would be tiny next to what buying back costs, and the
+        /// price drifting back to fair would close it on its own.
+        /// </summary>
+        public int MaxShortTradeShares => (int)Math.Min(int.MaxValue, Math.Floor(SharesOutstanding * Math.Pow(MaxShortImpact / ImpactCoefficient, 2)));
+
+        /// <summary>The furthest one short may push the quote down (see <see cref="MaxShortTradeShares"/>).</summary>
+        public const double MaxShortImpact = 0.3;
+
+        /// <summary>A short is closed, its margin lost, when the price reaches this many times its entry.</summary>
+        public const double ShortLiquidationMultiple = 2;
+
+        /// <summary>
         /// The largest number of shares that can be shorted with <paramref name="cash"/>: the margin (the sale value) plus the
         /// sale tax must fit. Selling pushes the fill down, so this searches rather than dividing.
         /// </summary>

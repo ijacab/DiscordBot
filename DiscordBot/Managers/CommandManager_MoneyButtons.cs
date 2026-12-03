@@ -25,15 +25,19 @@ namespace DiscordBot.Managers
 
         private static string Id(string game, string action, params string[] args) => ComponentId.Build(game, action, args);
 
-        /// <summary>Buy, sell, short and cover buttons for one stock. They act for whoever clicks.</summary>
-        private static MessageComponent StockTradeButtons(string symbol) => new ComponentBuilder()
-            .WithButton("Buy…", Id(MoneyComponents.Stock, "buy", symbol), ButtonStyle.Success, row: 0)
-            .WithButton("Buy max", Id(MoneyComponents.Stock, "buymax", symbol), ButtonStyle.Success, row: 0)
-            .WithButton("Sell…", Id(MoneyComponents.Stock, "sell", symbol), ButtonStyle.Danger, row: 0)
-            .WithButton("Sell all", Id(MoneyComponents.Stock, "sellall", symbol), ButtonStyle.Danger, row: 0)
-            .WithButton("Short…", Id(MoneyComponents.Stock, "short", symbol), ButtonStyle.Secondary, row: 1)
-            .WithButton("Cover…", Id(MoneyComponents.Stock, "cover", symbol), ButtonStyle.Secondary, row: 1)
-            .Build();
+        /// <summary>Buy and sell buttons for one stock, and short and cover for an ordinary one (gold and bonds can't be shorted). They act for whoever clicks.</summary>
+        private static MessageComponent StockTradeButtons(string symbol)
+        {
+            var builder = new ComponentBuilder()
+                .WithButton("Buy…", Id(MoneyComponents.Stock, "buy", symbol), ButtonStyle.Success, row: 0)
+                .WithButton("Buy max", Id(MoneyComponents.Stock, "buymax", symbol), ButtonStyle.Success, row: 0)
+                .WithButton("Sell…", Id(MoneyComponents.Stock, "sell", symbol), ButtonStyle.Danger, row: 0)
+                .WithButton("Sell all", Id(MoneyComponents.Stock, "sellall", symbol), ButtonStyle.Danger, row: 0);
+            if (!StockMarket.SafeHavens.Any(h => h.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase)))
+                builder.WithButton("Short…", Id(MoneyComponents.Stock, "short", symbol), ButtonStyle.Secondary, row: 1)
+                    .WithButton("Cover…", Id(MoneyComponents.Stock, "cover", symbol), ButtonStyle.Secondary, row: 1);
+            return builder.Build();
+        }
 
         /// <summary>A menu under `.stocks` to open one stock's card privately, with its trade buttons.</summary>
         private static MessageComponent StockPickMenu(IEnumerable<Stock> stocks)

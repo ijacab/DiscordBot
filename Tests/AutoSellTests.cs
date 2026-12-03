@@ -118,7 +118,7 @@ namespace Tests
             var stocks = new StockService(new LocalFileService(), coins);
             await stocks.ClearAll();
             coins.GetAll().Accounts.Clear();
-            var account = new CoinAccount { UserId = 77, Name = "shorter", NetWorth = 1_000_000, AutoSellForDebt = true };
+            var account = new CoinAccount { UserId = 931_077, Name = "shorter", NetWorth = 1_000_000, AutoSellForDebt = true };
             coins.GetAll().Accounts.Add(account);
             var normal = stocks.GetMarket().Stocks.Where(x => x.Role == StockRole.Normal).ToList();
             stocks.Short(account, normal[0].Symbol, "100");

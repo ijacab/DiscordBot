@@ -287,7 +287,9 @@ namespace DiscordBot.Managers
             EnsureNotBetting(userId, "trading stocks");
             CoinAccount account = await _coinService.Get(userId, username);
             var (stock, shares, margin, tax) = _stockService.Short(account, symbol, amount);
-            return ($"{mention} shorted {shares} share(s) of {stock.Symbol} at an average ${Stock.FormatPrice(margin / shares)}: ${FormatHelper.GetCommaNumber(margin)} held as margin, plus ${FormatHelper.GetCommaNumber(tax)} sell tax (goes to the jackpot). You win what it falls, and lose what it rises; at ${Stock.FormatPrice(margin / shares * 2)} the short is closed and the margin lost. Cash is now ${FormatHelper.GetCommaNumber(account.NetWorth)}.", stock.Symbol);
+            var position = _stockService.GetMarket().GetShort(account.UserId, stock.Symbol);
+            double closeAt = (position?.EntryPrice ?? margin / shares) * Stock.ShortLiquidationMultiple;
+            return ($"{mention} shorted {shares} share(s) of {stock.Symbol} at an average ${Stock.FormatPrice(margin / shares)}: ${FormatHelper.GetCommaNumber(margin)} held as margin, plus ${FormatHelper.GetCommaNumber(tax)} tax (goes to the jackpot). You win what it falls, and lose what it rises; at ${Stock.FormatPrice(closeAt)} the short is closed and the margin lost. Cash is now ${FormatHelper.GetCommaNumber(account.NetWorth)}.", stock.Symbol);
         }
 
         /// <summary>Covers a short for a player and returns the public line, for `.cover` and the Cover button.</summary>

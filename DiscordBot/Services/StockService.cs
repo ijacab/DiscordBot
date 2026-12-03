@@ -87,12 +87,14 @@ namespace DiscordBot.Services
 
                 if (_market.SchemaVersion < StockMarket.CurrentSchemaVersion)
                 {
-                    void Pay(Dictionary<ulong, double> owed)
+                    void Pay(Dictionary<ulong, double> owed, bool bets = false)
                     {
                         foreach (var (userId, amount) in owed)
                         {
                             var account = data.Accounts.FirstOrDefault(a => a.UserId == userId);
-                            if (account != null && amount > 0) DiscordBot.Models.Money.Credit(data, account, amount);
+                            if (account == null || amount <= 0) continue;
+                            DiscordBot.Models.Money.Credit(data, account, amount);
+                            if (bets) account.Stats.OptionPayouts += amount;
                         }
                     }
                     //tiers 1 and 2 are safe havens only now: take their ordinary stocks off, paying out every holder
@@ -101,7 +103,7 @@ namespace DiscordBot.Services
                             Pay(_market.Retire(stock));
                     //calls and puts are gone: every one still open is paid out at what it's worth now
                     if (_market.SchemaVersion < 3)
-                        Pay(_market.CloseAllBetsAndOptions());
+                        Pay(_market.CloseAllBetsAndOptions(), bets: true);
                     _market.SchemaVersion = StockMarket.CurrentSchemaVersion;
                     changed = true;
                     coinChanged = true;
@@ -251,13 +253,16 @@ namespace DiscordBot.Services
                 var stock = _market.Find(symbol) ?? throw new BadInputException($"There's no stock called {symbol.ToUpper()}.");
                 if (stock.Role != StockRole.Normal)
                     throw new BadInputException($"{stock.Symbol} is a safe haven. You can only short ordinary stocks and crypto.");
-                int room = int.MaxValue - (_market.GetShort(account.UserId, stock.Symbol)?.Shares ?? 0);
+                if (_coinService.GetAll().MarketPhase == CrisisPhase.Decline)
+                    throw new BadInputException("The market is crashing: nobody will lend you shares to short until the fall is over.");
+                int room = Math.Min(int.MaxValue - (_market.GetShort(account.UserId, stock.Symbol)?.Shares ?? 0), stock.MaxShortTradeShares);
                 if (room < 1) throw StockMarket.TooManyShares(stock.Symbol);
                 bool isPercent = TryParsePercent(amount, out double share);
                 int shares = isPercent ? stock.MaxShortableShares(account.NetWorth * share, room)
                     : amount.Equals("max", StringComparison.OrdinalIgnoreCase) ? stock.MaxShortableShares(account.NetWorth, room)
                     : ParseShares(amount);
-                if (shares > room) throw StockMarket.TooManyShares(stock.Symbol);
+                if (shares > room)
+                    throw new BadInputException($"You can short at most {room:N0} shares of {stock.Symbol} at once: more would crash the price below what you could ever buy them back for.");
 
                 if (shares < 1)
                     throw new BadInputException($"You can't afford the margin for even one share of {stock.Symbol} (${Stock.FormatPrice(stock.Price)}){(isPercent ? $" with {amount} of your cash" : "")}.");
@@ -297,7 +302,10 @@ namespace DiscordBot.Services
                 double released = _market.ReduceShort(account.UserId, stock.Symbol, shares);
                 double returned = Math.Max(0, Math.Round(released + profit, 2));
 
-                stock.ApplyTrade(shares);
+                //buying back moves the price only when the margin pays for it: a short whose buy-back costs more than its margin is
+                //simply closed (as at the liquidation price), or a huge cover would push the price up for free
+                if (released + profit > 0)
+                    stock.ApplyTrade(shares);
                 DiscordBot.Models.Money.Credit(_coinService.GetAll(), account, returned);
                 account.Stats.ShortsCovered++;
                 account.Stats.ShortProfit += returned - released;

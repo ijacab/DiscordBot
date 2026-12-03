@@ -18,7 +18,7 @@ namespace DiscordBot.Models
         public double EquityAt(double price) => Math.Max(0, Margin + (EntryPrice - price) * Shares);
 
         /// <summary>At twice the entry price the loss is the whole margin, so the position is closed out.</summary>
-        public bool IsLiquidatedAt(double price) => price >= EntryPrice * 2;
+        public bool IsLiquidatedAt(double price) => price >= EntryPrice * Stock.ShortLiquidationMultiple;
     }
 
     /// <summary>A cash-settled at-the-money option. One contract covers <see cref="Stock.OptionContractSize"/> shares.</summary>

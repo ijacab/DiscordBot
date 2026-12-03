@@ -306,7 +306,10 @@ namespace DiscordBot.Services
                     await Task.Delay(ClearRewriteDelay);
                     await Update();
                 }
-                catch (Exception) { } //the next ordinary save writes it anyway
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Rewriting the save after a clear failed (the next save writes it anyway): {ex.Message}");
+                }
             });
         }
 

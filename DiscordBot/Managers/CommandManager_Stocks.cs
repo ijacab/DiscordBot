@@ -211,7 +211,7 @@ namespace DiscordBot.Managers
 
         /// <summary>Calls, puts and options were removed for being too complicated; shorts are back instead.</summary>
         private Task CallsAreGone(DiscordSocketClient client, SocketMessage message, List<string> args) =>
-            message.Channel.SendMessageAsync($"{message.Author.Mention} calls and puts are gone, they were too complicated. Bet a stock goes up with `.buy`, or down with `.short SYMBOL 1000`.");
+            message.Channel.SendMessageAsync($"{message.Author.Mention} calls and puts are gone, they were too complicated. Bet a stock goes up with `.buy`, or down with `.short SYMBOL 25%` (a quarter of your cash) or `.short SYMBOL 100` (100 shares).");
 
         private async Task ShortStock(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
@@ -292,6 +292,13 @@ namespace DiscordBot.Managers
                     lines.Add(totalCost > 0
                         ? $"📊 All stocks: {Money.Signed(totalGain)} ({totalGain / totalCost * 100:+0.##;-0.##;0}%) on what you paid"
                         : "📊 All stocks: no known buy prices");
+            }
+
+            //what closed without them doing it (a short at its limit, a removed call or put paid out): otherwise it just vanishes
+            if (account.UserId == message.Author.Id && market.RecentSettled.TryGetValue(account.UserId, out var closed) && closed.Count > 0)
+            {
+                lines.Add("\n📜 **Recently closed**");
+                lines.AddRange(closed.Take(StockMarket.RecentSettledKept).Select(c => "· " + c));
             }
 
             //property: a total, then a line per type owned (houses first, then businesses, in catalog order)

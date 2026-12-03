@@ -75,5 +75,54 @@ namespace Tests
             Assert.Empty(market.Options);
             Assert.False(market.HasPositions(1));
         }
+
+        [Fact]
+        public void AShortIsCappedSoItCantSellFarBelowFair_OnCryptoToo()
+        {
+            var (stocks, _, account) = Setup(1_000_000_000, 930_004);
+            var crypto = stocks.GetMarket().Stocks.First(s => s.IsCrypto);
+            int cap = crypto.MaxShortTradeShares;
+
+            Assert.Throws<BadInputException>(() => stocks.Short(account, crypto.Symbol, (cap + 1).ToString()));
+            var (_, shares, margin, _) = stocks.Short(account, crypto.Symbol, "max");
+            Assert.True(shares <= cap);
+            Assert.True(margin / shares > crypto.FairPrice * 0.75, "a capped short still sells near the fair price");
+        }
+
+        [Fact]
+        public void CoveringAShortThatLostMoreThanItsMargin_ClosesIt_WithoutPumpingThePrice()
+        {
+            var (stocks, _, account) = Setup(1_000_000, 930_005);
+            var stock = stocks.GetMarket().Stocks.First(s => s.Role == StockRole.Normal && !s.IsCrypto);
+            stocks.Short(account, stock.Symbol, "100");
+            var position = stocks.GetMarket().GetShort(account.UserId, stock.Symbol);
+            stock.FairPrice = position.EntryPrice * 1.9; //nearly doubled: the buy-back with its impact costs more than the margin
+            stock.Impact = 0;
+            stock.RefreshQuote();
+            double before = stock.Price;
+            stock.Impact = 0.2; //and a pending impact makes the buy-back dearer still
+            stock.RefreshQuote();
+            double quoted = stock.Price;
+
+            var (_, covered, returned, _) = stocks.Cover(account, stock.Symbol, "all");
+
+            Assert.Equal(100, covered);
+            Assert.Equal(0, returned);
+            Assert.Equal(quoted, stock.Price, 4); //no buying pushed it up
+            Assert.True(before > 0);
+        }
+
+        [Fact]
+        public void NoNewShorts_WhileACrashIsFalling()
+        {
+            var (stocks, coins, account) = Setup(100_000, 930_006);
+            coins.GetAll().MarketPhase = CrisisPhase.Decline;
+            try
+            {
+                var stock = stocks.GetMarket().Stocks.First(s => s.Role == StockRole.Normal);
+                Assert.Throws<BadInputException>(() => stocks.Short(account, stock.Symbol, "1"));
+            }
+            finally { coins.GetAll().MarketPhase = CrisisPhase.None; }
+        }
     }
 }

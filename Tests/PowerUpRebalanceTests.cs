@@ -297,5 +297,29 @@ namespace Tests
             Assert.Contains("Blue Shell", went[0].Effect);
             Assert.Empty(w[4].HeldPowerUps);
         }
+
+        [Fact]
+        public void KeptPowerUps_AreLeftAloneWhileTheOwnerHasABetOpen()
+        {
+            var w = Board((1, 1000), (4, 0));
+            w[4].Grant(PowerUpIds.Shield, Now);
+
+            Assert.Empty(w.Raffle.ActivateKept(Now, () => 0.5, new ulong[] { 4 }));
+            Assert.Single(w[4].HeldPowerUps);
+        }
+
+        [Fact]
+        public void EveryKeptPowerUpIsTried_ABlockedOneDoesNotHoldUpTheOnesBehindIt()
+        {
+            var w = Board((1, 1000), (4, 0));
+            w[1].Start(PowerUpCatalog.Find(PowerUpIds.Shield), Now); //the leader's shield blocks a Blue Shell
+            w[4].Grant(PowerUpIds.BlueShell, Now);
+            w[4].Grant(PowerUpIds.Shield, Now); //this one can always go off
+
+            var went = w.Raffle.ActivateKept(Now, () => 0.5);
+
+            Assert.Contains("Shield", Assert.Single(went).Effect);
+            Assert.Equal(PowerUpIds.BlueShell, Assert.Single(w[4].HeldPowerUps).Id);
+        }
     }
 }
