@@ -130,19 +130,6 @@ namespace Tests
         }
 
         [Fact]
-        public void TheAuditSkim_OnAPrizeWin_IsBurned()
-        {
-            var (coins, _, account) = Setup(0);
-            account.PrizeMoney = 100_000;
-            account.Start(PowerUpCatalog.Find(PowerUpIds.Audited), System.DateTime.UtcNow);
-
-            double skimmed = PowerUps.SettleWin(coins.GetAll(), account, 10_000, System.DateTime.UtcNow);
-
-            Assert.True(skimmed > 0);
-            Assert.Equal(0, coins.JackpotPool, 2);
-        }
-
-        [Fact]
         public void PrizeMoney_IsSaved_AndOldSavesStartAtZero()
         {
             var data = new CoinAccounts();

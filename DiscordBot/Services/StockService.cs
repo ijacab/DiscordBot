@@ -220,7 +220,7 @@ namespace DiscordBot.Services
 
                 double fill = stock.PreviewTrade(-shares, SpreadFor(account)).Fill;
                 double gross = Math.Round(shares * fill, 2);
-                double tax = account.IsActive(PowerUpIds.TaxHaven, DateTime.UtcNow) ? 0 : Stock.TaxOn(gross);
+                double tax = Stock.TaxOn(gross);
                 double costOfShares = _market.GetAverageCost(account.UserId, stock.Symbol) * shares;
                 _coinService.AddToJackpot(tax, account);
                 stock.ApplyTrade(-shares);
@@ -240,9 +240,8 @@ namespace DiscordBot.Services
             }
         }
 
-        /// <summary>The spread a player pays on buys and sells: none while they have Insider Trader running.</summary>
-        private static double SpreadFor(CoinAccount account) =>
-            account.IsActive(PowerUpIds.InsiderTrader, DateTime.UtcNow) ? 0 : Stock.Spread;
+        /// <summary>The spread a player pays on buys and sells.</summary>
+        private static double SpreadFor(CoinAccount account) => Stock.Spread;
 
         /// <summary>Sells borrowed shares. The sale value is locked from cash as margin, and the sale tax goes to the jackpot.</summary>
         public (Stock Stock, int Shares, double Margin, double Tax) Short(CoinAccount account, string symbol, string amount)

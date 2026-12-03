@@ -143,10 +143,8 @@ namespace DiscordBot.Services
                 .Select(s => (s, Price: market.Find(s.Key)?.Price ?? s.Value.EntryPrice))
                 .Select(s => new ShortLot { Symbol = s.s.Key, Shares = s.s.Value.Shares, NetPerShare = s.s.Value.EquityAt(s.Price) / Math.Max(1, s.s.Value.Shares) })
                 .ToList();
-            //a property with squatters in can't be sold until they leave, so it is left out (the rest still covers what it can)
             var now = DateTime.UtcNow;
             var plan = Plan(account.Debt, lots, account.Properties
-                .Where(p => PropertyService.SquatIn(account, p, now) == null)
                 .Select(p => (p, PropertyCatalog.SaleValue(p.Kind, index))), shortLots);
             if (plan.IsEmpty) return false;
 
@@ -183,7 +181,7 @@ namespace DiscordBot.Services
                 {
                     await _propertyService.Sell(account, number);
                 }
-                catch (BadInputException) { continue; } //squatters moved in since the plan
+                catch (BadInputException) { continue; } //it changed since the plan
                 propertiesSold.Add($"a {PropertyCatalog.DisplayName(holding.Kind).ToLower()}");
                 soldAny = true;
             }

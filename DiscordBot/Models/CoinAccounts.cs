@@ -92,9 +92,6 @@ namespace DiscordBot.Models
 
         /// <summary>The hourly raffle slot that was last drawn, so each slot is drawn once.</summary>
         public long LastRaffleSlot { get; set; }
-        /// <summary>The last power-up anyone used, and who used it, for Copycat.</summary>
-        public string LastUsedPowerUpId { get; set; }
-        public ulong LastUsedPowerUpUserId { get; set; }
         /// <summary>The channel of the last money command, where raffle winners are announced.</summary>
         public ulong LastActiveChannelId { get; set; }
         /// <summary>The last few channels money was used in, newest first. Market crash news and patch notes go to all of them.</summary>

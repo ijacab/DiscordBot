@@ -50,30 +50,5 @@ namespace Tests
             Assert.Equal(0, Math.Max(0, 50_000 - 2 * each) - account.Debt, 2);
             Assert.Equal(Math.Max(0, 2 * each - 50_000), account.NetWorth, 2);
         }
-
-        [Fact]
-        public async Task SellAll_LeavesAHouseWithSquattersInAndSellsTheRest()
-        {
-            var (_, account, properties) = Setup(3);
-            var squatted = account.Properties[1];
-            account.AddDebuff(PowerUpIds.Squatted, DateTime.UtcNow, 2, squatted.Id);
-
-            var (sold, left, _) = await properties.SellAll(account);
-
-            Assert.Equal((2, 1), (sold, left));
-            Assert.Same(squatted, Assert.Single(account.Properties));
-        }
-
-        [Fact]
-        public async Task SellAll_RefusesWhenThereIsNothingToSellOrEveryHouseHasSquatters()
-        {
-            var (_, none, properties) = Setup(0);
-            await Assert.ThrowsAsync<BadInputException>(() => properties.SellAll(none));
-
-            var (_, stuck, properties2) = Setup(2);
-            foreach (var house in stuck.Properties) stuck.AddDebuff(PowerUpIds.Squatted, DateTime.UtcNow, 2, house.Id);
-            await Assert.ThrowsAsync<BadInputException>(() => properties2.SellAll(stuck));
-            Assert.Equal(2, stuck.Properties.Count);
-        }
     }
 }

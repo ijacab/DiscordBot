@@ -310,13 +310,11 @@ namespace DiscordBot.Managers
         public static List<string> PropertyLines(CoinAccount account, double index, double propertyValue)
         {
             var lines = new List<string>();
-            var squatted = account.Running(PowerUpIds.Squatted, DateTime.UtcNow).Select(sq => PropertyService.SquattedPropertyId(account, sq)).ToHashSet();
             double Earning(IEnumerable<PropertyHolding> places) =>
-                places.Where(p => !squatted.Contains(p.Id)).Sum(p => PropertyCatalog.NetRentPerHour(p.Kind, index)) - places.Sum(p => PropertyCatalog.HourlyHoldingCost(p.Kind, index));
+                places.Sum(p => PropertyCatalog.NetRentPerHour(p.Kind, index)) - places.Sum(p => PropertyCatalog.HourlyHoldingCost(p.Kind, index));
 
             double earning = Earning(account.Properties);
-            string squat = squatted.Count > 0 ? $" · 🏚️ squatters in {squatted.Count}" : "";
-            lines.Add($"\n🏘️ **Property {Money.Format(propertyValue)}** · {(earning >= 0 ? "🟢" : "🔴")} earning {Money.Signed(earning)} an hour after rent, fees and upkeep{squat}");
+            lines.Add($"\n🏘️ **Property {Money.Format(propertyValue)}** · {(earning >= 0 ? "🟢" : "🔴")} earning {Money.Signed(earning)} an hour after rent, fees and upkeep");
             foreach (var type in PropertyCatalog.Types)
             {
                 var places = account.Properties.Where(p => p.Kind == type.Kind).ToList();

@@ -67,26 +67,6 @@ namespace Tests
             Assert.Single(plan.Properties);
         }
 
-        [Fact]
-        public async System.Threading.Tasks.Task AutoSell_LeavesAPropertyWithSquattersInAlone()
-        {
-            var coins = new CoinService(new LocalFileService(), new AppSettings { PrestigeDisabled = true });
-            coins.GetAll().Accounts.Clear();
-            var account = new CoinAccount { UserId = 1, Name = "owner", NetWorth = 0, Debt = 50_000, AutoSellForDebt = true };
-            var squatted = new PropertyHolding { Kind = PropertyKind.House };
-            var free = new PropertyHolding { Kind = PropertyKind.House };
-            account.Properties.Add(squatted);
-            account.Properties.Add(free);
-            account.AddDebuff(PowerUpIds.Squatted, DateTime.UtcNow, 2, squatted.Id);
-            coins.GetAll().Accounts.Add(account);
-            var debts = new DebtService(coins, new StockService(new LocalFileService(), coins), new PropertyService(coins));
-
-            await debts.AutoSellForDebts(new ulong[0]);
-
-            Assert.Single(account.Properties);
-            Assert.Same(squatted, account.Properties[0]); //the one the squatters are in is kept, the other was sold
-        }
-
         private static (DebtService Debts, CoinAccount Account, StockService Stocks) Indebted(double invested, double debt, ulong id)
         {
             var coins = new CoinService(new LocalFileService(), new AppSettings { PrestigeDisabled = true });

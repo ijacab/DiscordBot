@@ -130,8 +130,7 @@ namespace DiscordBot.Managers
             }
 
             gambler.Stats.JackpotRolls++;
-            double chance = gambler.IsActive(PowerUpIds.JackpotFever, now) ? PowerUpCatalog.JackpotFeverChance : JackpotWinChance;
-            if (!RollsJackpot(NextJackpotRoll(), chance))
+            if (!RollsJackpot(NextJackpotRoll(), JackpotWinChance))
                 return 0;
 
             return _coinService.TakeJackpot();
@@ -264,8 +263,6 @@ namespace DiscordBot.Managers
             var now = DateTime.UtcNow;
             double bonusWinnings = GetBonus(coinAccount, baseWinnings, betAmount);
             bonusWinnings += coinAccount.BetBonus(baseWinnings, betAmount, now);
-            //an Audit, a Leech or someone's Toll Booth takes a cut of a win; it comes off the bonus line
-            bonusWinnings -= PowerUps.SettleWin(_coinService.GetAll(), coinAccount, baseWinnings + bonusWinnings - betAmount, now);
             double totalWinnings = baseWinnings + bonusWinnings;
             if (totalWinnings < betAmount)
             {
@@ -291,8 +288,7 @@ namespace DiscordBot.Managers
 
             if (firstGambleOfTheDay)
             {
-                int rollNeeded = coinAccount.TryConsumeCharge(PowerUpIds.LoadedDice, now) ? PowerUpCatalog.LoadedDiceRollNeeded : StealRollNeeded;
-                _pendingDailyRolls[userId] = RollDailySteal(coinAccount, rollNeeded, now);
+                _pendingDailyRolls[userId] = RollDailySteal(coinAccount, StealRollNeeded, now);
                 coinAccount.Stats.DailyRolls++;
             }
 

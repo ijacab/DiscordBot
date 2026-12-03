@@ -22,7 +22,7 @@ namespace DiscordBot.Services
         public const int SlotMinutes = 60;
         /// <summary>A money action within this long before a draw enters you in it.</summary>
         public static readonly TimeSpan EntryWindow = TimeSpan.FromHours(6);
-        /// <summary>Players count as active for attack and sharing pools (Pickpocket, Robin Hood, Tax the Rich...) for this long.</summary>
+        /// <summary>Players count as active for attack and sharing pools (Pickpocket, Tax the Rich, Pot Share...) for this long.</summary>
         public static readonly TimeSpan ActiveWindow = TimeSpan.FromHours(24);
         private static readonly Random _random = new Random();
 
@@ -89,7 +89,7 @@ namespace DiscordBot.Services
         /// Draws the raffle for the current slot if it hasn't been drawn. Returns null when it was already drawn or nobody is
         /// entered. The winner's prize goes off straight away (<see cref="Activate"/>); one that can't be used right now, or
         /// while the winner has a bet open (<paramref name="betOpenUserIds"/>), is kept until `ActivateKept` can set it off. The caller saves and
-        /// announces. An entrant holding a Rigged Raffle wins.
+        /// announces.
         /// </summary>
         public DrawResult Draw(DateTime now, Func<double> random, IEnumerable<ulong> betOpenUserIds = null)
         {
@@ -104,8 +104,7 @@ namespace DiscordBot.Services
             if (entrants.Count == 0) return null;
 
             double winnerRoll = random();
-            var winner = entrants.FirstOrDefault(a => a.TryConsumeCharge(PowerUpIds.RiggedRaffle, now))
-                ?? entrants[Math.Min(entrants.Count - 1, (int)(winnerRoll * entrants.Count))];
+            var winner = entrants[Math.Min(entrants.Count - 1, (int)(winnerRoll * entrants.Count))];
             var prize = PowerUpCatalog.Pick(random(), ContextFor(winner, entrants));
             winner.Grant(prize.Id, now);
 
@@ -134,7 +133,7 @@ namespace DiscordBot.Services
 
         /// <summary>
         /// Uses the power-up just added to the end of the player's held list. If it can't be used right now it stays held and
-        /// the reason is returned. A Copycat's copy goes off straight away too.
+        /// the reason is returned.
         /// </summary>
         public (string Effect, string Kept) Activate(CoinAccount user, DateTime now, Func<double> random)
         {
@@ -164,7 +163,6 @@ namespace DiscordBot.Services
             foreach (var account in _coinService.GetAll().Accounts.Where(a => a.HeldPowerUps.Count > 0 && !busy.Contains(a.UserId)).ToList())
             {
                 account.Prune(now);
-                if (account.Running(PowerUpIds.Frozen, now).Count > 0) continue; //frozen: nothing can be used until it ends
 
                 int number = 1;
                 for (int attempts = 0; number <= account.HeldPowerUps.Count && attempts < MaxActivationsPerPass; attempts++)
@@ -184,18 +182,11 @@ namespace DiscordBot.Services
             return went;
         }
 
-        /// <summary>As <see cref="ApplyUse"/>, and a Copycat's copy (added to the end of the held list) goes off straight away too.</summary>
+        /// <summary>As <see cref="ApplyUse"/>, counting the use.</summary>
         private string UseAndFollowCopy(CoinAccount user, int number, DateTime now, Func<double> random)
         {
-            user.Prune(now);
-            bool copycat = number >= 1 && number <= user.HeldPowerUps.Count && user.HeldPowerUps[number - 1].Id == PowerUpIds.Copycat;
             string effect = ApplyUse(user, number, now, random);
             user.Stats.PowerUpsUsed++;
-            if (copycat && user.HeldPowerUps.Count > 0)
-            {
-                var (copyEffect, copyKept) = Activate(user, now, random);
-                effect += copyKept == null ? $"\n{copyEffect}" : $"\nThe copy couldn't go off yet, so it's kept: {copyKept}";
-            }
             return effect;
         }
 
@@ -345,9 +336,6 @@ namespace DiscordBot.Services
                 throw new BadInputException("You don't have any power-ups. They come from the raffle every hour.");
             if (number < 1 || number > user.HeldPowerUps.Count)
                 throw new BadInputException($"Pick a number from 1 to {user.HeldPowerUps.Count}.");
-            var frozen = user.Running(PowerUpIds.Frozen, now).OrderByDescending(f => f.ExpiresAtTicks).FirstOrDefault();
-            if (frozen != null)
-                throw new BadInputException($"🧊 You're frozen by a Freeze Ray for another {Remaining(new DateTime(frozen.ExpiresAtTicks) - now)}. Your power-ups are kept.");
 
             var held = user.HeldPowerUps[number - 1];
             var power = PowerUpCatalog.Find(held.Id);
@@ -361,35 +349,16 @@ namespace DiscordBot.Services
             if (power.Kind == PowerUpKind.Instant)
             {
                 message = ApplyInstant(power, user, held, now, random);
-                if (power.Id != PowerUpIds.Copycat && user.TryConsumeCharge(PowerUpIds.Echo, now))
-                {
-                    try
-                    {
-                        message += $"\n🔁 **Echo!** {ApplyInstant(power, user, held, now, random)}";
-                    }
-                    catch (BadInputException ex)
-                    {
-                        message += $"\n🔁 The echo fizzled: {ex.Message}";
-                    }
-                }
             }
             else
             {
                 user.Start(power, now);
-                if (power.Id == PowerUpIds.LoadedDice)
-                    user.LastGambleDate = null; //the next gamble counts as the first of the day again
                 message = power.Kind == PowerUpKind.Timed
                     ? $"**{power.Name}** is running for {power.Duration.TotalHours:0.#} hours. {power.Description}"
                     : $"**{power.Name}** is ready. {power.Description}";
             }
 
             user.HeldPowerUps.Remove(held);
-            if (power.Id != PowerUpIds.Copycat)
-            {
-                var data = _coinService.GetAll();
-                data.LastUsedPowerUpId = power.Id;
-                data.LastUsedPowerUpUserId = user.UserId;
-            }
             return message;
         }
 
@@ -416,16 +385,15 @@ namespace DiscordBot.Services
             public double Gained { get; set; }
             public double ToDebt { get; set; }
             public bool Reflected { get; set; }
-            public bool Parachuted { get; set; }
 
             public string Describe() =>
                 Reflected ? $"{Victim.Name}'s 🪞 Mirror bounced it back and you paid them {Money(-Gained)}"
-                : Victim.Name + $" ({Money(Gained)}" + (ToDebt > 0 ? $", {Money(ToDebt)} of it on their debt" : "") + (Parachuted ? ", 🪂 their Golden Parachute cancelled the debt part" : "") + ")";
+                : Victim.Name + $" ({Money(Gained)}" + (ToDebt > 0 ? $", {Money(ToDebt)} of it on their debt" : "") + ")";
         }
 
         /// <summary>
-        /// One attack on one victim. A Mirror bounces it back so the attacker pays instead. A Golden Parachute limits it to
-        /// the victim's cash. Otherwise it is a normal <see cref="Seize"/>: cash first, the rest on the victim's debt.
+        /// One attack on one victim. A Mirror bounces it back so the attacker pays instead. Otherwise it is a normal
+        /// <see cref="Seize"/>: cash first, the rest on the victim's debt.
         /// Catch-up items don't come through here, so nothing blocks them.
         /// </summary>
         public static HitResult Hit(CoinAccount victim, CoinAccount attacker, double amount, DateTime now, double? debtRoom = null, double? attackerDebtRoom = null, string source = "Attack")
@@ -441,22 +409,14 @@ namespace DiscordBot.Services
                 return new HitResult { Victim = victim, Gained = -amount, Reflected = true };
             }
 
-            bool parachuted = false;
-            double cash = Math.Max(0, victim.NetWorth);
-            if (amount > cash && victim.TryConsumeCharge(PowerUpIds.GoldenParachute, now))
-            {
-                amount = Math.Floor(cash);
-                parachuted = true;
-            }
             var (fromCash, toDebt) = Seize(victim, attacker, amount, debtRoom);
             amount = fromCash + toDebt;
             attacker.Stats.AttacksLanded++;
             victim.Stats.AttacksSuffered++;
             var notes = new List<string>();
             if (toDebt > 0) notes.Add($"{Money(toDebt)} of it went on your debt");
-            if (parachuted) notes.Add("🪂 your Golden Parachute kept it to your cash");
             AttackHistory.Record(victim, attacker.UserId, attacker.Name, source, amount, string.Join(", ", notes), now);
-            return new HitResult { Victim = victim, Gained = amount, ToDebt = toDebt, Parachuted = parachuted };
+            return new HitResult { Victim = victim, Gained = amount, ToDebt = toDebt };
         }
 
         private static string Money(double amount) => "$" + Common.Helpers.FormatHelper.GetCommaNumber(amount);
@@ -552,66 +512,6 @@ namespace DiscordBot.Services
                         throw new BadInputException($"{target.Name} has nothing to steal.");
                     return $"🔴 **Red Shell!** You hit the player just above you: {Hit(target, user, amount, now, Room(target), Room(user), power.Name).Describe()}.";
                 }
-                case PowerUpIds.LightningBolt:
-                {
-                    var ranked = Ranked();
-                    int index = ranked.FindIndex(a => a.UserId == user.UserId);
-                    if (index <= 0)
-                        throw new BadInputException("You're in 1st place, so there's nobody above you to strike. Keep it for later.");
-                    // the nearest players above you, closest first
-                    var targets = ranked.Take(index).Reverse()
-                        .Where(a => !a.IsShielded(now) && _totalWorth(a) >= 1)
-                        .Take(PowerUpCatalog.LightningBoltVictims)
-                        .ToList();
-                    string lines = StealFromEach(targets, user, PowerUpCatalog.LightningBoltPercent, now, power.Name, out double total);
-                    if (lines.Length == 0)
-                        throw new BadInputException("Everyone above you is shielded or broke right now. Keep it for later.");
-                    return $"⚡ **Lightning Bolt!** You struck {Money(total)}: {lines}.";
-                }
-                case PowerUpIds.RobinHood:
-                {
-                    var richest = Ranked()
-                        .Where(a => a.UserId != user.UserId && !a.IsShielded(now) && _totalWorth(a) >= 1)
-                        .Take(PowerUpCatalog.RobinHoodVictims)
-                        .ToList();
-                    string lines = StealFromEach(richest, user, PowerUpCatalog.RobinHoodPercent, now, power.Name, out double total);
-                    if (lines.Length == 0)
-                        throw new BadInputException("Nobody is rich enough to rob right now. Keep it for later.");
-
-                    // the poorest half of the active players, you included if you're among them, share it out
-                    var pool = Eligible(_coinService.GetAll().Accounts, now).OrderBy(_totalWorth).ToList();
-                    var poorest = pool.Take(pool.Count / 2).ToList();
-                    double share = total > 0 ? Redistribute(total, user, poorest) : 0;
-                    string outcome = share >= 1
-                        ? $" The poorest {poorest.Count} active player(s) each got {Money(share)}."
-                        : " Nobody poor enough to share it with, so you kept it all.";
-                    return $"🏹 **Robin Hood!** You took {Money(total)}: {lines}.{outcome}";
-                }
-                case PowerUpIds.HostileTakeover:
-                {
-                    var leader = LeaderToAttack(user, now, "the takeover");
-                    double amount = Math.Floor(Math.Max(
-                        Math.Max(0, leader.NetWorth) * PowerUpCatalog.HostileTakeoverCashPercent,
-                        _totalWorth(leader) * PowerUpCatalog.HostileTakeoverWorthPercent));
-                    if (amount <= 0)
-                        throw new BadInputException($"{leader.Name} has nothing to take. Keep it for later.");
-                    return $"🏴 **Hostile Takeover!** You seized 1st place's money: {Hit(leader, user, amount, now, Room(leader), Room(user), power.Name).Describe()}.";
-                }
-                case PowerUpIds.Heist:
-                {
-                    var leader = LeaderToAttack(user, now, "the heist");
-                    if (random() < 0.5)
-                    {
-                        double amount = Math.Floor(_totalWorth(leader) * PowerUpCatalog.HeistWinPercent);
-                        if (amount <= 0)
-                            throw new BadInputException($"{leader.Name} has nothing worth robbing.");
-                        return $"💰 **Heist: heads!** You cracked 1st place's vault: {Hit(leader, user, amount, now, Room(leader), Room(user), power.Name).Describe()}.";
-                    }
-                    double fine = Math.Floor(Math.Max(PowerUpCatalog.HeistLoseMin, _totalWorth(user) * PowerUpCatalog.HeistLosePercent));
-                    var (_, toDebt) = Seize(user, leader, fine, Room(user));
-                    return $"🚨 **Heist: tails!** You got caught and paid {leader.Name} {Money(fine)}." +
-                        (toDebt > 0 ? $" You didn't have the cash, so {Money(toDebt)} went on your debt." : "");
-                }
                 case PowerUpIds.MusicalChairs:
                 {
                     var candidates = Eligible(_coinService.GetAll().Accounts, now)
@@ -633,39 +533,6 @@ namespace DiscordBot.Services
                     AttackHistory.Record(target, user.UserId, user.Name, power.Name, gain, "they swapped seats with you", now);
                     return $"🪑 **Musical Chairs!** The music stopped and you swapped seats with {target.Name}, nicking {Money(gain)} of their cash: you now have {Money(user.NetWorth)}, they have {Money(target.NetWorth)}.";
                 }
-                case PowerUpIds.StickyFingers:
-                {
-                    var ranked = Ranked();
-                    int index = ranked.FindIndex(a => a.UserId == user.UserId);
-                    if (index <= 0)
-                        throw new BadInputException("You're in 1st place, so there's nobody above you to rob. Keep it for later.");
-                    var target = ranked[index - 1];
-                    if (target.IsShielded(now))
-                        throw new BadInputException($"{target.Name} has a Shield running. Try again later.");
-                    target.Prune(now);
-                    if (target.HeldPowerUps.Count == 0)
-                        throw new BadInputException($"{target.Name} isn't holding any power-ups. Keep it for later.");
-                    if (target.TryConsumeCharge(PowerUpIds.Mirror, now))
-                        return $"🧤 **Sticky Fingers!** {target.Name}'s 🪞 Mirror caught your reflection with your hand in their pocket. Nothing taken.";
-                    var stolen = target.HeldPowerUps[Math.Min(target.HeldPowerUps.Count - 1, (int)(random() * target.HeldPowerUps.Count))];
-                    target.HeldPowerUps.Remove(stolen);
-                    user.HeldPowerUps.Add(stolen); //keeps its expiry
-                    AttackHistory.Record(target, user.UserId, user.Name, power.Name, 0, $"they swiped your {PowerUpCatalog.Find(stolen.Id)?.Name ?? stolen.Id}", now);
-                    return $"🧤 **Sticky Fingers!** You swiped **{PowerUpCatalog.Find(stolen.Id)?.Name ?? stolen.Id}** from {target.Name}. Check `.pu`.";
-                }
-                case PowerUpIds.FreezeRay:
-                {
-                    var leader = LeaderToAttack(user, now, "the Freeze Ray");
-                    if (leader.TryConsumeCharge(PowerUpIds.Mirror, now))
-                    {
-                        user.AddDebuff(PowerUpIds.Frozen, now);
-                        return $"🧊 **Freeze Ray!** {leader.Name}'s 🪞 Mirror bounced it back. You're frozen for 3 hours.";
-                    }
-                    leader.AddDebuff(PowerUpIds.Frozen, now);
-                    AttackHistory.Record(leader, user.UserId, user.Name, power.Name, 0, "you can't use power-ups for 3 hours", now);
-                    return $"🧊 **Freeze Ray!** {leader.Name} is frozen: no power-ups for 3 hours.";
-                }
-
                 case PowerUpIds.TaxTheRich:
                 {
                     var (_, ranked) = LeaderForCatchUp(user, "Tax the Rich");
@@ -692,60 +559,6 @@ namespace DiscordBot.Services
                     return $"🧾 **Tax the Rich!** The top paid {Money(total)}: {string.Join(", ", lines)}. " +
                         $"{recipients.Count} player(s) each got {Money(share)}.";
                 }
-                case PowerUpIds.Audit:
-                {
-                    var (leader, _) = LeaderForCatchUp(user, "an Audit");
-                    leader.AddDebuff(PowerUpIds.Audited, now);
-                    AttackHistory.Record(leader, user.UserId, user.Name, power.Name, 0, "no interest and half your winnings to the jackpot for 6 hours", now);
-                    return $"🧾 **Audit!** {leader.Name} is audited for 6 hours: no interest, and half of every bet they win goes to the jackpot.";
-                }
-                case PowerUpIds.Bailout:
-                {
-                    var (leader, _) = LeaderForCatchUp(user, "a Bailout");
-                    double leaderWorth = Math.Max(0, _totalWorth(leader));
-                    double paid = Math.Min(Math.Max(0, user.Debt), Math.Floor(leaderWorth * PowerUpCatalog.BailoutDebtCapPercent));
-                    double bonus = Math.Floor(leaderWorth * PowerUpCatalog.BailoutBonusPercent);
-                    if (paid + bonus <= 0)
-                        throw new BadInputException($"{leader.Name} has nothing to bail you out with. Keep it for later.");
-                    var (fromLeaderCash, toDebt) = Seize(leader, user, paid + bonus, Room(leader));
-                    AttackHistory.Record(leader, user.UserId, user.Name, power.Name, fromLeaderCash + toDebt, "they used a Bailout on you", now);
-                    user.NetWorth -= paid;
-                    user.Debt = Math.Round(user.Debt - paid, 2);
-                    _coinService.GetAll().AddDebtRepaymentToJackpot(paid);
-                    return $"🧾 **Bailout!** {leader.Name} paid off {Money(paid)} of your debt and handed you {Money(bonus)}." +
-                        (toDebt > 0 ? $" They were short, so {Money(toDebt)} went on their debt." : "");
-                }
-                case PowerUpIds.Squatters:
-                {
-                    var (leader, _) = LeaderForCatchUp(user, "Squatters");
-                    if (leader.Properties.Count == 0)
-                        throw new BadInputException($"{leader.Name} doesn't own any property to squat in. Keep it for later.");
-                    double index = _coinService.GetAll().PropertyIndex;
-                    //the best rentals first; the cheapest few are spared, but there is always at least one to squat in
-                    var byRent = leader.Properties.OrderByDescending(p => PropertyCatalog.GrossRentPerHour(p.Kind, index)).ToList();
-                    int squattable = Math.Max(1, byRent.Count - PowerUpCatalog.SquattersSpared);
-                    //every property they own that nobody is in yet; one already full of squatters is left to them
-                    var taken = leader.Running(PowerUpIds.Squatted, now).Select(s => PropertyService.SquattedPropertyId(leader, s)).ToHashSet();
-                    var homes = byRent.Take(squattable).Where(p => !taken.Contains(p.Id)).ToList();
-                    if (homes.Count == 0)
-                        throw new BadInputException($"Every property of {leader.Name}'s that squatters can reach already has squatters. Keep it for later.");
-                    foreach (var home in homes)
-                        leader.AddDebuff(PowerUpIds.Squatted, now, user.UserId, home.Id);
-                    double rent = homes.Sum(h => PropertyCatalog.NetRentPerHour(h.Kind, index));
-                    string places = homes.Count == 1 ? "a property" : $"{homes.Count} properties";
-                    AttackHistory.Record(leader, user.UserId, user.Name, power.Name, 0, $"they moved into {(homes.Count == 1 ? "your property" : $"{homes.Count} of your properties")} for 12 hours", now);
-                    int alreadyTaken = squattable - homes.Count;
-                    string already = alreadyTaken > 0 ? $" ({alreadyTaken} more already had squatters.)" : "";
-                    return $"🏚️ **Squatters!** You moved into {places} of {leader.Name}'s. Their rent (about {Money(rent)} an hour in all) comes to you for the next 12 hours.{already}";
-                }
-                case PowerUpIds.Leech:
-                {
-                    var (leader, _) = LeaderForCatchUp(user, "a Leech");
-                    leader.AddDebuff(PowerUpIds.Leeched, now, user.UserId);
-                    AttackHistory.Record(leader, user.UserId, user.Name, power.Name, 0, "15% of your winnings go to them for 6 hours", now);
-                    return $"🦟 **Leech!** You latched onto {leader.Name}. For 6 hours, 15% of every bet they win comes to you.";
-                }
-
                 case PowerUpIds.Stimulus:
                 {
                     double amount = Math.Floor(Math.Max(PowerUpCatalog.StimulusMin, _totalWorth(user) * PowerUpCatalog.StimulusPercent));
@@ -759,14 +572,6 @@ namespace DiscordBot.Services
                         throw new BadInputException("The jackpot is empty. Keep it for later.");
                     DiscordBot.Models.Money.CreditPrize(_coinService.GetAll(), user, amount);
                     return $"💰 **Jackpot Dip!** You scooped {Money(amount)} out of the jackpot.";
-                }
-                case PowerUpIds.PotShot:
-                {
-                    double amount = _coinService.TakeFromJackpot(PowerUpCatalog.PotShotPercent);
-                    if (amount <= 0)
-                        throw new BadInputException("The jackpot is empty. Keep it for later.");
-                    DiscordBot.Models.Money.CreditPrize(_coinService.GetAll(), user, amount);
-                    return $"🎯 **Pot Shot!** You took {Money(amount)} out of the jackpot.";
                 }
                 case PowerUpIds.PotShare:
                 {
@@ -783,12 +588,6 @@ namespace DiscordBot.Services
                         DiscordBot.Models.Money.CreditPrize(_coinService.GetAll(), recipient, each);
                     return $"🍕 **Pot Share!** You split {Money(each * poorest.Count)} of the jackpot between the poorest {poorest.Count} active players: {Money(each)} each, you included.";
                 }
-                case PowerUpIds.FreeCardPull:
-                    user.LastFreePullDate = null;
-                    return "🃏 **Free Card Pull!** Your free daily street pack (`.pack`) is available again.";
-                case PowerUpIds.InterestPass:
-                    user.MostRecentDateBonusMet = now.ToString("yyyyMMdd");
-                    return "📈 **Interest Pass!** Today counts as a bonus day, so you'll earn interest every hour.";
                 case PowerUpIds.TimeMachine:
                 {
                     bool recent = user.LastLossAmount > 0 && now.Ticks - user.LastLossUtcTicks <= PowerUpCatalog.TimeMachineWindow.Ticks;
@@ -798,17 +597,6 @@ namespace DiscordBot.Services
                     DiscordBot.Models.Money.Credit(_coinService.GetAll(), user, refund);
                     user.LastLossAmount = 0;
                     return $"⏪ **Time Machine!** You went back and undid your last loss: {Money(refund)} returned.";
-                }
-                case PowerUpIds.Copycat:
-                {
-                    var data = _coinService.GetAll();
-                    var copied = PowerUpCatalog.Find(data.LastUsedPowerUpId ?? "");
-                    if (copied == null || copied.Category == PowerUpCategory.Debuff || copied.Id == PowerUpIds.Copycat)
-                        throw new BadInputException("Nobody has used a power-up yet, so there's nothing to copy. Keep it for later.");
-                    if (data.LastUsedPowerUpUserId == user.UserId)
-                        throw new BadInputException($"The last power-up used was your own {copied.Name}. Wait for someone else to use one. Keep it for later.");
-                    user.Grant(copied.Id, now);
-                    return $"🐒 **Copycat!** You copied **{copied.Name}**.";
                 }
                 case PowerUpIds.Scratchie:
                 {

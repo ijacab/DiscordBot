@@ -157,23 +157,6 @@ namespace Tests
         }
 
         [Fact]
-        public void Win_TakesWhatCashCantCoverFromDebt_UnlessAParachuteOpens()
-        {
-            var (coins, raids, a, b, house) = Setup(100_000, 100, 0.0);
-            var result = raids.Raid(a, b, house.Id, Now);
-            Assert.Equal(100, result.Loot - result.LootToDebt, 2);
-            Assert.True(result.LootToDebt > 0);
-            Assert.Equal(result.LootToDebt, b.Debt, 2);
-
-            var (_, raids2, x, y, house2) = Setup(100_000, 100, 0.0);
-            y.ActivePowerUps.Add(new ActivePowerUp { Id = PowerUpIds.GoldenParachute, ExpiresAtTicks = Now.AddHours(1).Ticks, ChargesLeft = 1 });
-            var saved = raids2.Raid(x, y, house2.Id, Now);
-            Assert.True(saved.Parachuted);
-            Assert.Equal(100, saved.Loot, 2);
-            Assert.Equal(0, y.Debt);
-        }
-
-        [Fact]
         public void Limits_RestingCrews_HourlyCap_PairCooldown_AndPropertyProtection()
         {
             var (coins, raids, a, b, house) = Setup(1_000_000, 100_000, 0.99);

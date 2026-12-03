@@ -38,9 +38,9 @@ namespace Tests
         private static void Hold(CoinAccount account, string id) => account.Grant(id, Now);
 
         [Fact]
-        public void Catalog_HasBetweenThirtyAndFortyUniquePowerUps()
+        public void Catalog_HasFifteenUniquePowerUps()
         {
-            Assert.InRange(PowerUpCatalog.All.Count, 30, 40);
+            Assert.Equal(15, PowerUpCatalog.All.Count);
             Assert.Equal(PowerUpCatalog.All.Count, PowerUpCatalog.All.Select(p => p.Id).Distinct().Count());
             Assert.All(PowerUpCatalog.All, p => Assert.True(p.Weight > 0 && !string.IsNullOrEmpty(p.Description)));
         }
@@ -184,20 +184,6 @@ namespace Tests
         }
 
         [Fact]
-        public void TimedBuff_RunsThenExpires_AndStacksTime()
-        {
-            var player = Account(1);
-            var compound = PowerUpCatalog.Find(PowerUpIds.CompoundInterest);
-            player.Start(compound, Now);
-            Assert.True(player.IsActive(PowerUpIds.CompoundInterest, Now.AddHours(2.9)));
-            Assert.False(player.IsActive(PowerUpIds.CompoundInterest, Now.AddHours(3.1)));
-
-            player.Start(compound, Now);
-            player.Start(compound, Now);
-            Assert.True(player.IsActive(PowerUpIds.CompoundInterest, Now.AddHours(5)));
-        }
-
-        [Fact]
         public void Charges_RunOut()
         {
             var player = Account(1);
@@ -264,13 +250,6 @@ namespace Tests
         }
 
         [Fact]
-        public void JackpotFever_RaisesTheChance()
-        {
-            Assert.False(BetManager.RollsJackpot(0.10));
-            Assert.True(BetManager.RollsJackpot(0.10, PowerUpCatalog.JackpotFeverChance));
-        }
-
-        [Fact]
         public void Shield_IsActiveForTwelveHours()
         {
             var player = Account(1);
@@ -290,34 +269,6 @@ namespace Tests
             Assert.Throws<BadInputException>(() => service.ApplyUse(player, 0, Now, () => 0));
             Assert.Throws<BadInputException>(() => service.ApplyUse(player, 2, Now, () => 0));
             Assert.Single(player.HeldPowerUps);
-        }
-
-        [Fact]
-        public void Use_PicksTheNumberedItem_AndShiftsTheRest()
-        {
-            var player = Account(1);
-            var service = Service(player);
-            Hold(player, PowerUpIds.FreeCardPull);
-            Hold(player, PowerUpIds.Stimulus);
-            Hold(player, PowerUpIds.HotStreak);
-
-            service.ApplyUse(player, 2, Now, () => 0); //the Stimulus
-
-            Assert.Equal(new[] { PowerUpIds.FreeCardPull, PowerUpIds.HotStreak }, player.HeldPowerUps.Select(h => h.Id));
-            Assert.Equal(15_000, player.NetWorth); //Stimulus: 10% of $10,000 is under the $5,000 floor
-        }
-
-        [Fact]
-        public void Use_TimedBuffMovesToActive()
-        {
-            var player = Account(1);
-            var service = Service(player);
-            Hold(player, PowerUpIds.TaxHaven);
-
-            service.ApplyUse(player, 1, Now, () => 0);
-
-            Assert.Empty(player.HeldPowerUps);
-            Assert.True(player.IsActive(PowerUpIds.TaxHaven, Now));
         }
 
         [Fact]
@@ -422,28 +373,6 @@ namespace Tests
             Assert.Single(player.HeldPowerUps);
         }
 
-        [Fact]
-        public void FreeCardPull_AndInterestPass_AndLoadedDice_ChangeTheAccount()
-        {
-            var player = Account(1);
-            player.LastFreePullDate = "20261108";
-            player.LastGambleDate = "20261108";
-            var service = Service(player);
-            Hold(player, PowerUpIds.FreeCardPull);
-            Hold(player, PowerUpIds.InterestPass);
-            Hold(player, PowerUpIds.LoadedDice);
-
-            service.ApplyUse(player, 1, Now, () => 0);
-            Assert.Null(player.LastFreePullDate);
-
-            service.ApplyUse(player, 1, Now, () => 0);
-            Assert.Equal("20261108", player.MostRecentDateBonusMet);
-
-            service.ApplyUse(player, 1, Now, () => 0);
-            Assert.Null(player.LastGambleDate);
-            Assert.True(player.TryConsumeCharge(PowerUpIds.LoadedDice, Now));
-        }
-
         private static void service_Pool(RaffleService service, double amount)
         {
             //the service shares the CoinService it was built with, reached through the accounts it holds
@@ -457,6 +386,64 @@ namespace Tests
             var stock = new Stock { Symbol = "X", RiskTier = 5, Price = 10, FairPrice = 10, PreviousPrice = 10, BasePrice = 10 };
             Assert.True(stock.PreviewTrade(10, 0).Fill < stock.PreviewTrade(10).Fill);
             Assert.True(stock.PreviewTrade(-10, 0).Fill > stock.PreviewTrade(-10).Fill);
+        }
+
+        [Fact]
+        public void TimedBuff_RunsThenExpires_AndStacksTime()
+        {
+            var player = Account(1);
+            var shield = PowerUpCatalog.Find(PowerUpIds.Shield);
+            player.Start(shield, Now);
+            Assert.True(player.IsActive(PowerUpIds.Shield, Now.AddHours(11.9)));
+            Assert.False(player.IsActive(PowerUpIds.Shield, Now.AddHours(12.1)));
+
+            player.Start(shield, Now);
+            player.Start(shield, Now);
+            Assert.True(player.IsActive(PowerUpIds.Shield, Now.AddHours(20)));
+        }
+
+        [Fact]
+        public void Use_PicksTheNumberedItem_AndShiftsTheRest()
+        {
+            var player = Account(1);
+            var service = Service(player);
+            Hold(player, PowerUpIds.Shield);
+            Hold(player, PowerUpIds.Stimulus);
+            Hold(player, PowerUpIds.HotStreak);
+
+            service.ApplyUse(player, 2, Now, () => 0); //the Stimulus
+
+            Assert.Equal(new[] { PowerUpIds.Shield, PowerUpIds.HotStreak }, player.HeldPowerUps.Select(h => h.Id));
+            Assert.Equal(15_000, player.NetWorth); //Stimulus: 10% of $10,000 is under the $5,000 floor
+        }
+
+        [Fact]
+        public void Use_TimedBuffMovesToActive()
+        {
+            var player = Account(1);
+            var service = Service(player);
+            Hold(player, PowerUpIds.Shield);
+
+            service.ApplyUse(player, 1, Now, () => 0);
+
+            Assert.Empty(player.HeldPowerUps);
+            Assert.True(player.IsActive(PowerUpIds.Shield, Now));
+        }
+
+        [Fact]
+        public void TheCatalogIsTrimmedTo15_AndRemovedPowerUpsInOldSavesAreDropped()
+        {
+            Assert.Equal(15, PowerUpCatalog.All.Count);
+            var player = Account(1);
+            player.HeldPowerUps.Add(new HeldPowerUp { Id = "copycat", ExpiresAtTicks = Now.AddHours(5).Ticks });
+            player.HeldPowerUps.Add(new HeldPowerUp { Id = PowerUpIds.Shield, ExpiresAtTicks = Now.AddHours(5).Ticks });
+            player.ActivePowerUps.Add(new ActivePowerUp { Id = "frozen", ExpiresAtTicks = Now.AddHours(1).Ticks, ChargesLeft = ActivePowerUp.Unlimited });
+            player.ActivePowerUps.Add(new ActivePowerUp { Id = "squatted", ExpiresAtTicks = Now.AddHours(1).Ticks, ChargesLeft = ActivePowerUp.Unlimited });
+
+            player.Prune(Now);
+
+            Assert.Equal(new[] { PowerUpIds.Shield }, player.HeldPowerUps.Select(h => h.Id));
+            Assert.Empty(player.ActivePowerUps);
         }
     }
 }

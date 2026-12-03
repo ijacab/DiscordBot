@@ -40,21 +40,6 @@ namespace Tests
         //---- jackpot dividend and pot power-ups
 
         [Fact]
-        public void PotShot_TakesATenthOfThePool_AndAnEmptyPoolIsRefused()
-        {
-            var player = Account(1, 1_000);
-            var (service, coins) = Raffle(5_000, player);
-            player.Grant(PowerUpIds.PotShot, Now);
-            service.ApplyUse(player, 1, Now, () => 0);
-            Assert.Equal(1_500, player.NetWorth);
-            Assert.Equal(4_500, coins.JackpotPool, 2);
-
-            var (empty, _) = Raffle(0, player);
-            player.Grant(PowerUpIds.PotShot, Now);
-            Assert.Throws<BadInputException>(() => empty.ApplyUse(player, player.HeldPowerUps.Count, Now, () => 0));
-        }
-
-        [Fact]
         public void PotShare_SplitsFortyPercentBetweenThePoorestHalf_AndIsRefusedAtTheTop()
         {
             var accounts = new[] { Account(1, 100), Account(2, 200), Account(3, 5_000), Account(4, 9_000) };

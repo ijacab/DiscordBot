@@ -109,11 +109,11 @@ namespace DiscordBot.Managers
             await message.Channel.SendMessageAsync(SoldPropertyText(message.Author.Mention, account, holding, proceeds));
         }
 
-        /// <summary>`.sell property all`: sells every property that can be sold (one with squatters in it can't be) and says what it all came to.</summary>
+        /// <summary>`.sell property all`: sells every property and says what it all came to.</summary>
         private async Task<string> SellAllPropertyText(string mention, CoinAccount account)
         {
             var (sold, stuck, total) = await _propertyService.SellAll(account);
-            string left = stuck == 0 ? "" : $" {stuck} {(stuck == 1 ? "property has" : "properties have")} squatters in, so you still own {(stuck == 1 ? "it" : "them")}.";
+            string left = stuck == 0 ? "" : $" {stuck} couldn't be sold, so you still own {(stuck == 1 ? "it" : "them")}.";
             return $"{mention} sold {sold} {(sold == 1 ? "property" : "properties")} for ${FormatHelper.GetCommaNumber(total)} in all, after agent commission and marketing. " +
                 $"Cash is now ${FormatHelper.GetCommaNumber(account.NetWorth)}.{left}";
         }

@@ -79,7 +79,6 @@ namespace DiscordBot.Services
             /// <summary>What a winning raid took, and how much of that went on the owner's debt.</summary>
             public double Loot { get; set; }
             public double LootToDebt { get; set; }
-            public bool Parachuted { get; set; }
             /// <summary>Kept back from the loot as a bounty on the raider.</summary>
             public double BountySet { get; set; }
             /// <summary>A bounty on the loser that the winner collected.</summary>
@@ -215,11 +214,6 @@ namespace DiscordBot.Services
             var (attacker, target, check) = (result.Attacker, result.Target, result.Check);
             double loot = check.Loot;
             double cash = Math.Max(0, target.NetWorth);
-            if (loot > cash && target.TryConsumeCharge(PowerUpIds.GoldenParachute, now))
-            {
-                loot = Math.Floor(cash);
-                result.Parachuted = true;
-            }
             var (taken, lootToDebt) = Take(target, loot);
             result.Loot = loot = taken;
             result.LootToDebt = lootToDebt;
@@ -374,7 +368,7 @@ namespace DiscordBot.Services
             var money = new List<string>();
             if (r.Won)
             {
-                money.Add($"💰 Took **{Money(r.Loot)}**{(r.LootToDebt > 0 ? $", {Money(r.LootToDebt)} on their debt" : "")}{(r.Parachuted ? " (🪂 parachute)" : "")}");
+                money.Add($"💰 Took **{Money(r.Loot)}**{(r.LootToDebt > 0 ? $", {Money(r.LootToDebt)} on their debt" : "")}");
                 money.Add($"{Money(r.BountySet)} is now a bounty on {a.Name}");
                 if (r.BountyCollected > 0) money.Add($"collected the {Money(r.BountyCollected)} bounty on {t.Name}");
                 if (!c.IsStash) money.Add($"the {PlaceName(c)} is watched for {Wait(RaidRules.PropertyProtection)}");

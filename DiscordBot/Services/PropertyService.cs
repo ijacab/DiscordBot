@@ -49,17 +49,9 @@ namespace DiscordBot.Services
         }
 
         /// <summary>Sells the <paramref name="number"/>th property (1 is the first) at market value less selling costs.</summary>
-        /// <exception cref="BadInputException">Squatters are in it (see <see cref="SquatIn"/>): it can't be sold until they leave.</exception>
         public async Task<(PropertyHolding Holding, double Proceeds)> Sell(CoinAccount account, int number, DateTime? now = null)
         {
             var holding = Get(account, number);
-            var squat = SquatIn(account, holding, now ?? DateTime.UtcNow);
-            if (squat != null)
-            {
-                //otherwise the owner could sell it to shake the squatters off, and the squat would be wasted
-                long leaves = new DateTime(squat.ExpiresAtTicks, DateTimeKind.Utc).Subtract(DateTime.UnixEpoch).Ticks / TimeSpan.TicksPerSecond;
-                throw new BadInputException($"Squatters are living in your {PropertyCatalog.DisplayName(holding.Kind).ToLower()}, so you can't sell it until they leave <t:{leaves}:R>.");
-            }
 
             double index = _coinService.GetAll().PropertyIndex;
             double proceeds = PropertyCatalog.SaleValue(holding.Kind, index);
@@ -81,10 +73,10 @@ namespace DiscordBot.Services
         }
 
         /// <summary>
-        /// Sells every property that can be sold, one at a time at market value less selling costs. A property with squatters in it
-        /// is left (<see cref="SquatIn"/>). Returns how many were sold, how many were left and what they brought in.
+        /// Sells every property, one at a time at market value less selling costs. Returns how many were sold, how many were left
+        /// (one that couldn't be sold) and what they brought in.
         /// </summary>
-        /// <exception cref="BadInputException">There is no property, or squatters are in every one.</exception>
+        /// <exception cref="BadInputException">There is no property, or none could be sold.</exception>
         public async Task<(int Sold, int Left, double Proceeds)> SellAll(CoinAccount account, DateTime? now = null)
         {
             if (account.Properties.Count == 0)
@@ -102,11 +94,11 @@ namespace DiscordBot.Services
                 }
                 catch (BadInputException)
                 {
-                    left++; //squatters are living in it
+                    left++;
                 }
             }
             if (sold == 0)
-                throw new BadInputException("Squatters are living in every property you own, so none of them can be sold until they leave.");
+                throw new BadInputException("None of your property could be sold.");
             return (sold, left, total);
         }
 
@@ -196,7 +188,7 @@ namespace DiscordBot.Services
         public static void PayRentOneHour(CoinAccounts data, DateTime now) => PayRentOneHour(data, now, Random.Shared.NextDouble);
 
         /// <summary>
-        /// As <see cref="PayRentOneHour(CoinAccounts)"/>. A property with squatters in pays its rent to the squatter instead. A business's
+        /// As <see cref="PayRentOneHour(CoinAccounts)"/>. A business's
         /// takings swing around their average each hour (<see cref="PropertyCatalog.SwungRent"/>, one <paramref name="random"/> draw each).
         /// </summary>
         public static void PayRentOneHour(CoinAccounts data, DateTime now, Func<double> random)
@@ -204,7 +196,6 @@ namespace DiscordBot.Services
             double houseFactor = MarketEvents.HouseIncomeFactor(data), businessFactor = MarketEvents.BusinessIncomeFactor(data);
             foreach (var account in data.Accounts.Where(a => a.Properties.Count > 0).ToList())
             {
-                var squats = account.Running(PowerUpIds.Squatted, now).OrderBy(s => s.ExpiresAtTicks).ToList();
                 foreach (var property in account.Properties)
                 {
                     double net = PropertyCatalog.TypeOf(property.Kind).IncomeSwing > 0
@@ -212,24 +203,11 @@ namespace DiscordBot.Services
                         : PropertyCatalog.NetRentPerHour(property.Kind, data.PropertyIndex);
                     //a market event can lift or cut what a house or a business earns
                     net *= PropertyCatalog.TypeOf(property.Kind).IsBusiness ? businessFactor : houseFactor;
-                    var squat = squats.FirstOrDefault(s => SquattedPropertyId(account, s) == property.Id);
-                    var squatter = squat == null ? null : data.Accounts.FirstOrDefault(a => a.UserId == squat.BeneficiaryUserId);
-                    DiscordBot.Models.Money.Credit(data, squatter ?? account, net);
-                    (squatter ?? account).Stats.RentEarned += net;
+                    DiscordBot.Models.Money.Credit(data, account, net);
+                    account.Stats.RentEarned += net;
                 }
             }
         }
-
-        /// <summary>The squat running in this property (the one that ends last), or null. A squatted property can't be sold.</summary>
-        public static ActivePowerUp SquatIn(CoinAccount landlord, PropertyHolding holding, DateTime now) =>
-            landlord.Running(PowerUpIds.Squatted, now)
-                .Where(s => SquattedPropertyId(landlord, s) == holding.Id)
-                .OrderByDescending(s => s.ExpiresAtTicks)
-                .FirstOrDefault();
-
-        /// <summary>The property a squat is in. Squats saved before they named one are in the first property.</summary>
-        public static string SquattedPropertyId(CoinAccount landlord, ActivePowerUp squat) =>
-            squat.PropertyId ?? landlord.Properties.FirstOrDefault()?.Id;
 
         /// <summary>
         /// Removes every apartment (no longer sold) and pays its owner the full market price, with no selling costs. The money

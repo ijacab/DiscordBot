@@ -61,7 +61,7 @@ namespace DiscordBot.Managers
         {
             var lines = new List<string>();
             foreach (var (category, heading) in new[] { (PowerUpCategory.Boost, "✨ **Boosts** (anyone can draw these)"),
-                (PowerUpCategory.Attack, "⚔️ **Attacks** (not drawn by the top of the leaderboard; Shield, Mirror and Golden Parachute work against them)"),
+                (PowerUpCategory.Attack, "⚔️ **Attacks** (not drawn by the top of the leaderboard; Shield and Mirror work against them)"),
                 (PowerUpCategory.CatchUp, "🧾 **Catch-up** (only for players below the top, much more common when 1st runs away; nothing blocks them)") })
             {
                 lines.Add(heading);
@@ -102,18 +102,7 @@ namespace DiscordBot.Managers
                 }
             }
 
-            var debuffs = account.ActivePowerUps.Where(a => PowerUpCatalog.Find(a.Id)?.Category == PowerUpCategory.Debuff).ToList();
-            if (debuffs.Count > 0)
-            {
-                output += "**Debuffs on you:**\n";
-                foreach (var debuff in debuffs)
-                {
-                    var power = PowerUpCatalog.Find(debuff.Id);
-                    output += $"- {power.Name}: {power.Description} ({FormatRemaining(new DateTime(debuff.ExpiresAtTicks) - now)} left)\n";
-                }
-            }
-
-            var running = account.ActivePowerUps.Except(debuffs).ToList();
+            var running = account.ActivePowerUps.ToList();
             if (running.Count > 0)
             {
                 output += "**Running now:**\n";

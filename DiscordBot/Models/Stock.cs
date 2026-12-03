@@ -312,7 +312,7 @@ namespace DiscordBot.Models
         /// </summary>
         public (double Fill, double NewImpact) PreviewTrade(int shares) => PreviewTrade(shares, Spread);
 
-        /// <summary>As <see cref="PreviewTrade(int)"/> with a different spread, e.g. none for an Insider Trader.</summary>
+        /// <summary>As <see cref="PreviewTrade(int)"/> with a different spread.</summary>
         public (double Fill, double NewImpact) PreviewTrade(int shares, double spread)
         {
             if (IsCrypto) return PreviewCryptoTrade(shares, spread);

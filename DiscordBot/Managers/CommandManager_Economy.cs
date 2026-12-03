@@ -333,7 +333,7 @@ namespace DiscordBot.Managers
         {
             return message.Channel.SendMessageAsync($"The jackpot is ${FormatHelper.GetCommaNumber(_coinService.JackpotPool)}. 75% of every lost bet, every sell tax, donation tax and debt repayment goes in. " +
                 $"Bet all your cash (`max`) up to ${BetManager.JackpotSmallBetLimit:N0}, or {BetManager.JackpotBigBetShare:P0} of your cash or more on a bigger bet, with no stocks or property held, and you have a {BetManager.JackpotWinChance:P0} chance to win it all, with {BetManager.JackpotRollsPerHour} rolls per hour each. " +
-                "Three 💎 on the `.slots` machine win it too. The Jackpot Dip, Pot Shot, Pot Share and Scratchie power-ups take shares of it. " +
+                "Three 💎 on the `.slots` machine win it too. The Jackpot Dip, Pot Share and Scratchie power-ups take shares of it. " +
                 "Money won from the jackpot can't go back into it: when you spend it (lost bets, taxes, fees, debt, donations) that part is burned instead. " +
                 (double.IsFinite(_coinService.JackpotCap)
                     ? $"The pool can't pass {CoinService.JackpotWealthShareCap:P0} of all player wealth or {CoinService.JackpotTopPlayerShareCap:P0} of the richest player's worth, whichever is more (${FormatHelper.GetCommaNumber(_coinService.JackpotCap)} right now): money that arrives when it's full is burned (${FormatHelper.GetCommaNumber(_coinService.JackpotBurned)} so far)."

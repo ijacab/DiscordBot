@@ -335,10 +335,7 @@ namespace DiscordBot.Services
             var accountsToAction = _coinAccounts.Accounts.Where(a => a.MostRecentDateBonusMet == dateString);
             foreach (var account in accountsToAction)
             {
-                if (account.IsActive(PowerUpIds.Audited, DateTime.UtcNow))
-                    continue; //an Audit power-up stops their interest
-                double multiplier = account.IsActive(PowerUpIds.CompoundInterest, DateTime.UtcNow) ? PowerUpCatalog.CompoundInterestMultiplier : 1;
-                double interest = CalculateAddedInterest(account) * multiplier;
+                double interest = CalculateAddedInterest(account);
                 Money.Credit(_coinAccounts, account, interest); //interest per hour for those who bet big today
                 account.Stats.InterestEarned += interest;
             }

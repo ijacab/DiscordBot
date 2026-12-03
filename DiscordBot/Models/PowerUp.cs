@@ -20,50 +20,23 @@ namespace DiscordBot.Models
         public const string HotStreak = "hotstreak";
         public const string GoldenTicket = "goldenticket";
         public const string SafetyNet = "safetynet";
-        public const string JackpotFever = "jackpotfever";
-        public const string TaxHaven = "taxhaven";
-        public const string InsiderTrader = "insidertrader";
-        public const string CompoundInterest = "compoundinterest";
         public const string Shield = "shield";
-        public const string LoadedDice = "loadeddice";
         public const string BlueShell = "blueshell";
         public const string Pickpocket = "pickpocket";
         public const string Stimulus = "stimulus";
         public const string JackpotDip = "jackpotdip";
-        public const string PotShot = "potshot";
         public const string PotShare = "potshare";
-        public const string FreeCardPull = "freecardpull";
-        public const string InterestPass = "interestpass";
         public const string RedShell = "redshell";
-        public const string LightningBolt = "lightningbolt";
-        public const string RobinHood = "robinhood";
-        public const string HostileTakeover = "hostiletakeover";
 
         //catch-up: they pull the top of the leaderboard back, and nothing blocks them
         public const string TaxTheRich = "taxtherich";
-        public const string Audit = "audit";
-        public const string Bailout = "bailout";
-        public const string Squatters = "squatters";
-        public const string Leech = "leech";
 
         public const string Mirror = "mirror";
-        public const string GoldenParachute = "goldenparachute";
-        public const string TollBooth = "tollbooth";
         public const string TimeMachine = "timemachine";
-        public const string Echo = "echo";
-        public const string Copycat = "copycat";
         public const string Scratchie = "scratchie";
-        public const string RiggedRaffle = "riggedraffle";
-        public const string Heist = "heist";
         public const string MusicalChairs = "musicalchairs";
-        public const string StickyFingers = "stickyfingers";
-        public const string FreezeRay = "freezeray";
 
         //debuffs put on a victim; they can't be drawn
-        public const string Audited = "audited";
-        public const string Frozen = "frozen";
-        public const string Squatted = "squatted";
-        public const string Leeched = "leeched";
     }
 
     /// <summary>
@@ -74,7 +47,7 @@ namespace DiscordBot.Models
     {
         /// <summary>Helps only the player using it.</summary>
         Boost,
-        /// <summary>Takes from someone else. Shields, Mirrors and Golden Parachutes work against these.</summary>
+        /// <summary>Takes from someone else. Shields and Mirrors work against these.</summary>
         Attack,
         /// <summary>Pulls the leaders back. Nothing blocks them, and the top of the leaderboard can't use them.</summary>
         CatchUp,
@@ -110,10 +83,6 @@ namespace DiscordBot.Models
         public long ExpiresAtTicks { get; set; }
         /// <summary>Uses left, or <see cref="Unlimited"/> for a timed buff.</summary>
         public int ChargesLeft { get; set; }
-        /// <summary>For a Squatted or Leeched debuff, the player the money goes to.</summary>
-        public ulong BeneficiaryUserId { get; set; }
-        /// <summary>For a Squatted debuff, the one property (<see cref="PropertyHolding.Id"/>) whose rent the squatter takes. Null on old saves, which squat the first property.</summary>
-        public string PropertyId { get; set; }
         public const int Unlimited = -1;
     }
 
@@ -132,44 +101,19 @@ namespace DiscordBot.Models
         public const double GoldenTicketMultiplier = 3;
         public const double SafetyNetRefund = 0.75;
         public const int SafetyNetCharges = 1;
-        public const double JackpotFeverChance = 0.30;
-        public const int LoadedDiceRollNeeded = 6;
-        public const double CompoundInterestMultiplier = 6;
         public const double BlueShellPercent = 0.20;
         public const double PickpocketPercent = 0.06;
         public const int PickpocketVictims = 3;
         public const double StimulusPercent = 0.10;
         public const double StimulusMin = 5_000;
         public const double JackpotDipPercent = 0.30;
-        public const double PotShotPercent = 0.10;
         public const double PotSharePercent = 0.40;
         public const double RedShellPercent = 0.10;
-        public const double LightningBoltPercent = 0.04;
-        public const int LightningBoltVictims = 5;
-        public const double RobinHoodPercent = 0.05;
-        public const int RobinHoodVictims = 3;
-        public const double HostileTakeoverCashPercent = 0.5;
-        public const double HostileTakeoverWorthPercent = 0.20;
 
         public const double TaxTheRichPercent = 0.10;
         public const int TaxTheRichPayers = 3;
-        public static readonly TimeSpan AuditDuration = TimeSpan.FromHours(6);
-        /// <summary>Share of an audited player's net gain on a winning bet that goes to the jackpot.</summary>
-        public const double AuditSkim = 0.5;
-        public const double BailoutDebtCapPercent = 0.20;
-        public const double BailoutBonusPercent = 0.05;
-        public static readonly TimeSpan SquatDuration = TimeSpan.FromHours(12);
-        /// <summary>Squatters leave this many of the leader's properties alone (their cheapest rentals), but always move into at least one.</summary>
-        public const int SquattersSpared = 2;
-        public static readonly TimeSpan LeechDuration = TimeSpan.FromHours(6);
-        public const double LeechSkim = 0.15;
 
-        public const double TollBoothSkim = 0.03;
         public static readonly TimeSpan TimeMachineWindow = TimeSpan.FromHours(1);
-        public const double HeistWinPercent = 0.30;
-        public const double HeistLosePercent = 0.10;
-        public const double HeistLoseMin = 1_000;
-        public static readonly TimeSpan FreezeDuration = TimeSpan.FromHours(3);
 
         /// <summary>Scratchie prizes: (chance, flat amount, share of your net worth). The last row is the whole jackpot.</summary>
         public static readonly IReadOnlyList<(double Chance, double Flat, double WorthShare)> ScratchiePrizes = new List<(double, double, double)>
@@ -198,93 +142,34 @@ namespace DiscordBot.Models
                 Description = "Your next winning bet pays triple." },
             new PowerUpDefinition { Id = PowerUpIds.SafetyNet, Name = "Safety Net", Weight = Common, Kind = PowerUpKind.Charges, Charges = SafetyNetCharges, Duration = HoldTime,
                 Description = "Your next losing bet refunds 75% of what you lost." },
-            new PowerUpDefinition { Id = PowerUpIds.JackpotFever, Name = "Jackpot Fever", Weight = Uncommon, Kind = PowerUpKind.Timed, Duration = TimeSpan.FromHours(6),
-                Description = "For 6 hours a jackpot-qualifying bet has a 30% chance (up from 3%) to win the jackpot (still 3 rolls an hour)." },
-            new PowerUpDefinition { Id = PowerUpIds.TaxHaven, Name = "Tax Haven", Weight = Common, Kind = PowerUpKind.Timed, Duration = TimeSpan.FromHours(12),
-                Description = "For 12 hours you pay no sell tax on stocks." },
-            new PowerUpDefinition { Id = PowerUpIds.InsiderTrader, Name = "Insider Trader", Weight = Common, Kind = PowerUpKind.Timed, Duration = TimeSpan.FromHours(12),
-                Description = "For 12 hours you buy and sell stocks with no 1% spread." },
-            new PowerUpDefinition { Id = PowerUpIds.CompoundInterest, Name = "Compound Interest", Weight = Uncommon, Kind = PowerUpKind.Timed, Duration = TimeSpan.FromHours(3),
-                Description = "For 3 hours your hourly interest is 6x." },
             new PowerUpDefinition { Id = PowerUpIds.Shield, Name = "Shield", Weight = Uncommon, Kind = PowerUpKind.Timed, Duration = TimeSpan.FromHours(12),
-                Description = "For 12 hours attacks can't touch you: no daily roll steal, shells, bolts, pickpockets or heists. Catch-up items still get through." },
+                Description = "For 12 hours attacks can't touch you: no daily roll steal, shells, pickpockets, Musical Chairs or gang heists. Catch-up items still get through." },
             new PowerUpDefinition { Id = PowerUpIds.Stimulus, Name = "Stimulus", Weight = Common, Kind = PowerUpKind.Instant,
                 Description = "Get 10% of your net worth, at least $5,000." },
             new PowerUpDefinition { Id = PowerUpIds.JackpotDip, Name = "Jackpot Dip", Weight = Rare, Kind = PowerUpKind.Instant,
                 Description = "Claim 30% of the jackpot pool." },
-            new PowerUpDefinition { Id = PowerUpIds.PotShot, Name = "Pot Shot", Weight = Uncommon, Kind = PowerUpKind.Instant,
-                Description = $"Claim {PotShotPercent:0%} of the jackpot pool." },
-            new PowerUpDefinition { Id = PowerUpIds.FreeCardPull, Name = "Free Card Pull", Weight = Common, Kind = PowerUpKind.Instant,
-                Description = "Your free daily street pack is available again." },
-            new PowerUpDefinition { Id = PowerUpIds.InterestPass, Name = "Interest Pass", Weight = Common, Kind = PowerUpKind.Instant,
-                Description = "Today counts as a bonus day, so you earn hourly interest without needing a 50% bet." },
             new PowerUpDefinition { Id = PowerUpIds.Mirror, Name = "Mirror", Weight = Uncommon, Kind = PowerUpKind.Charges, Charges = 1, Duration = HoldTime,
-                Description = "The next attack on you bounces back: the attacker pays you what they tried to take, or gets frozen by their own Freeze Ray." },
-            new PowerUpDefinition { Id = PowerUpIds.GoldenParachute, Name = "Golden Parachute", Weight = Uncommon, Kind = PowerUpKind.Charges, Charges = 1, Duration = HoldTime,
-                Description = "The next attack that would put you in debt only takes your cash. The debt part is cancelled." },
-            new PowerUpDefinition { Id = PowerUpIds.TollBooth, Name = "Toll Booth", Weight = Uncommon, Kind = PowerUpKind.Timed, Duration = TimeSpan.FromHours(2),
-                Description = "For 2 hours, 3% of every bet anyone else wins is skimmed off to you." },
+                Description = "The next attack on you bounces back: the attacker pays you what they tried to take." },
             new PowerUpDefinition { Id = PowerUpIds.TimeMachine, Name = "Time Machine", Weight = Uncommon, Kind = PowerUpKind.Instant,
                 Description = "Undo your last losing bet: get back what you lost, if it was in the last hour." },
-            new PowerUpDefinition { Id = PowerUpIds.Echo, Name = "Echo", Weight = Rare, Kind = PowerUpKind.Charges, Charges = 1, Duration = HoldTime,
-                Description = "Your next instant power-up fires twice." },
-            new PowerUpDefinition { Id = PowerUpIds.Copycat, Name = "Copycat", Weight = Common, Kind = PowerUpKind.Instant,
-                Description = "Get a copy of the last power-up someone else used." },
             new PowerUpDefinition { Id = PowerUpIds.Scratchie, Name = "Scratchie", Weight = Common, Kind = PowerUpKind.Instant,
                 Description = "Scratch it: 60% $5,000, 30% 5% of your net worth, 9% 20% of your net worth, 1% the WHOLE jackpot." },
-            new PowerUpDefinition { Id = PowerUpIds.RiggedRaffle, Name = "Rigged Raffle", Weight = Rare, Kind = PowerUpKind.Charges, Charges = 1, Duration = HoldTime,
-                Description = "You win the next raffle draw you're entered in." },
 
             //attacks
-            new PowerUpDefinition { Id = PowerUpIds.LoadedDice, Name = "Loaded Dice", Weight = Uncommon, Kind = PowerUpKind.Charges, Charges = 1, Duration = HoldTime, Category = PowerUpCategory.Attack,
-                Description = "Your next gamble gets the daily roll again, and it steals from 1st place on a 6 or higher." },
             new PowerUpDefinition { Id = PowerUpIds.BlueShell, Name = "Blue Shell", Weight = Rare, Kind = PowerUpKind.Instant, Category = PowerUpCategory.Attack,
                 Description = "Steal 20% of 1st place's net worth (cash, stocks and property). Any part they can't pay from cash goes on their debt." },
             new PowerUpDefinition { Id = PowerUpIds.Pickpocket, Name = "Pickpocket", Weight = Uncommon, Kind = PowerUpKind.Instant, Category = PowerUpCategory.Attack,
                 Description = "Take 6% of the net worth of up to 3 random other active players. Any part they can't pay from cash goes on their debt." },
             new PowerUpDefinition { Id = PowerUpIds.RedShell, Name = "Red Shell", Weight = Uncommon, Kind = PowerUpKind.Instant, Category = PowerUpCategory.Attack,
                 Description = "Steal 10% of the net worth of the player directly above you. Any part they can't pay from cash goes on their debt." },
-            new PowerUpDefinition { Id = PowerUpIds.LightningBolt, Name = "Lightning Bolt", Weight = Rare, Kind = PowerUpKind.Instant, Category = PowerUpCategory.Attack,
-                Description = "Strike up to 5 of the players nearest above you for 4% of their net worth each. Any part they can't pay from cash goes on their debt." },
-            new PowerUpDefinition { Id = PowerUpIds.RobinHood, Name = "Robin Hood", Weight = Rare, Kind = PowerUpKind.Instant, Category = PowerUpCategory.Attack,
-                Description = "Take 5% of the net worth of each of the top 3 players other than you. The lot is split between the poorest half of active players, you included." },
-            new PowerUpDefinition { Id = PowerUpIds.HostileTakeover, Name = "Hostile Takeover", Weight = Rare, Kind = PowerUpKind.Instant, Category = PowerUpCategory.Attack,
-                Description = "Seize half of 1st place's cash or 20% of their net worth, whichever is bigger. Any part they can't pay from cash goes on their debt." },
-            new PowerUpDefinition { Id = PowerUpIds.Heist, Name = "Heist", Weight = Rare, Kind = PowerUpKind.Instant, Category = PowerUpCategory.Attack,
-                Description = "Flip a coin against 1st place. Heads: take 30% of their net worth. Tails: you're caught and pay them 10% of yours (at least $1,000, debt if you're short)." },
             new PowerUpDefinition { Id = PowerUpIds.MusicalChairs, Name = "Musical Chairs", Weight = Rare, Kind = PowerUpKind.Instant, Category = PowerUpCategory.Attack,
                 Description = "Swap cash with a random active player who has more cash than you." },
-            new PowerUpDefinition { Id = PowerUpIds.StickyFingers, Name = "Sticky Fingers", Weight = Uncommon, Kind = PowerUpKind.Instant, Category = PowerUpCategory.Attack,
-                Description = "Steal a random unused power-up from the player directly above you." },
-            new PowerUpDefinition { Id = PowerUpIds.FreezeRay, Name = "Freeze Ray", Weight = Uncommon, Kind = PowerUpKind.Instant, Category = PowerUpCategory.Attack,
-                Description = "1st place can't use any power-ups for 3 hours." },
 
             //catch-up
             new PowerUpDefinition { Id = PowerUpIds.TaxTheRich, Name = "Tax the Rich", Weight = Uncommon, Kind = PowerUpKind.Instant, Category = PowerUpCategory.CatchUp,
                 Description = "The top 3 each pay 10% of their net worth, shared evenly between every other active player, you included. Can't be dodged; what they can't pay in cash goes on their debt." },
-            new PowerUpDefinition { Id = PowerUpIds.Audit, Name = "Audit", Weight = Uncommon, Kind = PowerUpKind.Instant, Category = PowerUpCategory.CatchUp,
-                Description = "1st place is audited for 6 hours: no interest, and half of every bet they win goes to the jackpot. Can't be dodged." },
-            new PowerUpDefinition { Id = PowerUpIds.Bailout, Name = "Bailout", Weight = Common, Kind = PowerUpKind.Instant, Category = PowerUpCategory.CatchUp,
-                Description = "1st place pays off your debt (up to 20% of their net worth) and hands you 5% of their net worth on top. Can't be dodged; what they can't pay goes on their debt." },
-            new PowerUpDefinition { Id = PowerUpIds.Squatters, Name = "Squatters", Weight = Uncommon, Kind = PowerUpKind.Instant, Category = PowerUpCategory.CatchUp,
-                Description = $"Move into every property 1st place owns except their {SquattersSpared} cheapest rentals (but always at least one): that rent comes to you for 12 hours, and those properties can't be sold meanwhile. Can't be dodged." },
             new PowerUpDefinition { Id = PowerUpIds.PotShare, Name = "Pot Share", Weight = Rare, Kind = PowerUpKind.Instant, Category = PowerUpCategory.CatchUp,
                 Description = $"Take {PotSharePercent:0%} of the jackpot and split it evenly between the poorest half of active players, you included. Not for the top of the leaderboard." },
-            new PowerUpDefinition { Id = PowerUpIds.Leech, Name = "Leech", Weight = Uncommon, Kind = PowerUpKind.Instant, Category = PowerUpCategory.CatchUp,
-                Description = "Latch onto 1st place for 6 hours: 15% of every bet they win comes to you. Can't be dodged." },
-        };
-
-        /// <summary>Penalties put on a victim. Not drawn; listed so `.pu` can show them.</summary>
-        public static readonly IReadOnlyList<PowerUpDefinition> Debuffs = new List<PowerUpDefinition>
-        {
-            new PowerUpDefinition { Id = PowerUpIds.Audited, Name = "Audited", Kind = PowerUpKind.Timed, Duration = AuditDuration, Category = PowerUpCategory.Debuff,
-                Description = "No interest, and half of every bet you win goes to the jackpot." },
-            new PowerUpDefinition { Id = PowerUpIds.Frozen, Name = "Frozen", Kind = PowerUpKind.Timed, Duration = FreezeDuration, Category = PowerUpCategory.Debuff,
-                Description = "You can't use power-ups." },
-            new PowerUpDefinition { Id = PowerUpIds.Squatted, Name = "Squatters", Kind = PowerUpKind.Timed, Duration = SquatDuration, Category = PowerUpCategory.Debuff,
-                Description = "Squatters are in some of your properties; their rent goes to them, and those can't be sold until the squatters leave." },
-            new PowerUpDefinition { Id = PowerUpIds.Leeched, Name = "Leech", Kind = PowerUpKind.Timed, Duration = LeechDuration, Category = PowerUpCategory.Debuff,
-                Description = "15% of every bet you win goes to the leech." },
         };
 
         public static string RarityOf(PowerUpDefinition power) =>
@@ -311,7 +196,7 @@ namespace DiscordBot.Models
         }
 
         public static PowerUpDefinition Find(string id) =>
-            All.Concat(Debuffs).FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+            All.FirstOrDefault(p => p.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
 
         /// <summary>Picks a power-up in proportion to its plain weight. <paramref name="roll"/> is in [0, 1).</summary>
         public static PowerUpDefinition Pick(double roll) => Pick(roll, null);
@@ -349,8 +234,9 @@ namespace DiscordBot.Models
         public static void Prune(this CoinAccount account, DateTime now)
         {
             long ticks = now.Ticks;
-            account.HeldPowerUps.RemoveAll(h => h.ExpiresAtTicks <= ticks);
-            account.ActivePowerUps.RemoveAll(a => a.ExpiresAtTicks <= ticks || a.ChargesLeft == 0);
+            //power-ups that were removed from the game (old saves) go too
+            account.HeldPowerUps.RemoveAll(h => h.ExpiresAtTicks <= ticks || PowerUpCatalog.Find(h.Id) == null);
+            account.ActivePowerUps.RemoveAll(a => a.ExpiresAtTicks <= ticks || a.ChargesLeft == 0 || PowerUpCatalog.Find(a.Id) == null);
         }
 
         /// <summary>Adds a won power-up to the account's holdings. When full, the oldest is dropped.</summary>
@@ -441,63 +327,6 @@ namespace DiscordBot.Models
                 account.ActivePowerUps.RemoveAll(a => a.Id == PowerUpIds.SafetyNet);
             }
             return bonus;
-        }
-
-        /// <summary>
-        /// Puts a debuff on a victim. Another of the same kind extends it; Squatted and Leeched are kept apart per
-        /// beneficiary, so two leeches each take their own share.
-        /// </summary>
-        public static void AddDebuff(this CoinAccount victim, string id, DateTime now, ulong beneficiaryUserId = 0, string propertyId = null)
-        {
-            var debuff = PowerUpCatalog.Find(id);
-            victim.Prune(now);
-            var existing = victim.ActivePowerUps.FirstOrDefault(a => a.Id == id && a.BeneficiaryUserId == beneficiaryUserId && a.PropertyId == propertyId);
-            if (existing != null)
-                existing.ExpiresAtTicks += debuff.Duration.Ticks;
-            else
-                victim.ActivePowerUps.Add(new ActivePowerUp { Id = id, ExpiresAtTicks = (now + debuff.Duration).Ticks, ChargesLeft = ActivePowerUp.Unlimited, BeneficiaryUserId = beneficiaryUserId, PropertyId = propertyId });
-        }
-
-        /// <summary>The running entries of one kind on an account, such as every leech on it.</summary>
-        public static List<ActivePowerUp> Running(this CoinAccount account, string id, DateTime now)
-        {
-            account.Prune(now);
-            return account.ActivePowerUps.Where(a => a.Id == id).ToList();
-        }
-
-        /// <summary>
-        /// Skims a winning bet for the power-ups that take a cut of it: an Audit sends half to the jackpot, each Leech on
-        /// the winner takes 15%, and each other player's Toll Booth takes 3%. The skims are worked out on the whole net
-        /// gain and never add up to more than it. Pays the recipients and returns what comes off the winner's winnings.
-        /// </summary>
-        public static double SettleWin(CoinAccounts data, CoinAccount winner, double netGain, DateTime now)
-        {
-            if (netGain <= 0) return 0;
-            var cuts = new List<(CoinAccount To, double Amount)>(); //a null recipient is the jackpot
-
-            if (winner.IsActive(PowerUpIds.Audited, now))
-                cuts.Add((null, netGain * PowerUpCatalog.AuditSkim));
-            foreach (var leech in winner.Running(PowerUpIds.Leeched, now))
-            {
-                var to = data.Accounts.FirstOrDefault(a => a.UserId == leech.BeneficiaryUserId);
-                if (to != null && to.UserId != winner.UserId)
-                    cuts.Add((to, netGain * PowerUpCatalog.LeechSkim));
-            }
-            foreach (var owner in data.Accounts.Where(a => a.UserId != winner.UserId && a.IsActive(PowerUpIds.TollBooth, now)))
-                cuts.Add((owner, netGain * PowerUpCatalog.TollBoothSkim));
-
-            double total = cuts.Sum(c => c.Amount);
-            double scale = total > netGain ? netGain / total : 1;
-            double taken = 0;
-            foreach (var (to, amount) in cuts)
-            {
-                double paid = Math.Floor(amount * scale * 100) / 100;
-                if (paid <= 0) continue;
-                if (to == null) data.AddToJackpot(paid, winner);
-                else to.NetWorth += paid;
-                taken += paid;
-            }
-            return Math.Round(taken, 2);
         }
     }
 }
