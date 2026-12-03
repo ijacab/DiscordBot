@@ -1,0 +1,223 @@
+using DiscordBot.Models;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace DiscordBot.Games.Models.Heist
+{
+    public enum HeistStage
+    {
+        /// <summary>The crew is being put together: others can join, the leader breaks in when ready.</summary>
+        Planning,
+        /// <summary>A room was cleared: the leader grabs the bag and runs, or goes deeper.</summary>
+        Deciding,
+        /// <summary>The crew got out with the bag: each member chooses in private to split it or to betray the others.</summary>
+        Getaway,
+        Done
+    }
+
+    public enum HeistEnd
+    {
+        None,
+        /// <summary>A room's roll failed: the bag is dropped and every stake goes to the target.</summary>
+        Caught,
+        /// <summary>Got away and the bag was shared out evenly (a solo heist always ends this way).</summary>
+        Escaped,
+        /// <summary>One member betrayed the rest and took the whole bag.</summary>
+        Betrayed,
+        /// <summary>Two or more betrayed: they fought over the bag and dropped it, so nobody got anything.</summary>
+        Fought,
+        /// <summary>The leader called it off before breaking in. Nothing changed hands.</summary>
+        CalledOff
+    }
+
+    public sealed class HeistMember
+    {
+        public ulong UserId { get; set; }
+        public string Name { get; set; }
+        /// <summary>Their crew's power (their best rested cards) when they joined.</summary>
+        public double Power { get; set; }
+        /// <summary>The card ids of their crew, rested once the heist breaks in.</summary>
+        public List<string> CrewCardIds { get; set; } = new List<string>();
+        /// <summary>The crew's lead card, for the picture.</summary>
+        public string LeadCardId { get; set; }
+        /// <summary>Their choice at the getaway: null while undecided (counts as splitting).</summary>
+        public bool? Betrays { get; set; }
+    }
+
+    /// <summary>One of the target's properties (or their stash, or a vault room) the crew has to get through.</summary>
+    public sealed class HeistRoom
+    {
+        public string Label { get; set; }
+        /// <summary>Short name for the picture, like "MANSION".</summary>
+        public string Kind { get; set; }
+        public double Security { get; set; }
+        /// <summary>What clearing it adds to the bag.</summary>
+        public double Loot { get; set; }
+    }
+
+    public sealed class HeistRoll
+    {
+        public int Room { get; set; }
+        public double Attack { get; set; }
+        public double Defence { get; set; }
+        public double Chance { get; set; }
+        public int Needed { get; set; }
+        public int Roll { get; set; }
+        public bool Won { get; set; }
+        public double Loot { get; set; }
+    }
+
+    /// <summary>
+    /// The rules of one heist, with no money and no Discord: a crew of up to <see cref="MaxCrew"/> players breaks into the target's rooms one
+    /// at a time. Each room is a d100 against its security, higher the deeper they go; clearing it adds its loot to the bag. After each room
+    /// the leader grabs the bag and runs, or goes deeper. Getting caught drops the bag. A crew that gets out chooses at the getaway, each
+    /// in private, to split the bag or betray the others: nobody betrays and it's shared evenly, one betrayer takes the lot, two or more
+    /// fight over it and drop it. The money is moved by <see cref="Services.RaidService.SettleHeist"/> when it ends.
+    /// </summary>
+    public sealed class HeistSession
+    {
+        public const int MaxCrew = 4;
+        /// <summary>Each room deeper in is this much harder than the first (security x 1.25 in the second, x 1.5 in the third...).</summary>
+        public const double DepthStep = 0.25;
+        public const int MaxRooms = 5;
+
+        public string Id { get; set; } = Guid.NewGuid().ToString("N").Substring(0, 8);
+        public ulong TargetId { get; set; }
+        public string TargetName { get; set; }
+        public ulong LeaderId => Members.Count == 0 ? 0 : Members[0].UserId;
+        public string LeaderName => Members.Count == 0 ? "" : Members[0].Name;
+        public List<HeistMember> Members { get; } = new List<HeistMember>();
+        public List<HeistRoom> Rooms { get; } = new List<HeistRoom>();
+        public List<HeistRoll> Rolls { get; } = new List<HeistRoll>();
+        /// <summary>What each member puts up, paid to the target if the crew is caught.</summary>
+        public double Stake { get; set; }
+        /// <summary>The target's best cards' power, which every room adds to its security.</summary>
+        public double DefenderPower { get; set; }
+        public bool Guarded { get; set; }
+        /// <summary>How much harder it is because the leader is richer than the target (1 when they aren't).</summary>
+        public double PunchDown { get; set; } = 1;
+        /// <summary>The leader is taking revenge: the crew is stronger and the target's protection doesn't count.</summary>
+        public bool IsRevenge { get; set; }
+        /// <summary>The bag can't pass this (a share of the target's worth).</summary>
+        public double BagCap { get; set; } = double.MaxValue;
+        /// <summary>A heist on the Most Wanted player also takes this bounty from them if the crew gets away.</summary>
+        public double Bounty { get; set; }
+        /// <summary>Others can't join (a revenge heist is the leader's own).</summary>
+        public bool Solo { get; set; }
+
+        public HeistStage Stage { get; set; } = HeistStage.Planning;
+        public HeistEnd End { get; set; } = HeistEnd.None;
+        public double Bag { get; set; }
+        public int RoomsCleared { get; set; }
+
+        public bool IsMember(ulong userId) => Members.Any(m => m.UserId == userId);
+        public bool HasMoreRooms => RoomsCleared < Rooms.Count;
+
+        public double AttackPower => Members.Sum(m => m.Power) * (IsRevenge ? 1 + RaidRules.RevengeBonus : 1);
+
+        public double DefenceFor(int room) =>
+            room < 0 || room >= Rooms.Count ? 0
+                : (Rooms[room].Security * (1 + DepthStep * room) + DefenderPower) * (Guarded ? RaidRules.GuardsMultiplier : 1) * PunchDown;
+
+        public double ChanceFor(int room) => RaidRules.WinChance(AttackPower, DefenceFor(room));
+
+        /// <summary>The chance of getting through the next room, or 0 when there is none.</summary>
+        public double NextChance => HasMoreRooms ? ChanceFor(RoomsCleared) : 0;
+
+        /// <summary>Adds a member. False (and nothing changes) when they can't join now.</summary>
+        public bool TryJoin(HeistMember member)
+        {
+            if (Stage != HeistStage.Planning || Solo || Members.Count >= MaxCrew || IsMember(member.UserId) || member.UserId == TargetId) return false;
+            Members.Add(member);
+            return true;
+        }
+
+        /// <summary>Breaks into the next room: one d100 roll from <paramref name="random"/>. The leader's first break-in and every "go deeper".</summary>
+        public HeistRoll Enter(Func<double> random)
+        {
+            if (End != HeistEnd.None || !HasMoreRooms || (Stage != HeistStage.Planning && Stage != HeistStage.Deciding))
+                throw new InvalidOperationException("There's no room to break into now.");
+            int room = RoomsCleared;
+            double chance = ChanceFor(room);
+            int needed = 101 - (int)Math.Round(chance * 100);
+            int roll = 100 - (int)Math.Floor(Math.Min(random(), 0.999999) * 100);
+            var result = new HeistRoll { Room = room, Attack = AttackPower, Defence = DefenceFor(room), Chance = chance, Needed = needed, Roll = roll, Won = roll >= needed };
+            if (result.Won)
+            {
+                double before = Bag;
+                Bag = Math.Min(BagCap, Bag + Rooms[room].Loot);
+                result.Loot = Bag - before;
+                RoomsCleared++;
+                Stage = HeistStage.Deciding;
+                if (!HasMoreRooms) Run(); //nothing left to rob: out they go
+            }
+            else
+            {
+                Bag = 0;
+                End = HeistEnd.Caught;
+                Stage = HeistStage.Done;
+            }
+            Rolls.Add(result);
+            return result;
+        }
+
+        /// <summary>The leader grabs the bag and runs: a solo crew is done, a bigger one goes to the getaway.</summary>
+        public void Run()
+        {
+            if (Stage != HeistStage.Deciding) throw new InvalidOperationException("There's nothing to run with yet.");
+            if (Members.Count > 1) Stage = HeistStage.Getaway;
+            else Finish();
+        }
+
+        /// <summary>A member's private choice at the getaway. They can change it until the getaway ends.</summary>
+        public bool Choose(ulong userId, bool betray)
+        {
+            var member = Members.FirstOrDefault(m => m.UserId == userId);
+            if (Stage != HeistStage.Getaway || member == null) return false;
+            member.Betrays = betray;
+            return true;
+        }
+
+        public bool EveryoneChose => Members.All(m => m.Betrays.HasValue);
+
+        /// <summary>Ends the getaway (everyone chose, or time ran out: the undecided split).</summary>
+        public void Finish()
+        {
+            var betrayers = Members.Where(m => m.Betrays == true).ToList();
+            End = betrayers.Count == 0 ? HeistEnd.Escaped : betrayers.Count == 1 ? HeistEnd.Betrayed : HeistEnd.Fought;
+            Stage = HeistStage.Done;
+        }
+
+        public void CallOff()
+        {
+            if (Stage != HeistStage.Planning) throw new InvalidOperationException("Too late to call it off.");
+            End = HeistEnd.CalledOff;
+            Stage = HeistStage.Done;
+        }
+
+        public IEnumerable<HeistMember> Betrayers => Members.Where(m => m.Betrays == true);
+
+        /// <summary>
+        /// What share of what's taken each member gets, once the heist is done: an even split, everything to a lone betrayer, or nothing
+        /// (caught, called off, or a fight). The shares add up to 1, or to 0 when nobody gets anything.
+        /// </summary>
+        public Dictionary<ulong, double> Shares()
+        {
+            var shares = Members.ToDictionary(m => m.UserId, _ => 0.0);
+            switch (End)
+            {
+                case HeistEnd.Escaped:
+                    foreach (var m in Members) shares[m.UserId] = 1.0 / Members.Count;
+                    break;
+                case HeistEnd.Betrayed:
+                    shares[Betrayers.Single().UserId] = 1;
+                    break;
+            }
+            return shares;
+        }
+
+        /// <summary>True when the crew left with money (the target is robbed): escaped or one betrayer.</summary>
+        public bool GotAway => (End == HeistEnd.Escaped || End == HeistEnd.Betrayed) && Bag > 0;
+    }
+}

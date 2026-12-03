@@ -151,6 +151,9 @@ namespace DiscordBot.Models
         public long NextCrisisAllowedDay { get; set; }
         /// <summary>Set when a crash ends, so stocks take their new level as their base on the next tick.</summary>
         public bool CrisisResetPending { get; set; }
+        /// <summary>Who is 1st on the leaderboard now (the Most Wanted, with a bounty on their head), and since when (UTC ticks); 0 for nobody.</summary>
+        public ulong MostWantedUserId { get; set; }
+        public long MostWantedSinceUtcTicks { get; set; }
         /// <summary>The market event that is on (<see cref="MarketEvents"/>), 0 for none. Ids are saved, so they are never reused.</summary>
         public int ActiveEventId { get; set; }
         public EventPhase EventPhase { get; set; } = EventPhase.None;
@@ -246,8 +249,10 @@ namespace DiscordBot.Models
             public Dictionary<ulong, long> LastRaidOnUtcTicks { get; set; } = new Dictionary<ulong, long>();
             /// <summary>Players who raided this one and can be raided back once, with revenge's bonus.</summary>
             public List<RevengeToken> RevengeTokens { get; set; } = new List<RevengeToken>();
-            /// <summary>Money set aside from this player's raid loot, paid to whoever beats them next.</summary>
+            /// <summary>Old saves: money set aside from this player's raid loot as a bounty. Paid back to them once (<c>RaidService.UpdateMostWanted</c>).</summary>
             public double Bounty { get; set; }
+            /// <summary>After a crew robbed this player, nobody can rob them again until then (UTC ticks), except with revenge.</summary>
+            public long HeistProtectedUntilUtcTicks { get; set; }
 
             /// <summary>Interest on debt every hour (it nearly doubles every 7 hours). High on purpose: pay it off.</summary>
             public const double HourlyDebtInterest = 0.10;

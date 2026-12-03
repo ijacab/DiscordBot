@@ -4,7 +4,6 @@ using DiscordBot.Exceptions;
 using DiscordBot.Games;
 using DiscordBot.Models;
 using DiscordBot.Games.Managers;
-using DiscordBot.Games.Models.Dungeon;
 using DiscordBot.Games.Models;
 using DiscordBot.Games.Models.Cards;
 using DiscordBot.Services;
@@ -111,62 +110,9 @@ namespace DiscordBot.Managers
             }
         }
 
-        private async Task GameDungeon(DiscordSocketClient client, SocketMessage message, List<string> args)
-        {
-            ulong userId = message.Author.Id;
-            string name = message.Author.Username;
-            IMessageChannel channel = message.Channel;
-            string action = args.Count > 0 ? args[0].ToLowerInvariant() : "";
-
-            //the dashboard shows the result, so the command itself is just noise in the channel
-            await TryDeleteMessageAsync(message);
-
-            string refusal;
-            switch (action)
-            {
-                case "":
-                case "status":
-                    refusal = await _dungeonManager.Status(channel);
-                    break;
-                case "join":
-                    refusal = await _dungeonManager.Join(await _coinService.Get(userId, name));
-                    break;
-                case "leave":
-                    refusal = await _dungeonManager.Leave(userId);
-                    break;
-                case "start":
-                    refusal = await _dungeonManager.Start(userId);
-                    break;
-                case "go":
-                    refusal = await _dungeonManager.Go(userId);
-                    break;
-                case "cash":
-                    refusal = await _dungeonManager.Cash(userId);
-                    break;
-                case "fight":
-                case "pvp":
-                    refusal = await _dungeonManager.EnterPool(userId);
-                    break;
-                case "boss":
-                    refusal = await _dungeonManager.Boss(userId, BossChoice.Fight);
-                    break;
-                case "sneak":
-                    refusal = await _dungeonManager.Boss(userId, BossChoice.Sneak);
-                    break;
-                case "potion":
-                    refusal = await _dungeonManager.Potion(userId);
-                    break;
-                default:
-                    CoinAccount host = await _coinService.Get(userId, name);
-                    if (!TryExtractBetAmount(args, host, out double buyIn))
-                        throw new BadSyntaxException();
-                    refusal = await _dungeonManager.Open(host, buyIn, channel);
-                    break;
-            }
-
-            if (refusal != null)
-                _ = PostTransientAsync(channel, $"{message.Author.Mention} {refusal}");
-        }
+        /// <summary>The dungeon was replaced by heists: crews robbing players together, with betrayal.</summary>
+        private Task GameDungeon(DiscordSocketClient client, SocketMessage message, List<string> args) =>
+            message.Channel.SendMessageAsync($"{message.Author.Mention} the dungeon is gone. Heists replaced it: `.raid @person` plans one, others join your crew, and you can betray each other at the getaway.");
 
         private static readonly TimeSpan TransientLifetime = TimeSpan.FromSeconds(15);
 

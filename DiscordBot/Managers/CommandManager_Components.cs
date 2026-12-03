@@ -2,7 +2,7 @@
 using Discord.WebSocket;
 using DiscordBot.Exceptions;
 using DiscordBot.Games.Managers;
-using DiscordBot.Games.Models.Dungeon;
+using DiscordBot.Games;
 using DiscordBot.Models;
 using Microsoft.Extensions.Logging;
 using DiscordBot.Games.Models.Cards;
@@ -38,8 +38,11 @@ namespace DiscordBot.Managers
             {
                 switch (game)
                 {
-                    case DungeonManager.ComponentGame:
-                        await DungeonComponent(component, action);
+                    case HeistView.Prefix:
+                        await HeistComponent(component, action, args);
+                        break;
+                    case "dng":
+                        await ReplyPrivately(component, "The dungeon is gone: heists replaced it. `.raid @person` plans one.");
                         break;
                     case MoneyComponents.Slots:
                         await SlotComponent(component, action, args);
@@ -118,48 +121,6 @@ namespace DiscordBot.Managers
             {
                 await ReportInteractionError(modal, ex);
             }
-        }
-
-        private async Task DungeonComponent(SocketMessageComponent component, string action)
-        {
-            ulong userId = component.User.Id;
-            string name = component.User.Username;
-
-            if (!_dungeonManager.IsDashboard(component.Message.Id))
-            {
-                await ReplyPrivately(component, "This dungeon has ended. Open a new one with `.dng 1000`.");
-                return;
-            }
-
-            if (action == "me")
-            {
-                await component.DeferAsync(ephemeral: true);
-                await component.FollowupAsync(await _dungeonManager.DescribeRun(userId), ephemeral: true);
-                return;
-            }
-
-            //the dashboard edit is the answer, so acknowledge without posting anything
-            await component.DeferAsync();
-
-            string refusal;
-            switch (action)
-            {
-                case "join": refusal = await _dungeonManager.Join(await _coinService.Get(userId, name)); break;
-                case "leave": refusal = await _dungeonManager.Leave(userId); break;
-                case "start": refusal = await _dungeonManager.Start(userId); break;
-                case "go": refusal = await _dungeonManager.Go(userId); break;
-                case "cash": refusal = await _dungeonManager.Cash(userId); break;
-                case "pool": refusal = await _dungeonManager.EnterPool(userId); break;
-                case "boss": refusal = await _dungeonManager.Boss(userId, BossChoice.Fight); break;
-                case "sneak": refusal = await _dungeonManager.Boss(userId, BossChoice.Sneak); break;
-                case "potion": refusal = await _dungeonManager.Potion(userId); break;
-                default: refusal = "That button doesn't do anything any more."; break;
-            }
-
-            if (refusal != null)
-                await component.FollowupAsync(refusal, ephemeral: true);
-            else
-                MarkActiveFromInteraction(component);
         }
 
         private static Modal AmountModal(string customId, string title, string label, string placeholder = "1000, 10% or max")

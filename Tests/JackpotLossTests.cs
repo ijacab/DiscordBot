@@ -1,6 +1,5 @@
 ﻿using Common.Services;
 using DiscordBot;
-using DiscordBot.Games.Models.Dungeon;
 using DiscordBot.Managers;
 using DiscordBot.Models;
 using DiscordBot.Services;
@@ -176,56 +175,6 @@ namespace Tests
             bets.NextJackpotRoll = () => 0.0;
             await Play(bets, account, account.NetWorth, 0);
             Assert.Equal(0, account.JackpotRollsThisHour);
-        }
-
-        private static DungeonSession Lobby(int seed) => new DungeonSession(1, "Host", 1_000, new DateTime(2026, 11, 10, 12, 0, 0, DateTimeKind.Utc), new Random(seed));
-
-        private static DateTime TickUntil(DungeonSession session, DateTime now, Func<bool> done)
-        {
-            for (int i = 0; i < 40 && !done(); i++)
-            {
-                now = now.AddSeconds(1);
-                session.Tick(now);
-            }
-            return now;
-        }
-
-        [Fact]
-        public void Dungeon_AGoneDownRunForfeitsItsBuyIn_AndACashOutOnlyTheShortfall()
-        {
-            bool sawDeath = false, sawCashOut = false;
-            for (int seed = 1; seed < 300 && !(sawDeath && sawCashOut); seed++)
-            {
-                DungeonSession session = Lobby(seed);
-                DateTime now = new DateTime(2026, 11, 10, 12, 0, 0, DateTimeKind.Utc);
-                Assert.Null(session.Start(1, now));
-                session.Go(1, now);
-                while (!session.Ended && session.RunOf(1)?.Phase != RunPhase.AtCheckpoint)
-                {
-                    now = TickUntil(session, now, () => session.Ended || session.RunOf(1)?.Phase != RunPhase.Crawling);
-                    if (session.RunOf(1)?.Phase == RunPhase.AtBossDoor)
-                        session.Boss(1, BossChoice.Fight, now);
-                }
-
-                if (session.Ended)
-                {
-                    var forfeit = session.TakeForfeits().Single();
-                    Assert.Equal(1_000, forfeit.Amount);
-                    Assert.Empty(session.TakeForfeits()); //taken once
-                    sawDeath = true;
-                }
-                else
-                {
-                    double haul = session.RunOf(1).Haul;
-                    session.TakePayouts();
-                    Assert.Empty(session.TakeForfeits());
-                    Assert.Null(session.Cash(1, now));
-                    double expected = Math.Max(0, Math.Round(1_000 - haul, 2));
-                    Assert.Equal(expected, session.TakeForfeits().Sum(f => f.Amount), 2);
-                    sawCashOut = true;
-                }
-            }
-            Assert.True(sawDeath && sawCashOut);
         }
     }
 }

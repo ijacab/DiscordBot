@@ -1,0 +1,145 @@
+using Discord;
+using DiscordBot.Games.Models.Heist;
+using DiscordBot.Models;
+using DiscordBot.Services;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace DiscordBot.Games
+{
+    /// <summary>The heist dashboard's text and buttons (<see cref="Managers.HeistManager"/>), one embed edited in place as the job goes on.</summary>
+    public static class HeistView
+    {
+        public const string Prefix = "heist";
+
+        private static string Id(string action, HeistSession s, params string[] more) =>
+            ComponentId.Build(Prefix, action, new[] { s.Id }.Concat(more).ToArray());
+
+        private static string M(double amount) => RaidService.Money(amount);
+        private static string Pct(double chance) => RaidService.ChancePercent(chance) + "%";
+
+        public static string Title(HeistSession s)
+        {
+            string job = s.IsRevenge ? "🔥 Revenge job" : "🕵️ Heist";
+            switch (s.Stage)
+            {
+                case HeistStage.Planning: return $"{job} on {s.TargetName}: planning";
+                case HeistStage.Deciding: return $"{job} on {s.TargetName}: inside";
+                case HeistStage.Getaway: return $"{job} on {s.TargetName}: the getaway";
+                default: return $"{job} on {s.TargetName}: {EndWord(s.End)}";
+            }
+        }
+
+        private static string EndWord(HeistEnd end) => end switch
+        {
+            HeistEnd.Caught => "caught",
+            HeistEnd.Escaped => "got away",
+            HeistEnd.Betrayed => "betrayed",
+            HeistEnd.Fought => "a fight over the bag",
+            HeistEnd.CalledOff => "called off",
+            _ => "over",
+        };
+
+        /// <summary>The dashboard text. <paramref name="settled"/> is the money once it's over.</summary>
+        public static string Text(HeistSession s, TimeSpan timeLeft, RaidService.HeistSettlement settled = null)
+        {
+            var lines = new List<string>();
+            lines.Add($"**Crew** ({s.Members.Count}/{(s.Solo ? 1 : HeistSession.MaxCrew)}): " +
+                string.Join(", ", s.Members.Select((m, i) => $"{(i == 0 ? "👑 " : "")}{m.Name} ({m.Power:0})")) + $" · power **{s.AttackPower:0}**" +
+                (s.IsRevenge ? $" (🔥 +{RaidRules.RevengeBonus:0%})" : ""));
+            lines.Add($"**{s.TargetName}**: {s.Rooms.Count} room{(s.Rooms.Count == 1 ? "" : "s")} to rob · gang {s.DefenderPower:0}" +
+                (s.Guarded ? $" · 💂 guards x{RaidRules.GuardsMultiplier:0.#}" : "") +
+                (s.PunchDown > 1 ? $" · {RaidService.Pct(s.PunchDown - 1)} harder (you're richer)" : "") +
+                (s.Bounty > 0 ? $" · 🎯 Most Wanted: **{M(s.Bounty)}** bounty on top" : ""));
+            lines.Add($"Stake **{M(s.Stake)}** each, lost to {s.TargetName} if you're caught. The bag can hold up to {M(s.BagCap)}.");
+
+            if (s.Rolls.Count > 0)
+            {
+                lines.Add("");
+                foreach (var roll in s.Rolls)
+                {
+                    var room = s.Rooms[roll.Room];
+                    lines.Add($"{(roll.Won ? "✅" : "🚨")} Room {roll.Room + 1}: {room.Label} · needed **{roll.Needed}+** ({Pct(roll.Chance)}), rolled **{roll.Roll}**" +
+                        (roll.Won ? $" · +{M(roll.Loot)}" : " · caught!"));
+                }
+                lines.Add($"💰 **Bag: {M(s.Bag)}**");
+            }
+
+            lines.Add("");
+            switch (s.Stage)
+            {
+                case HeistStage.Planning:
+                    lines.Add(s.Solo
+                        ? $"👑 {s.LeaderName}, break in when ready ({Wait(timeLeft)}, then it goes anyway)."
+                        : $"Anyone with a gang can **join** (same stake). 👑 {s.LeaderName} breaks in when ready; it goes by itself in {Wait(timeLeft)}. " +
+                          $"Room 1 is a **{Pct(s.ChanceFor(0))}** chance with this crew. Every room deeper is {HeistSession.DepthStep:0%} harder, and the loot gets bigger.");
+                    break;
+                case HeistStage.Deciding:
+                    lines.Add($"👑 {s.LeaderName}: **grab the bag and run**, or **go deeper** into room {s.RoomsCleared + 1} of {s.Rooms.Count} " +
+                        $"(**{Pct(s.NextChance)}**, caught means the whole bag is dropped). Grabs by itself in {Wait(timeLeft)}.");
+                    break;
+                case HeistStage.Getaway:
+                    int chose = s.Members.Count(m => m.Betrays.HasValue);
+                    lines.Add($"🚐 Out with **{M(s.Bag)}**{(s.Bounty > 0 ? $" (+{M(s.Bounty)} bounty)" : "")}. Each of you chooses in private: **🤝 split** or **🔪 betray**. " +
+                        "Nobody betrays: even shares. One betrays: they take it all. Two or more: you fight and drop it. " +
+                        $"{chose}/{s.Members.Count} chosen · {Wait(timeLeft)} left (no choice = split).");
+                    break;
+                default:
+                    lines.Add(Outcome(s, settled));
+                    break;
+            }
+            return string.Join("\n", lines);
+        }
+
+        private static string Outcome(HeistSession s, RaidService.HeistSettlement settled)
+        {
+            switch (s.End)
+            {
+                case HeistEnd.CalledOff:
+                    return "The job was called off. Nothing happened.";
+                case HeistEnd.Caught:
+                    return $"🚓 **Caught!** The bag is dropped and {s.TargetName} keeps {M(settled?.StakesLost ?? s.Stake * s.Members.Count)} in stakes.";
+                case HeistEnd.Fought:
+                    return $"🔪 **{string.Join(" and ", s.Betrayers.Select(b => b.Name))} all tried to betray the crew.** They fought over the bag in the van and dropped it. Nobody gets anything.";
+                default:
+                    if (settled == null) return "";
+                    var paid = string.Join(", ", settled.Payouts.Where(p => p.Value > 0).Select(p => $"{s.Members.FirstOrDefault(m => m.UserId == p.Key)?.Name} {M(p.Value)}"));
+                    string took = $"Took **{M(settled.Taken + settled.BountyTaken)}** from {s.TargetName}" +
+                        (settled.BountyTaken > 0 ? $" (🎯 {M(settled.BountyTaken)} of it the Most Wanted bounty)" : "") +
+                        (settled.ToDebt > 0 ? $", {M(settled.ToDebt)} of it on their debt" : "") + ".";
+                    return s.End == HeistEnd.Betrayed
+                        ? $"🔪 **{s.Betrayers.Single().Name} betrayed the crew** and drove off with everything. {took} {paid}."
+                        : $"🎉 **Got away!** {took} Shared: {paid}. {s.TargetName} is watched by the cops for {RaidRules.PropertyProtection.TotalHours:0} hours" +
+                          (s.IsRevenge ? "." : $" and can take revenge on the crew for {RaidRules.RevengeWindow.TotalHours:0} hours.");
+            }
+        }
+
+        public static MessageComponent Buttons(HeistSession s)
+        {
+            var builder = new ComponentBuilder();
+            switch (s.Stage)
+            {
+                case HeistStage.Planning:
+                    if (!s.Solo && s.Members.Count < HeistSession.MaxCrew)
+                        builder.WithButton("Join crew", Id("join", s), ButtonStyle.Success);
+                    builder.WithButton("Break in", Id("go", s), ButtonStyle.Danger);
+                    builder.WithButton("Call off", Id("cancel", s), ButtonStyle.Secondary);
+                    break;
+                case HeistStage.Deciding:
+                    builder.WithButton($"Grab {M(s.Bag)} and run", Id("run", s), ButtonStyle.Success);
+                    builder.WithButton($"Go deeper ({Pct(s.NextChance)})", Id("deeper", s), ButtonStyle.Danger);
+                    break;
+                case HeistStage.Getaway:
+                    builder.WithButton("🤝 Split", Id("choose", s, "split"), ButtonStyle.Success);
+                    builder.WithButton("🔪 Betray", Id("choose", s, "betray"), ButtonStyle.Danger);
+                    break;
+                default:
+                    return null;
+            }
+            return builder.Build();
+        }
+
+        public static string Wait(TimeSpan span) => span.TotalSeconds < 60 ? $"{Math.Max(1, (int)Math.Ceiling(span.TotalSeconds))}s" : RaidService.Wait(span);
+    }
+}

@@ -65,6 +65,8 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-09", "Raids are now heists: `.raid @person` and friends can join your crew. Rob their places room by room, go deeper or run, then split the bag or betray the crew."),
+            new PatchNote("2026-12-09", "🎯 Most Wanted: whoever is 1st has a bounty growing 1% of their worth an hour (up to 25%), paid to the crew that robs them. The dungeon is gone; heists replace it."),
             new PatchNote("2026-12-08", "Shorting is back: `.short SYMBOL 25%` bets a stock goes down (Short/Cover buttons on every stock). Calls and puts are gone; any still open were paid out at their value."),
             new PatchNote("2026-12-08", "Gangs kept from older seasons no longer come back after `.clear coin`, and admins can wipe every gang now with `.clear cards`."),
             new PatchNote("2026-12-08", "Power-ups trimmed from 38 to the 15 most fun (Golden Ticket, Hot Streak, Shield, Scratchie, Blue Shell, Pickpocket...). Removed ones you were holding are gone."),

@@ -33,7 +33,7 @@ namespace DiscordBot.Managers
         private readonly BlackjackManager _blackjackManager;
         private readonly BetManager _betManager;
         private readonly DuckRaceManager _duckRaceManager;
-        private readonly DungeonManager _dungeonManager;
+        private readonly HeistManager _heistManager;
         private readonly SlotMachineManager _slotMachineManager;
         private readonly RouletteManager _rouletteManager;
         private readonly CrashManager _crashManager;
@@ -52,7 +52,7 @@ namespace DiscordBot.Managers
 
         private static readonly HashSet<string> _moneyCommands = new HashSet<string>
         {
-            "roulette", "r", "blackjack", "bj", "duckrace", "duck", "dungeon", "dng", "slots", "slot", "crash",
+            "roulette", "r", "blackjack", "bj", "duckrace", "duck", "slots", "slot", "crash",
             "buy", "sell", "short", "cover", "donate", "cardpull", "pack", "buyproperty", "sellproperty", "raid", "train", "guards"
         };
 
@@ -61,7 +61,7 @@ namespace DiscordBot.Managers
         private bool _imageSearchStopped = true;
         public CommandManager(ILogger<CommandManager> logger, AppSettings appSettings,
             MappingService mappingService, ReminderService reminderService, CoinService coinService, StockService stockService, RaffleService raffleService, PropertyService propertyService, DebtService debtService, StockThreadService stockThreadService, DuckDuckGoService duckDuckGoService, FaceService faceService,
-            BlackjackManager blackjackManager, BetManager betManager, DuckRaceManager duckRaceManager, DungeonManager dungeonManager, SlotMachineManager slotMachineManager, RouletteManager rouletteManager, GPTService gptService, ConvoService convoService, ConvoCorpusService convoCorpus,
+            BlackjackManager blackjackManager, BetManager betManager, DuckRaceManager duckRaceManager, HeistManager heistManager, SlotMachineManager slotMachineManager, RouletteManager rouletteManager, GPTService gptService, ConvoService convoService, ConvoCorpusService convoCorpus,
             TranslationService translationService, BanService banService, RaidService raidService, CrashManager crashManager)
         {
             _logger = logger;
@@ -81,7 +81,7 @@ namespace DiscordBot.Managers
             _blackjackManager = blackjackManager;
             _betManager = betManager;
             _duckRaceManager = duckRaceManager;
-            _dungeonManager = dungeonManager;
+            _heistManager = heistManager;
             _slotMachineManager = slotMachineManager;
             _rouletteManager = rouletteManager;
             _crashManager = crashManager;
@@ -104,8 +104,8 @@ namespace DiscordBot.Managers
                 new Command("bj", GameBlackjack) { Hidden = true, Syntax = "`.bj betAmount` to start where betAmount is the amount you want to bet. For example `.bj 1000`" },
                 new Command("duckrace", GameDuckRace) { Description = "Plays a multiplayer duck race using virtual money. You race against the other players and one bot, so more players means a bigger payout. Type '.leaderboard' to see how much money you have", Syntax = "`.duckrace betAmount` to start where betAmount is the amount you want to bet. For example `.duckrace 1000`" },
                 new Command("duck", GameDuckRace) { Hidden = true, Syntax = "`.duckrace betAmount` to start where betAmount is the amount you want to bet. For example `.duckrace 1000`" },
-                new Command("dungeon", GameDungeon) { Description = "Only one dungeon session can be open at a time, across all channels. Open a lobby with a buy-in from your cash, and anyone presses Join on the dashboard within 60 seconds. Then each player presses Go to crawl their own run, floor by floor, in blocks of 10 floors. At each boss door (floors 5 and 10) you choose: fight it, sneak past (half the time it works, otherwise the boss strikes first), or drink a potion and fight. Every block is about a 50% chance, so 20 floors is about 25% and 30 floors about 12.5%. After each block you're at a checkpoint: cash out to bank your haul, or enter the PvP pool. Once every run has decided, the pool fights, the winner takes the pot of the hauls and crawls on, and the losers are out. Stalled runs are cashed out after 15 minutes. Loot and potions drop automatically. Dying loses the haul and the buy-in. Everything is on the dashboard's buttons; typed commands work too. Shorthand: `.dng`", Syntax = "`.dungeon 1000` to open a lobby with a 1000 buy-in each, then use the buttons. Typed: `.dng join`, `.dng leave`, `.dng start`, `.dng go`, `.dng boss`, `.dng sneak`, `.dng potion`, `.dng fight`, `.dng cash`, or `.dng` to bring the dashboard to the bottom" },
-                new Command("dng", GameDungeon) { Hidden = true, Syntax = "`.dng 1000` to open a lobby with a 1000 buy-in each, then use the buttons. Typed: `.dng join`, `.dng leave`, `.dng start`, `.dng go`, `.dng boss`, `.dng sneak`, `.dng potion`, `.dng fight`, `.dng cash`, or `.dng` to bring the dashboard to the bottom" },
+                new Command("dungeon", GameDungeon) { Hidden = true },
+                new Command("dng", GameDungeon) { Hidden = true },
                 new Command("slots", GameSlots) { Description = "A slot machine with buttons. Pull the lever with Spin, change the bet with Bet ½, Bet x2, Max or Bet…, and cash out when you're done. Match symbols on the middle line: three 7️⃣ pay x250, and three 💎 win the jackpot pool (at least x100 your bet). 75% of every lost bet goes into the jackpot. Shorthand: `.slot`", Syntax = "`.slots` (bets 1% of your cash), `.slots 1000`, `.slots 10%` or `.slots max`" },
                 new Command("crash", GameCrash) { Description = $"🚀 A rocket climbs from 1.00x and blows up at a random point. Hit Cash out before it does and you get your bet times the multiplier; too slow and it's gone. Add a target like `2x` to cash out by itself. Tops out at {Games.CrashGame.MaxMultiplier:0}x and pays back {1 - Games.CrashGame.HouseEdge:P0} on average whatever you do.", Syntax = "`.crash 1000`, `.crash 10% 2x`, `.crash max 1.5x`" },
                 new Command("slot", GameSlots) { Hidden = true, Syntax = "`.slots 1000`" },
@@ -151,12 +151,13 @@ namespace DiscordBot.Managers
                 new Command("crew", GangView) { Hidden = true, Syntax = "`.gang`" },
                 new Command("fuse", Fuse) { Description = $"Fuses your {GangRules.FuseCount} weakest cards of one rarity into one new card of the next rarity, at the lowest level of the {GangRules.FuseCount} and foil if any of them was.", Syntax = "`.fuse common`, `.fuse rare` or `.fuse epic`" },
                 new Command("scrap", Scrap) { Description = $"Scraps a card for XP into another (your strongest if you don't say): Common {GangRules.ScrapXpByRarity[0]}, Rare {GangRules.ScrapXpByRarity[1]}, Epic {GangRules.ScrapXpByRarity[2]}, Legendary {GangRules.ScrapXpByRarity[3]}, Glitched {GangRules.ScrapXpByRarity[4]}, plus {GangRules.ScrapXpPerLevel} per level it had. Numbers are from `.gang`.", Syntax = "`.scrap 7` or `.scrap 7 into 2`" },
-                new Command("raid", Raid) { Description = $"Sends a crew (your best {GangRules.CrewSize} cards not lying low) to rob one of another player's houses or businesses. Your odds come from your crew's power against the place's security plus their best {GangRules.CrewSize} cards (guards make that {RaidRules.GuardsMultiplier - 1:0%} tougher, and it's up to {RaidRules.MaxPunchDown:0%} tougher when you're richer than them). Win and you take {RaidRules.LootHours:0} hours of the place's profit (cash first, then their debt); you stake {RaidRules.StakeShare:0%} of that, which they keep if you fail. A robbed place is watched for {RaidRules.PropertyProtection.TotalHours:0} hours, a crew lies low for {GangRules.RestTime.TotalHours:0} hour, {RaidRules.RaidsPerHour} raids an hour, the same person once every {RaidRules.PairCooldown.TotalHours:0} hours. Stocks and cash can't be robbed. Whoever you rob can take revenge for {RaidRules.RevengeWindow.TotalHours:0} hours (on your stash of cash if you own no property), and {RaidRules.BountyShare:0%} of your loot becomes a bounty for whoever beats you.", Syntax = "`.raid` (revenge and bounties), `.raid @person` (their property and your odds) or `.raid @person 2`" },
+                new Command("raid", Raid) { Description = $"Plans a heist on another player: `.raid @person`. Anyone can join the crew (up to {Games.Models.Heist.HeistSession.MaxCrew}, each with their best {GangRules.CrewSize} cards). Break in and rob their houses and businesses room by room: each room is a roll of your crew's power against its security plus their gang, adds {RaidRules.LootHours:0} hours of its profit to the bag, and the next is {Games.Models.Heist.HeistSession.DepthStep:0%} harder. Grab the bag and run, or go deeper. Caught: everyone's stake goes to them. Got away: each of you chooses in private to split the bag or betray the crew. The leader of the leaderboard is the 🎯 Most Wanted, with a growing bounty. `.raid` alone shows your status.", Syntax = "`.raid` or `.raid @person`" },
+                new Command("heist", Raid) { Hidden = true, Syntax = "`.heist @person`" },
                 new Command("attacks", Attacks) { Description = $"Recaps the latest attacks on you: who hit you, with what (a power-up, a raid or the daily roll steal), what it cost you and when. Shows the last {AttackHistory.DefaultShown} by default and keeps {AttackHistory.MaxKept}. Only the attacks on you, not the ones you made.", Syntax = "`.attacks` or `.attacks 10`" },
                 new Command("hits", Attacks) { Hidden = true, Syntax = "`.attacks`" },
                 new Command("train", Train) { Description = $"Trains one of your cards a level for cash (into the jackpot), your strongest unless you give its number from `.gang`. The first level costs {Money.Format(CardLevels.TrainBaseCost)} and each one costs {CardLevels.TrainGrowth - 1:0%} more than the last, less the XP it already has. Max level is {CardLevels.MaxLevel}.", Syntax = "`.train`, `.train 3`, `.train max` or `.train 3 max`" },
                 new Command("stance", StanceGone) { Hidden = true, Syntax = "`.guards`" },
-                new Command("guards", Guards) { Description = $"Hires guards for {RaidRules.GuardsDuration.TotalHours:0} hours: your property defends {RaidRules.GuardsMultiplier - 1:0%} harder against raids. Costs {RaidRules.GuardsCostShare:0%} of your worth, into the jackpot.", Syntax = "`.guards`" },
+                new Command("guards", Guards) { Description = $"Hires guards for {RaidRules.GuardsDuration.TotalHours:0} hours: your place defends {RaidRules.GuardsMultiplier - 1:0%} harder against heists. Costs {RaidRules.GuardsCostShare:0%} of your worth, into the jackpot.", Syntax = "`.guards`" },
                 new Command("add", Add) { Description = "Adds (or overwrites if exists) a custom command. When 'key' is typed, 'value' will be displayed.", Syntax = "`.add \"key\" \"value\"`" },
                 new Command("remove", Remove) { Description = "Removes a custom command that has been added using .add command.", Syntax = "`.remove \"key\"`" },
                 new Command("clear", Clear, hidden: true, requiresAdmin: true),
@@ -372,6 +373,12 @@ namespace DiscordBot.Managers
             await Safely("jackpot cap", async () =>
             {
                 if (_coinService.UpdateJackpotCap(_worth.TotalWorth) > 0)
+                    await _coinService.Update();
+            });
+            //whoever is 1st is the Most Wanted, with a bounty growing on their head
+            await Safely("most wanted", async () =>
+            {
+                if (_raidService.UpdateMostWanted(DateTime.UtcNow))
                     await _coinService.Update();
             });
             //all-time records are checked every minute, so a peak isn't lost between hourly samples

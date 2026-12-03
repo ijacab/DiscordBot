@@ -38,7 +38,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CommandManager_MoneyButtons.cs  money buttons/menus: stocks, power-ups, property, auto-sell, blackjack, duck race
     CommandManager_Slots.cs    .slots and the slot machine's buttons / bet form
     CommandManager_Roulette.cs .roulette and its buttons / bets form (anyone can press them, each plays their own last bets)
-    CommandManager_Raids.cs    .raid (rob a property), .guards and the raid buttons
+    CommandManager_Raids.cs    .raid (plan a heist on a person, status, Most Wanted), .guards, heist and revenge buttons
     BetManager.cs              bet init/resolve, bonuses, stats updates
   Games/
     BaseMultiplayerGame.cs     game base class
@@ -48,22 +48,19 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     Blackjack.cs  Roulette.cs     game rules
     DuckRace.cs                  duck race rules (5 ducks, winner-takes-all)
     CrashGame.cs                 crash rules: crash point (97% payback for any target), multiplier over time
+    HeistView.cs                 the heist dashboard text and buttons (planning, rooms, getaway, result)
     Managers/
       BaseMultiplayerManager.cs   lobby/session base (largest game file); takes a GameContext, one lock for every change
       SlotMachineManager.cs        slot sessions, spin settlement and result display
       RouletteManager.cs           roulette: bet parsing, remembered last bets, spin settlement
       CrashManager.cs              crash rounds: launch, live multiplier edits, cash out, settle through BetManager
+      HeistManager.cs              heists: one live dashboard each, join/break in/deeper/run/split-or-betray buttons, timers, settles through RaidService
       BlackjackManager.cs  DuckRaceManager.cs
-      DungeonManager.cs            the one open session (global): money, 1.5 s tick loop, dashboard with buttons (LiveMessage)
     Models/
-      Dungeon/DungeonSession.cs    pure session rules: lobby, floor-per-tick crawl, boss doors, checkpoints, PvP pool, idle cash out
-      Dungeon/DungeonRun.cs        one solo run: RunFloor, boss doors (fight/sneak/potion), potions, checkpoints, loot, haul
-      Dungeon/Combat.cs            shared attack rules: hit, d10 damage, crit, lifesteal, thorns, Second Wind, round cap
-      Dungeon/PvpArena.cs          auto-resolved winner-takes-all PvP over the survivors' hauls (10 rounds max)
-      Dungeon/Loot.cs              random loot: tiers, sprite kinds, effect pool and drop chances
       BasePlayer.cs IPlayer.cs BlackjackPlayer.cs DuckRacePlayer.cs
       GameContext.cs             who acts and where (from a typed command or a button click)
       Card.cs CardDeck.cs DiceRoller.cs RouletteBet.cs
+      Heist/HeistSession.cs    heist rules (pure): crew, rooms, depth, bag, caught/escaped, split or betray
       Cards/                   BattlePerson (rarity + level, foil bonus = Power), GangRules (packs, crew, fuse, scrap, battle cries), CardNamer, CardTraits (rarity/foil rolls), CardLevels (power, XP, training)
   Services/
     SeasonArchive.cs           reads and writes the leaderboard_season<N>.json archives (worth, ranking, summaries)
@@ -71,7 +68,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     RaffleService.cs           hourly rubber-banded raffle; the power-up won goes off straight away (kept for `.pu use` if it can't)
     PropertyService.cs         houses: buy/sell with cash, rent, daily market step; buys back old apartments
     DebtService.cs             `.autosell`: sells stocks, covers shorts, then sells property, every minute to pay off debt
-    RaidService.cs             `.raid` (odds, stakes, loot, limits, revenge, bounties), guards and card training
+    RaidService.cs             heists: who can go, planning rooms, break in, settling the money (split/betray), revenge, Most Wanted, guards and card training
     WorthService.cs            the one total-worth formula (cash + stocks/bets + property - debt) and leaderboard order
     SuggestionList.cs          the `.sug` master suggestions file (`suggestions.txt`, gitignored)
     AnnouncementQueue.cs       raffle messages that couldn't be sent, retried every minute for 30 minutes
@@ -83,10 +80,8 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     StockThreadService.cs      `.stocksthread`: live one-message, one-image market board per server, refreshed each stock tick (stockthreads.json)
     PixelFont.cs               5x7 bitmap font + rectangle fill, shared by the charts and dungeon pictures
     PixelSprites.cs            16x16 pixel-art monsters, bosses and items, drawn at scale
-    DungeonSceneRenderer.cs    dashboard picture: current enemy or room, and one panel per player (HP, floor pips, potions)
     RaidRenderer.cs            the raid result picture: both cards' art, names, power, VS and the dice
     LiveMessage.cs             a dashboard message edited in place: images swapped per frame, embeds, buttons, bump
-    LootCardRenderer.cs        PNG of a loot item: tier band, icon, effects
     ConvoService.cs            LLM conversation (Ollama), the `.convo` fallback outside the scraped server
     ConvoCorpusService.cs      `.scrapeconvo`: background, resumable scrape of the server's history to convo_data/ on the Pi; loads the ConvoModel
     GPTService.cs              GPT/LLM calls
@@ -105,7 +100,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     AttackHistory.cs           the per-player attack log (`.attacks`): records and how they read
     SyncSet.cs                 small thread-safe set (open bets)
     MoneyComponents.cs         money button prefixes (stk/pu/prop/debt/card/raid) and ButtonOwner (owner-only buttons)
-    RaidRules.cs               raid numbers: crew vs security + gang, guards, punching down, loot (hours of profit), stake, protection
+    RaidRules.cs               heist numbers: crew vs security + gang, guards, punching down, loot (hours of profit), stake, protection, Most Wanted bounty
     StockThread.cs             saved `.stocksthread` state: thread and board message ids per server
     MarketCycle.cs             rare market-wide crashes: phases, per-tick drift for stocks, property moves
     MarketEvents.cs            random good/bad market events that hit some groups (stock tiers, crypto, gold, bonds, houses, businesses): catalog, state machine, drift
@@ -127,7 +122,7 @@ Common/                        shared net10.0 lib
 
 WebAlerter/                    StrawmanChecker.cs, Models/StrawmanTrade.cs
 
-Tests/                         xunit: ShortTests, JackpotPrizeTests, MarketEventTests, JackpotCapTests, SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
+Tests/                         xunit: HeistTests, ShortTests, JackpotPrizeTests, MarketEventTests, JackpotCapTests, SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
 ```
 
 ## Where to look

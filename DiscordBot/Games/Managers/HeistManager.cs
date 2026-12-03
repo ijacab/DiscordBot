@@ -1,0 +1,339 @@
+using Discord;
+using DiscordBot.Exceptions;
+using DiscordBot.Games.Models.Cards;
+using DiscordBot.Games.Models.Heist;
+using DiscordBot.Managers;
+using DiscordBot.Models;
+using DiscordBot.Services;
+using Microsoft.Extensions.Logging;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using static DiscordBot.Models.CoinAccounts;
+
+namespace DiscordBot.Games.Managers
+{
+    /// <summary>
+    /// Runs heists (`.raid @person`): one live dashboard per heist (<see cref="LiveMessage"/>, text in <see cref="HeistView"/>) that crews join,
+    /// break in, go deeper, run and choose at the getaway with buttons. The rules are in <see cref="HeistSession"/> and the money in
+    /// <see cref="RaidService"/>; no money moves until the heist ends, so a restart in the middle loses nothing. Every step has a timer
+    /// (planning breaks in by itself, an undecided leader grabs the bag, the undecided split), so a heist always ends.
+    /// Actions return a refusal to show the player privately, or null when they worked.
+    /// </summary>
+    public class HeistManager
+    {
+        public static readonly TimeSpan PlanningTime = TimeSpan.FromSeconds(90);
+        public static readonly TimeSpan DecideTime = TimeSpan.FromSeconds(60);
+        public static readonly TimeSpan GetawayTime = TimeSpan.FromSeconds(30);
+
+        private sealed class Live
+        {
+            public HeistSession Session;
+            public LiveMessage Dashboard;
+            public int Version;
+            public DateTime Deadline;
+            public byte[] Picture;
+        }
+
+        private readonly CoinService _coinService;
+        private readonly RaidService _raidService;
+        private readonly BetManager _betManager;
+        private readonly ILogger<HeistManager> _logger;
+        private readonly Dictionary<string, Live> _heists = new Dictionary<string, Live>();
+        private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
+
+        public HeistManager(CoinService coinService, RaidService raidService, BetManager betManager, ILogger<HeistManager> logger = null)
+        {
+            _coinService = coinService;
+            _raidService = raidService;
+            _betManager = betManager;
+            _logger = logger;
+        }
+
+        private CoinAccount Account(ulong userId) => _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == userId);
+
+        /// <summary>Whether the player is in a heist that hasn't ended, as a crew member or as its target.</summary>
+        public bool IsBusy(ulong userId) => _heists.Values.Any(h => h.Session.IsMember(userId));
+
+        private bool BeingRobbed(ulong userId) => _heists.Values.Any(h => h.Session.TargetId == userId);
+
+        /// <summary>Plans a heist on <paramref name="target"/> and posts its dashboard in <paramref name="channel"/>.</summary>
+        public async Task<string> Plan(CoinAccount leader, CoinAccount target, IMessageChannel channel)
+        {
+            await _gate.WaitAsync();
+            try
+            {
+                if (_betManager.InitiatedBetUserIds.Contains(leader.UserId)) return "Finish your bet before planning a job.";
+                if (_betManager.InitiatedBetUserIds.Contains(target.UserId)) return $"{target.Name} has a bet open. Try again when it's done.";
+                if (IsBusy(leader.UserId)) return "You're already in a job. Finish that one first.";
+                if (BeingRobbed(target.UserId)) return $"Someone's already robbing {target.Name}. Join their crew, or wait.";
+                HeistSession session;
+                try
+                {
+                    session = _raidService.PlanHeist(leader, target, DateTime.UtcNow);
+                }
+                catch (BadInputException ex)
+                {
+                    return ex.Message;
+                }
+                var live = new Live { Session = session, Dashboard = new LiveMessage(channel), Deadline = DateTime.UtcNow + PlanningTime };
+                _heists[session.Id] = live;
+                await Publish(live);
+                Schedule(live, PlanningTime);
+                return null;
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        /// <summary>Handles a dashboard button. <paramref name="choice"/> is "split" or "betray" at the getaway.</summary>
+        public async Task<string> Act(string heistId, string action, ulong userId, string userName, string choice = null)
+        {
+            await _gate.WaitAsync();
+            try
+            {
+                if (!_heists.TryGetValue(heistId, out var live)) return "That job is over.";
+                var s = live.Session;
+                var target = Account(s.TargetId);
+                if (target == null) return "Their account is gone.";
+                switch (action)
+                {
+                    case "join":
+                    {
+                        if (_betManager.InitiatedBetUserIds.Contains(userId)) return "Finish your bet before joining a job.";
+                        if (IsBusy(userId) && !s.IsMember(userId)) return "You're already in another job.";
+                        var member = await _coinService.Get(userId, userName);
+                        try { _raidService.JoinHeist(s, member, target, DateTime.UtcNow); }
+                        catch (BadInputException ex) { return ex.Message; }
+                        await Publish(live);
+                        return null;
+                    }
+                    case "go":
+                        if (userId != s.LeaderId) return $"Only {s.LeaderName} can break in.";
+                        return await BreakIn(live);
+                    case "cancel":
+                        if (userId != s.LeaderId) return $"Only {s.LeaderName} can call it off.";
+                        s.CallOff();
+                        await Finish(live);
+                        return null;
+                    case "run":
+                        if (userId != s.LeaderId) return $"Only {s.LeaderName} decides when to run.";
+                        if (s.Stage != HeistStage.Deciding) return "Not now.";
+                        s.Run();
+                        await Advance(live);
+                        return null;
+                    case "deeper":
+                        if (userId != s.LeaderId) return $"Only {s.LeaderName} decides whether to go deeper.";
+                        try { _raidService.GoDeeper(s); }
+                        catch (BadInputException ex) { return ex.Message; }
+                        await Advance(live);
+                        return null;
+                    case "choose":
+                        if (!s.IsMember(userId)) return "You're not in this crew.";
+                        if (!s.Choose(userId, choice == "betray")) return "Too late to choose.";
+                        if (s.EveryoneChose)
+                        {
+                            s.Finish();
+                            await Finish(live);
+                        }
+                        else
+                        {
+                            live.Version++;
+                            await Publish(live);
+                            Schedule(live, live.Deadline - DateTime.UtcNow);
+                        }
+                        return choice == "betray"
+                            ? "🔪 You'll betray them. (You can still change your mind until the getaway ends.)"
+                            : "🤝 You'll split it. (You can still change your mind until the getaway ends.)";
+                }
+                return "That button doesn't do anything any more.";
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+
+        /// <summary>The leader (or the planning timer) breaks in. Caller holds the gate.</summary>
+        private async Task<string> BreakIn(Live live)
+        {
+            var s = live.Session;
+            var target = Account(s.TargetId);
+            var members = s.Members.Select(m => Account(m.UserId)).Where(a => a != null).ToList();
+            if (members.Any(a => _betManager.InitiatedBetUserIds.Contains(a.UserId) && a.UserId == s.LeaderId))
+                return "Finish your bet before breaking in.";
+            if (_betManager.InitiatedBetUserIds.Contains(s.TargetId)) return $"{s.TargetName} has a bet open. Try again when it's done.";
+            //anyone else with a bet open drops out
+            members = members.Where(a => a.UserId == s.LeaderId || !_betManager.InitiatedBetUserIds.Contains(a.UserId)).ToList();
+            s.Members.RemoveAll(m => members.All(a => a.UserId != m.UserId));
+            try
+            {
+                _raidService.BreakIn(s, members, target, DateTime.UtcNow);
+            }
+            catch (BadInputException ex)
+            {
+                s.CallOff();
+                await Finish(live, ex.Message);
+                return ex.Message;
+            }
+            await Advance(live);
+            return null;
+        }
+
+        /// <summary>After a roll or a run: show it, and set the next timer or end it. Caller holds the gate.</summary>
+        private async Task Advance(Live live)
+        {
+            var s = live.Session;
+            live.Picture = DrawLastRoll(s);
+            if (s.Stage == HeistStage.Done)
+            {
+                await Finish(live);
+                return;
+            }
+            var wait = s.Stage == HeistStage.Getaway ? GetawayTime : DecideTime;
+            live.Version++;
+            live.Deadline = DateTime.UtcNow + wait;
+            await Publish(live);
+            Schedule(live, wait);
+        }
+
+        /// <summary>Settles the money, shows the result, pings the target and forgets the heist. Caller holds the gate.</summary>
+        private async Task Finish(Live live, string note = null)
+        {
+            var s = live.Session;
+            _heists.Remove(s.Id);
+            live.Version++;
+            RaidService.HeistSettlement settled = null;
+            var target = Account(s.TargetId);
+            var members = s.Members.Select(m => Account(m.UserId)).Where(a => a != null).ToList();
+            if (target != null && s.End != HeistEnd.CalledOff)
+            {
+                try
+                {
+                    settled = _raidService.SettleHeist(s, members, target, DateTime.UtcNow);
+                    await _coinService.Update();
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError(ex, "Settling heist {Id} failed", s.Id);
+                }
+            }
+            await Publish(live, settled, note);
+
+            if (s.End == HeistEnd.CalledOff || s.Rolls.Count == 0) return;
+            try
+            {
+                string line = s.GotAway
+                    ? $"<@{s.TargetId}> a crew led by {s.LeaderName} robbed you of {RaidService.Money((settled?.Taken ?? 0) + (settled?.BountyTaken ?? 0))}."
+                    : s.End == HeistEnd.Caught
+                        ? $"<@{s.TargetId}> a crew led by {s.LeaderName} broke in but got caught: you keep {RaidService.Money(settled?.StakesLost ?? 0)} of their stakes."
+                        : $"<@{s.TargetId}> a crew broke into your place but fought over the bag and dropped it.";
+                var components = s.GotAway && !s.IsRevenge
+                    ? new ComponentBuilder().WithButton("🔥 Revenge…", ComponentId.Build(MoneyComponents.Raid, "revenge", s.TargetId.ToString(), s.LeaderId.ToString()), ButtonStyle.Danger).Build()
+                    : null;
+                await live.Dashboard.Channel.SendMessageAsync(line, components: components, allowedMentions: new AllowedMentions { UserIds = new List<ulong> { s.TargetId } });
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Couldn't tell the target about heist {Id}", s.Id);
+            }
+        }
+
+        /// <summary>When the timer runs out: planning breaks in, an undecided leader grabs the bag, the getaway ends with the undecided splitting.</summary>
+        private void Schedule(Live live, TimeSpan wait)
+        {
+            int version = live.Version;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(wait < TimeSpan.Zero ? TimeSpan.Zero : wait);
+                    await _gate.WaitAsync();
+                    try
+                    {
+                        if (live.Version != version || !_heists.ContainsKey(live.Session.Id)) return;
+                        var s = live.Session;
+                        switch (s.Stage)
+                        {
+                            case HeistStage.Planning:
+                                await BreakIn(live);
+                                break;
+                            case HeistStage.Deciding:
+                                s.Run();
+                                await Advance(live);
+                                break;
+                            case HeistStage.Getaway:
+                                s.Finish();
+                                await Finish(live);
+                                break;
+                        }
+                    }
+                    finally
+                    {
+                        _gate.Release();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogError(ex, "Heist timer failed");
+                }
+            });
+        }
+
+        private async Task Publish(Live live, RaidService.HeistSettlement settled = null, string note = null)
+        {
+            var s = live.Session;
+            var frame = live.Dashboard.NewFrame();
+            string text = HeistView.Text(s, live.Deadline - DateTime.UtcNow, settled);
+            if (note != null) text += $"\n❌ {note}";
+            var embed = new EmbedBuilder().WithTitle(HeistView.Title(s)).WithDescription(text)
+                .WithColor(s.End == HeistEnd.Caught || s.End == HeistEnd.Fought ? Color.Red : s.GotAway ? Color.Green : Color.DarkGrey);
+            if (live.Picture != null) embed.WithImageUrl(frame.Add("heist", live.Picture));
+            try
+            {
+                await live.Dashboard.PublishAsync(frame, new[] { embed.Build() }, HeistView.Buttons(s));
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Couldn't publish heist {Id}", s.Id);
+            }
+        }
+
+        /// <summary>The last room as a picture: the leader's crew card against the room and the target's best card. Null if it can't be drawn.</summary>
+        private byte[] DrawLastRoll(HeistSession s)
+        {
+            var roll = s.Rolls.LastOrDefault();
+            if (roll == null) return null;
+            try
+            {
+                var leader = Account(s.LeaderId);
+                var target = Account(s.TargetId);
+                var lead = leader?.Cards.FirstOrDefault(c => c.Id == s.Members[0].LeadCardId);
+                var guard = target == null ? null : GangRules.Defenders(target.Cards).FirstOrDefault();
+                var room = s.Rooms[roll.Room];
+                var scene = new RaidScene
+                {
+                    Attacker = new RaidSide { Name = lead?.Name ?? s.LeaderName, Kind = $"CREW OF {s.Members.Count}", Level = lead?.Level ?? 0, Rarity = lead?.Rarity ?? CardRarity.Common, Power = roll.Attack, ArtPath = lead?.FilePath, Winner = roll.Won },
+                    Defender = new RaidSide { Name = guard?.Name ?? s.TargetName, Kind = room.Kind, Level = guard?.Level ?? 0, Rarity = guard?.Rarity ?? CardRarity.Common, Power = roll.Defence, ArtPath = guard?.FilePath, Winner = !roll.Won },
+                    Banner = roll.Won ? $"ROOM {roll.Room + 1} CLEARED" : "CAUGHT",
+                    Won = roll.Won,
+                    Needed = roll.Needed,
+                    Roll = roll.Roll,
+                    Footer = roll.Won ? $"BAG {RaidService.Money(s.Bag)}" : "BAG DROPPED",
+                };
+                using var png = RaidRenderer.Render(scene);
+                return png.ToArray();
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Couldn't draw the heist picture");
+                return null;
+            }
+        }
+    }
+}

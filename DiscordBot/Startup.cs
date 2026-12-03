@@ -62,7 +62,7 @@ namespace DiscordBot
             services.AddTransient<StrawmanChecker>();
             services.AddSingleton<BlackjackManager>();
             services.AddSingleton<DuckRaceManager>();
-            services.AddSingleton<DungeonManager>();
+            services.AddSingleton<HeistManager>();
             services.AddSingleton<SlotMachineManager>();
             services.AddSingleton<RouletteManager>();
             services.AddSingleton<CrashManager>();

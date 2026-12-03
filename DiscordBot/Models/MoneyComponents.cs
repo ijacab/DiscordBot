@@ -19,7 +19,7 @@
         public const string Stats = "stats";
         /// <summary>Gang buttons under `.gang` and pack results: packs, train, guards (for the owner) and the card viewer (anyone).</summary>
         public const string Card = "card";
-        /// <summary>Raid buttons: the property menu under a `.raid @person` preview (for the raider) and Revenge under a result (for the robbed).</summary>
+        /// <summary>The Revenge button under a heist result (for the robbed player). The heist dashboard itself uses <c>HeistView.Prefix</c>.</summary>
         public const string Raid = "raid";
     }
 

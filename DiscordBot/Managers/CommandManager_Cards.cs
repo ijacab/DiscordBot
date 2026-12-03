@@ -370,13 +370,13 @@ namespace DiscordBot.Managers
                 return own ? "No gang yet. `.pack` opens a street pack, and the first one each day is free." : $"{account.Name} has no gang.";
 
             var crew = GangRules.Crew(account.Cards, now);
-            lines.Add($"**{ordered.Count}/{GangRules.MaxCards} cards** · raiding crew power **{RaidRules.TotalPower(crew):0}** ({crew.Count} ready) · defence **{RaidRules.TotalPower(GangRules.Defenders(account.Cards)):0}** plus your property's security");
+            lines.Add($"**{ordered.Count}/{GangRules.MaxCards} cards** · heist crew power **{RaidRules.TotalPower(crew):0}** ({crew.Count} ready) · defence **{RaidRules.TotalPower(GangRules.Defenders(account.Cards)):0}** plus your places' security");
             if (own)
             {
-                _raidService.Check(account, account, null, now); //drops expired revenge and cooldowns
-                lines.Add($"Raids left this hour: {Math.Max(0, RaidRules.RaidsPerHour - account.RecentRaidUtcTicks.Count)} of {RaidRules.RaidsPerHour}" +
+                account.RecentRaidUtcTicks.RemoveAll(t => now.Ticks - t >= TimeSpan.TicksPerHour);
+                account.RevengeTokens.RemoveAll(t => t.ExpiresUtcTicks <= now.Ticks);
+                lines.Add($"Heists left this hour: {Math.Max(0, RaidRules.RaidsPerHour - account.RecentRaidUtcTicks.Count)} of {RaidRules.RaidsPerHour}" +
                     (account.GuardsUntilUtcTicks > now.Ticks ? $" · 💂 guards for {RaidService.Wait(new DateTime(account.GuardsUntilUtcTicks) - now)}" : "") +
-                    (account.Bounty > 0 ? $" · 💰 bounty on you {RaidService.Money(account.Bounty)}" : "") +
                     (account.RevengeTokens.Count > 0 ? " · 🔥 revenge on " + string.Join(", ", account.RevengeTokens.Select(r => r.Name)) : ""));
             }
             lines.Add("");
@@ -490,7 +490,7 @@ namespace DiscordBot.Managers
 
         /// <summary>The old `.stance`: stances are gone.</summary>
         private Task StanceGone(DiscordSocketClient client, SocketMessage message, List<string> args) =>
-            message.Channel.SendMessageAsync($"Stances are gone. Raids hit property now: your property's security and your best cards defend it, and `.guards` makes them {RaidRules.GuardsMultiplier - 1:0%} tougher.");
+            message.Channel.SendMessageAsync($"Stances are gone. Heists rob your property now: each place's security and your best cards defend it, and `.guards` makes them {RaidRules.GuardsMultiplier - 1:0%} tougher.");
 
         // ---- buttons
 

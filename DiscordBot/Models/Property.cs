@@ -56,8 +56,6 @@ namespace DiscordBot.Models
         /// <summary>Everything paid for it, including stamp duty and conveyancing.</summary>
         public double PurchaseCost { get; set; }
         public long PurchasedUtcTicks { get; set; }
-        /// <summary>After a raid gets through, nobody can rob it again until then (UTC ticks), except with revenge (<see cref="RaidRules.PropertyProtection"/>).</summary>
-        public long RaidProtectedUntilUtcTicks { get; set; }
         //every property is rented out automatically; old saves' "LetOut" flag is ignored when loading
     }
 

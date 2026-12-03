@@ -49,6 +49,9 @@ namespace DiscordBot.Managers
 
             var accounts = _coinService.GetAll();
             string output = "";
+            var wanted = accounts.Accounts.FirstOrDefault(a => a.UserId == accounts.MostWantedUserId);
+            if (wanted != null)
+                output += $"🎯 **Most Wanted: {wanted.Name}**, bounty {RaidService.Money(_raidService.MostWantedBountyOn(wanted, DateTime.UtcNow))} for the crew that robs them (`.raid`)\n\n";
             int? prestige = null;
             bool prestigeDisabled = _appSettings.PrestigeDisabled;
             double TotalWorth(CoinAccount a) => _worth.TotalWorth(a);

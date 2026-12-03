@@ -1,0 +1,291 @@
+﻿using Common.Services;
+using DiscordBot;
+using DiscordBot.Exceptions;
+using DiscordBot.Games.Models.Cards;
+using DiscordBot.Games.Models.Heist;
+using DiscordBot.Models;
+using DiscordBot.Services;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Xunit;
+using static DiscordBot.Models.CoinAccounts;
+
+namespace Tests
+{
+    /// <summary>Heists: crews robbing a player room by room, going deeper, getting caught, splitting or betraying, and the Most Wanted.</summary>
+    public class HeistTests
+    {
+        private static readonly DateTime Now = new DateTime(2026, 12, 8, 12, 0, 0, DateTimeKind.Utc);
+
+        private sealed class FixedRandom : Random
+        {
+            private readonly double[] _values;
+            private int _next;
+            public FixedRandom(params double[] values) { _values = values; }
+            public override double NextDouble() => _values[Math.Min(_next++, _values.Length - 1)];
+        }
+
+        private static List<BattlePerson> Gang(int count, int level = 0) => Enumerable.Range(0, count).Select(i => new BattlePerson { Name = $"c{i}", Level = level }).ToList();
+
+        private static double Worth(CoinAccount x) => x.NetWorth - x.Debt + x.Properties.Sum(p => PropertyCatalog.SaleValue(p.Kind, 1.0));
+
+        private static double Total(CoinService coins) => coins.GetAll().Accounts.Sum(x => x.NetWorth - x.Debt);
+
+        /// <summary>Players 1..n (n-1 robbers and the target, the last one), each with a gang; the target owns <paramref name="places"/>.</summary>
+        private static (CoinService Coins, RaidService Raids, List<CoinAccount> Crew, CoinAccount Target) Setup(int robbers, PropertyKind[] places, params double[] rolls)
+        {
+            var coins = new CoinService(new LocalFileService(), new AppSettings { PrestigeDisabled = true });
+            var data = coins.GetAll();
+            data.Accounts.Clear();
+            data.PropertyIndex = 1.0;
+            data.MostWantedUserId = 0;
+            data.MostWantedSinceUtcTicks = 0;
+            var crew = Enumerable.Range(1, robbers).Select(i => new CoinAccount { UserId = (ulong)i, Name = $"robber{i}", NetWorth = 50_000, Cards = Gang(3, 10) }).ToList();
+            var target = new CoinAccount { UserId = 99, Name = "target", NetWorth = 200_000, Cards = Gang(3) };
+            foreach (var kind in places) target.Properties.Add(new PropertyHolding { Kind = kind });
+            data.Accounts.AddRange(crew);
+            data.Accounts.Add(target);
+            return (coins, new RaidService(coins, Worth, new FixedRandom(rolls.Length == 0 ? new[] { 0.0 } : rolls)), crew, target);
+        }
+
+        // ---- the rules alone
+
+        private static HeistSession Session(int members, params double[] loots)
+        {
+            var s = new HeistSession { TargetId = 99, TargetName = "target", Stake = 100 };
+            for (int i = 0; i < members; i++) s.Members.Add(new HeistMember { UserId = (ulong)(i + 1), Name = $"m{i}", Power = 100 });
+            foreach (double loot in loots) s.Rooms.Add(new HeistRoom { Label = "room", Kind = "HOUSE", Security = 50, Loot = loot });
+            return s;
+        }
+
+        [Fact]
+        public void EveryRoomDeeper_IsHarder()
+        {
+            var s = Session(1, 100, 100, 100);
+            Assert.True(s.ChanceFor(1) < s.ChanceFor(0));
+            Assert.True(s.ChanceFor(2) < s.ChanceFor(1));
+            Assert.Equal((50 * (1 + HeistSession.DepthStep * 2)), s.DefenceFor(2), 6);
+        }
+
+        [Fact]
+        public void ClearingRooms_FillsTheBag_UpToItsCap_AndTheLastRoomEndsIt()
+        {
+            var s = Session(1, 100, 200, 300);
+            s.BagCap = 250;
+            Assert.True(s.Enter(() => 0).Won);
+            Assert.Equal(HeistStage.Deciding, s.Stage);
+            s.Enter(() => 0);
+            Assert.Equal(250, s.Bag); //capped
+            s.Enter(() => 0);
+            Assert.Equal(HeistStage.Done, s.Stage); //no rooms left: out they go (solo, so no getaway)
+            Assert.Equal(HeistEnd.Escaped, s.End);
+            Assert.True(s.GotAway);
+        }
+
+        [Fact]
+        public void GettingCaught_DropsTheWholeBag()
+        {
+            var s = Session(2, 100, 100);
+            s.Enter(() => 0);
+            var roll = s.Enter(() => 0.99); //a d100 of 1
+            Assert.False(roll.Won);
+            Assert.Equal(HeistEnd.Caught, s.End);
+            Assert.Equal(0, s.Bag);
+            Assert.All(s.Shares().Values, share => Assert.Equal(0, share));
+        }
+
+        [Fact]
+        public void TheGetaway_SplitsEvenly_OneBetrayerTakesItAll_TwoFightAndDropIt()
+        {
+            HeistSession Out(params bool?[] choices)
+            {
+                var s = Session(choices.Length, 300);
+                s.Enter(() => 0); //the only room: straight to the getaway
+                Assert.Equal(HeistStage.Getaway, s.Stage);
+                for (int i = 0; i < choices.Length; i++)
+                    if (choices[i].HasValue) s.Choose((ulong)(i + 1), choices[i].Value);
+                s.Finish();
+                return s;
+            }
+
+            var fair = Out(false, null, false); //no choice counts as splitting
+            Assert.Equal(HeistEnd.Escaped, fair.End);
+            Assert.All(fair.Shares().Values, share => Assert.Equal(1.0 / 3, share, 6));
+
+            var betrayed = Out(false, true, false);
+            Assert.Equal(HeistEnd.Betrayed, betrayed.End);
+            Assert.Equal(1, betrayed.Shares()[2]);
+            Assert.True(betrayed.GotAway);
+
+            var fight = Out(true, true, false);
+            Assert.Equal(HeistEnd.Fought, fight.End);
+            Assert.All(fight.Shares().Values, share => Assert.Equal(0, share));
+            Assert.False(fight.GotAway);
+        }
+
+        [Fact]
+        public void Joining_HasAFullCrew_NoTarget_AndNoOneOnARevengeJob()
+        {
+            var s = Session(HeistSession.MaxCrew);
+            Assert.False(s.TryJoin(new HeistMember { UserId = 50 }));
+            var t = Session(1);
+            Assert.False(t.TryJoin(new HeistMember { UserId = 99 })); //the target
+            Assert.True(t.TryJoin(new HeistMember { UserId = 50 }));
+            Assert.False(t.TryJoin(new HeistMember { UserId = 50 })); //twice
+            var solo = Session(1);
+            solo.Solo = true;
+            Assert.False(solo.TryJoin(new HeistMember { UserId = 50 }));
+        }
+
+        // ---- with money
+
+        [Fact]
+        public void APlan_RobsTheirPropertiesCheapestFirst_AtMostFiveRooms()
+        {
+            var (_, raids, crew, target) = Setup(1, new[] { PropertyKind.Mansion, PropertyKind.Shack, PropertyKind.House, PropertyKind.Cafe, PropertyKind.Bank, PropertyKind.Luxury });
+            crew[0].NetWorth = 10_000_000; //the stake is half an average room
+            var s = raids.PlanHeist(crew[0], target, Now);
+
+            Assert.Equal(HeistSession.MaxRooms, s.Rooms.Count);
+            Assert.Equal(s.Rooms.Select(r => r.Loot).OrderBy(l => l), s.Rooms.Select(r => r.Loot));
+            Assert.Equal(RaidRules.Stake(s.Rooms.Average(r => r.Loot)), s.Stake);
+            Assert.Equal(crew[0].UserId, s.LeaderId);
+        }
+
+        [Fact]
+        public void APlan_IsRefused_WithNoProperty_OrAShield_OrNoGang()
+        {
+            var (_, raids, crew, target) = Setup(1, new PropertyKind[0]);
+            Assert.Throws<BadInputException>(() => raids.PlanHeist(crew[0], target, Now)); //nothing to rob
+            target.Properties.Add(new PropertyHolding { Kind = PropertyKind.House });
+            target.Start(PowerUpCatalog.Find(PowerUpIds.Shield), Now);
+            Assert.Throws<BadInputException>(() => raids.PlanHeist(crew[0], target, Now));
+            target.ActivePowerUps.Clear();
+            crew[0].Cards.Clear();
+            Assert.Throws<BadInputException>(() => raids.PlanHeist(crew[0], target, Now));
+        }
+
+        [Fact]
+        public void ACaughtCrew_PaysEveryStakeToTheTarget_AndMoneyIsConserved()
+        {
+            var (coins, raids, crew, target) = Setup(2, new[] { PropertyKind.House }, 0.99); //a d100 of 1: caught
+            double before = Total(coins);
+            var s = raids.PlanHeist(crew[0], target, Now);
+            raids.JoinHeist(s, crew[1], target, Now);
+            raids.BreakIn(s, crew, target, Now);
+            var settled = raids.SettleHeist(s, crew, target, Now);
+
+            Assert.Equal(HeistEnd.Caught, s.End);
+            Assert.Equal(s.Stake * 2, settled.StakesLost, 2);
+            Assert.Equal(200_000 + s.Stake * 2, target.NetWorth, 2);
+            Assert.Equal(before, Total(coins), 2);
+            Assert.Equal(0, target.HeistProtectedUntilUtcTicks); //nothing was taken
+            Assert.All(crew, a => Assert.Equal(1, a.Stats.RaidsLost));
+        }
+
+        [Fact]
+        public void ACrewThatGetsAway_TakesTheBag_ProtectsTheTarget_AndGivesThemRevenge()
+        {
+            var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House, PropertyKind.Shack }, 0.0);
+            double before = Total(coins);
+            var s = raids.PlanHeist(crew[0], target, Now);
+            raids.BreakIn(s, crew, target, Now);
+            s.Run(); //grab and run after the first room
+            var settled = raids.SettleHeist(s, crew, target, Now);
+
+            Assert.Equal(HeistEnd.Escaped, s.End);
+            Assert.Equal(s.Rooms[0].Loot, settled.Taken, 2);
+            Assert.Equal(50_000 + settled.Taken, crew[0].NetWorth, 2);
+            Assert.Equal(before, Total(coins), 2);
+            Assert.True(target.HeistProtectedUntilUtcTicks > Now.Ticks);
+            Assert.Contains(target.RevengeTokens, t => t.UserId == crew[0].UserId);
+            Assert.Equal("Heist", target.RecentAttacks[0].Source);
+            //the crew is resting and the target is protected now
+            Assert.Throws<BadInputException>(() => raids.PlanHeist(crew[0], target, Now.AddMinutes(1)));
+        }
+
+        [Fact]
+        public void OneBetrayer_TakesTheWholeBag_TheRestGetNothing()
+        {
+            var (coins, raids, crew, target) = Setup(3, new[] { PropertyKind.House }, 0.0);
+            double before = Total(coins);
+            var s = raids.PlanHeist(crew[0], target, Now);
+            raids.JoinHeist(s, crew[1], target, Now);
+            raids.JoinHeist(s, crew[2], target, Now);
+            raids.BreakIn(s, crew, target, Now);
+            Assert.Equal(HeistStage.Getaway, s.Stage);
+            s.Choose(2, betray: true);
+            s.Finish();
+            var settled = raids.SettleHeist(s, crew, target, Now);
+
+            Assert.Equal(settled.Taken, settled.Payouts[2], 2);
+            Assert.Equal(50_000, crew[0].NetWorth, 2);
+            Assert.Equal(50_000 + settled.Taken, crew[1].NetWorth, 2);
+            Assert.Equal(before, Total(coins), 2);
+        }
+
+        [Fact]
+        public void AFightOverTheBag_TakesNothing()
+        {
+            var (coins, raids, crew, target) = Setup(2, new[] { PropertyKind.House }, 0.0);
+            var s = raids.PlanHeist(crew[0], target, Now);
+            raids.JoinHeist(s, crew[1], target, Now);
+            raids.BreakIn(s, crew, target, Now);
+            s.Choose(1, true);
+            s.Choose(2, true);
+            s.Finish();
+            var settled = raids.SettleHeist(s, crew, target, Now);
+
+            Assert.Equal(0, settled.Taken);
+            Assert.Equal(200_000, target.NetWorth, 2);
+            Assert.Equal(0, target.HeistProtectedUntilUtcTicks);
+        }
+
+        [Fact]
+        public void TheMostWanted_IsFirstPlace_TheirBountyGrows_AndAGetawayTakesIt()
+        {
+            var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House }, 0.0);
+            Assert.True(raids.UpdateMostWanted(Now));
+            Assert.Equal(target.UserId, coins.GetAll().MostWantedUserId);
+            Assert.Equal(0, raids.MostWantedBountyOn(target, Now));
+            double worth = Worth(target);
+            Assert.Equal(Math.Floor(worth * 0.05), raids.MostWantedBountyOn(target, Now.AddHours(5)), 2);
+            Assert.Equal(Math.Floor(worth * RaidRules.MostWantedMaxBounty), raids.MostWantedBountyOn(target, Now.AddHours(100)), 2);
+
+            var later = Now.AddHours(5);
+            var s = raids.PlanHeist(crew[0], target, later);
+            Assert.True(s.Bounty > 0);
+            raids.BreakIn(s, crew, target, later);
+            var settled = raids.SettleHeist(s, crew, target, later);
+            Assert.Equal(s.Bounty, settled.BountyTaken, 2);
+            Assert.Equal(settled.Taken + settled.BountyTaken, settled.Payouts[crew[0].UserId], 2);
+            Assert.Equal(0, raids.MostWantedBountyOn(target, later)); //paid: it starts again
+        }
+
+        [Fact]
+        public void OldRaidBounties_ArePaidBackToTheirOwners_Once()
+        {
+            var (coins, raids, crew, _) = Setup(1, new PropertyKind[0]);
+            crew[0].Bounty = 1_234;
+            raids.UpdateMostWanted(Now);
+            Assert.Equal(51_234, crew[0].NetWorth, 2);
+            Assert.Equal(0, crew[0].Bounty);
+        }
+
+        [Fact]
+        public void Revenge_OnARaiderWithNoProperty_RobsTheirStash_AndIsTheirsAlone()
+        {
+            var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House }, 0.0);
+            var first = raids.PlanHeist(crew[0], target, Now);
+            raids.BreakIn(first, crew, target, Now);
+            var settled = raids.SettleHeist(first, crew, target, Now);
+            var robber = crew[0];
+
+            var revenge = raids.PlanHeist(target, robber, Now.AddMinutes(5)); //the robber owns no property
+            Assert.True(revenge.IsRevenge && revenge.Solo);
+            Assert.Equal("STASH", Assert.Single(revenge.Rooms).Kind);
+            Assert.Equal(settled.Taken, revenge.Rooms[0].Loot, 0);
+        }
+    }
+}

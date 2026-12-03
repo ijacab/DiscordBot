@@ -1,6 +1,7 @@
 ﻿using Common.Helpers;
 using DiscordBot.Exceptions;
 using DiscordBot.Games.Models.Cards;
+using DiscordBot.Games.Models.Heist;
 using DiscordBot.Models;
 using System;
 using System.Collections.Generic;
@@ -10,10 +11,10 @@ using static DiscordBot.Models.CoinAccounts;
 namespace DiscordBot.Services
 {
     /// <summary>
-    /// Raids (`.raid`): a player sends a crew from their gang to rob one of another player's properties, resolved at once against the
-    /// property's security and the owner's best cards. Rules and numbers are in <see cref="RaidRules"/>, gangs in <see cref="GangRules"/>,
-    /// levels in <see cref="CardLevels"/>. Also hires guards and trains cards. Changes accounts in memory; the caller saves with
-    /// <see cref="CoinService.Update()"/>.
+    /// Heists (`.raid`): a crew of players robs another player's properties room by room (<see cref="HeistSession"/>); this service checks
+    /// who can go, plans the rooms, breaks in and moves the money when it ends. Rules and numbers are in <see cref="RaidRules"/>, gangs in
+    /// <see cref="GangRules"/>, levels in <see cref="CardLevels"/>. Also the Most Wanted bounty, guards and training. Changes accounts in
+    /// memory; the caller saves with <see cref="CoinService.Update()"/>.
     /// </summary>
     public class RaidService
     {
@@ -22,8 +23,6 @@ namespace DiscordBot.Services
         /// <summary>The lock raids take. Packs, fusing and scrapping change the card list under it too.</summary>
         public static object Sync => _lock;
 
-        /// <summary>What a revenge raid picks to hit a raider who owns no property: their stash of cash.</summary>
-        public const string StashId = "stash";
         private readonly CoinService _coinService;
         private readonly Func<CoinAccount, double> _totalWorth;
         private readonly Random _random;
@@ -42,235 +41,325 @@ namespace DiscordBot.Services
 
         public double TotalWorth(CoinAccount account) => _totalWorth(account);
 
-        /// <summary>What a raid on one property would be: the crews, the odds, the loot and stake, or why it can't happen.</summary>
-        public sealed class RaidCheck
+        /// <summary>Why <paramref name="member"/> can't rob <paramref name="target"/> right now, or null. <paramref name="revenge"/> is the leader's revenge on them.</summary>
+        public string HeistRefusal(CoinAccount member, CoinAccount target, DateTime now, bool revenge, double stake)
         {
-            /// <summary>Why the raid can't happen, or null when it can.</summary>
-            public string Refusal { get; set; }
-            public bool IsRevenge { get; set; }
-            public PropertyHolding Property { get; set; }
-            /// <summary>A revenge raid on a raider with no property: it robs their cash instead (<see cref="StashId"/>).</summary>
-            public bool IsStash { get; set; }
-            public List<BattlePerson> Crew { get; set; } = new List<BattlePerson>();
-            public List<BattlePerson> Defenders { get; set; } = new List<BattlePerson>();
-            public double Security { get; set; }
-            public double AttackPower { get; set; }
-            public double DefencePower { get; set; }
-            public double PunchDown { get; set; } = 1;
-            public bool Guarded { get; set; }
-            public double Chance { get; set; }
-            public double Loot { get; set; }
-            public double Stake { get; set; }
-            public double AttackerWorth { get; set; }
-            public double TargetWorth { get; set; }
-        }
-
-        public sealed class RaidResult
-        {
-            public CoinAccount Attacker { get; set; }
-            public CoinAccount Target { get; set; }
-            public RaidCheck Check { get; set; }
-            public double Stake { get; set; }
-            public bool Won { get; set; }
-            /// <summary>The d100 roll (1-100) and what it needed: the raid works on <see cref="Needed"/> or more.</summary>
-            public int Roll { get; set; }
-            public int Needed { get; set; }
-            public int Streak { get; set; }
-            /// <summary>What a winning raid took, and how much of that went on the owner's debt.</summary>
-            public double Loot { get; set; }
-            public double LootToDebt { get; set; }
-            /// <summary>Kept back from the loot as a bounty on the raider.</summary>
-            public double BountySet { get; set; }
-            /// <summary>A bounty on the loser that the winner collected.</summary>
-            public double BountyCollected { get; set; }
-            public int AttackerXpEach { get; set; }
-            public int DefenderXpEach { get; set; }
-            /// <summary>"⭐ Gary 4 → 5" for every card that levelled up.</summary>
-            public List<string> LevelUps { get; set; } = new List<string>();
-        }
-
-        /// <summary>
-        /// The check for raiding <paramref name="property"/> (one of the target's). With no property it only checks who can raid whom
-        /// (the gang, shield, limits and that the target owns anything).
-        /// </summary>
-        public RaidCheck Check(CoinAccount attacker, CoinAccount target, PropertyHolding property, DateTime now, bool stash = false)
-        {
-            Prune(attacker, now);
+            Prune(member, now);
             Prune(target, now);
-            var check = new RaidCheck
+            if (member.UserId == target.UserId) return "You can't rob yourself, genius.";
+            if (member.Cards.Count == 0) return "You need a gang to rob anyone. Grab a card when one drops in chat.";
+            if (GangRules.Crew(member.Cards, now).Count == 0)
             {
-                AttackerWorth = _totalWorth(attacker),
-                TargetWorth = _totalWorth(target),
-                IsRevenge = attacker.RevengeTokens.Any(t => t.UserId == target.UserId),
-                Guarded = target.GuardsUntilUtcTicks > now.Ticks,
-                Property = property,
-                IsStash = stash && property == null,
-                Crew = GangRules.Crew(attacker.Cards, now),
-                Defenders = GangRules.Defenders(target.Cards),
-            };
-            check.PunchDown = check.IsRevenge ? 1 : RaidRules.PunchDownMultiplier(check.AttackerWorth, check.TargetWorth);
-            check.AttackPower = RaidRules.AttackPower(check.Crew, check.IsRevenge);
-            if (property != null)
-            {
-                double index = _coinService.GetAll().PropertyIndex;
-                check.Security = PropertyCatalog.TypeOf(property.Kind).Security;
-                check.Loot = RaidRules.Loot(property.Kind, index, check.TargetWorth);
-                check.Stake = RaidRules.Stake(check.Loot);
+                long ready = member.Cards.Min(c => c.RestedUntilUtcTicks);
+                return $"Your whole gang is lying low after the last job. The first is ready in {Wait(new DateTime(ready, DateTimeKind.Utc) - now)}.";
             }
-            else if (check.IsStash)
+            if (target.IsShielded(now)) return $"{target.Name} has a Shield running. Heists bounce off until it ends.";
+            if (member.RecentRaidUtcTicks.Count >= RaidRules.RaidsPerHour)
             {
-                //what they took from you, at most a fifth of what they're worth; no security on a stash
-                var token = attacker.RevengeTokens.FirstOrDefault(t => t.UserId == target.UserId);
-                double took = token == null ? 0 : token.Stake / RaidRules.StakeShare;
-                check.Loot = Math.Floor(Math.Max(0, Math.Min(took, Math.Max(0, check.TargetWorth) * RaidRules.MaxLootShare)));
-                check.Stake = RaidRules.Stake(check.Loot);
+                long next = member.RecentRaidUtcTicks.Min() + TimeSpan.TicksPerHour;
+                return $"You've done {RaidRules.RaidsPerHour} jobs this hour. The next one is in {Wait(new DateTime(next, DateTimeKind.Utc) - now)}.";
             }
-            check.DefencePower = RaidRules.DefencePower(check.Defenders, check.Security, check.Guarded, check.PunchDown);
-            check.Chance = RaidRules.WinChance(check.AttackPower, check.DefencePower);
-            check.Refusal = Refusal(attacker, target, check, now);
-            return check;
-        }
-
-        private static string Refusal(CoinAccount attacker, CoinAccount target, RaidCheck check, DateTime now)
-        {
-            if (attacker.UserId == target.UserId) return "You can't rob yourself, genius.";
-            if (attacker.Cards.Count == 0) return "You need a gang to raid with. `.pack` opens a street pack (the first one each day is free).";
-            if (check.Crew.Count == 0)
-            {
-                long ready = attacker.Cards.Min(c => c.RestedUntilUtcTicks);
-                return $"Your whole gang is lying low after the last job. The first one is back in {Wait(new DateTime(ready) - now)}.";
-            }
-            if (target.IsShielded(now)) return $"{target.Name} has a 🛡️ Shield running, so the raid would bounce off. Try again later.";
-
-            var recent = attacker.RecentRaidUtcTicks.Where(t => now.Ticks - t < TimeSpan.TicksPerHour).OrderBy(t => t).ToList();
-            if (recent.Count >= RaidRules.RaidsPerHour)
-                return $"You've raided {RaidRules.RaidsPerHour} times in the last hour. Your next raid is ready in {Wait(new DateTime(recent[0]).AddHours(1) - now)}.";
-
-            if (!check.IsRevenge && attacker.LastRaidOnUtcTicks.TryGetValue(target.UserId, out long last) && now.Ticks - last < RaidRules.PairCooldown.Ticks)
-                return $"You raided {target.Name} recently. You can hit them again in {Wait(new DateTime(last) + RaidRules.PairCooldown - now)}.";
-            if (target.Properties.Count == 0 && !check.IsRevenge)
-                return $"{target.Name} owns no property, so there's nothing to rob. Stocks and cash can't be raided.";
-            if (check.IsStash && target.Properties.Count > 0)
-                return $"{target.Name} owns property, so rob that.";
-            if (check.Property == null && !check.IsStash) return null;
-
-            string place = check.IsStash ? "stash" : PropertyCatalog.DisplayName(check.Property.Kind).ToLower();
-            if (!check.IsRevenge && check.Property?.RaidProtectedUntilUtcTicks > now.Ticks)
-                return $"{target.Name}'s {place} was just robbed and the cops are watching it for {Wait(new DateTime(check.Property.RaidProtectedUntilUtcTicks) - now)}.";
-            if (check.Loot < 1) return $"{target.Name}'s {place} has nothing worth taking.";
-            if (attacker.NetWorth < check.Stake)
-                return $"Robbing {target.Name}'s {place} means putting up a {Money(check.Stake)} stake ({RaidRules.StakeShare:0%} of the loot) in cash, and you have {Money(Math.Max(0, attacker.NetWorth))}.";
+            if (!revenge && member.LastRaidOnUtcTicks.TryGetValue(target.UserId, out long last))
+                return $"You hit {target.Name} recently. Leave them alone for {Wait(new DateTime(last, DateTimeKind.Utc) + RaidRules.PairCooldown - now)}.";
+            if (!revenge && target.HeistProtectedUntilUtcTicks > now.Ticks)
+                return $"The cops are watching {target.Name} after the last robbery. Try again in {Wait(new DateTime(target.HeistProtectedUntilUtcTicks, DateTimeKind.Utc) - now)}.";
+            if (target.Properties.Count == 0 && !revenge)
+                return $"{target.Name} owns no property, so there's nothing to rob. Stocks and cash can't be robbed.";
+            if (member.NetWorth < stake)
+                return $"This job needs a {Money(stake)} stake in cash (lost to {target.Name} if you're caught), and you have {Money(Math.Max(0, member.NetWorth))}.";
             return null;
         }
 
-        /// <summary>Robs the target's property <paramref name="propertyId"/>. Throws <see cref="BadInputException"/> when it can't.</summary>
-        public RaidResult Raid(CoinAccount attacker, CoinAccount target, string propertyId, DateTime now)
+        /// <summary>
+        /// Plans a heist by <paramref name="leader"/> on <paramref name="target"/>: their properties as rooms (at most
+        /// <see cref="HeistSession.MaxRooms"/>, picked at random and cheapest first, so the best loot is deepest in), the stake, the defence
+        /// and any Most Wanted bounty. A revenge heist on someone with no property robs their stash. Throws when it can't happen.
+        /// </summary>
+        public HeistSession PlanHeist(CoinAccount leader, CoinAccount target, DateTime now)
         {
             lock (_lock)
             {
-                bool stash = propertyId == StashId;
-                var property = stash ? null : target.Properties.FirstOrDefault(p => p.Id == propertyId)
-                    ?? throw new BadInputException($"{target.Name} doesn't own that any more. `.raid {target.Name}` shows what they've got.");
-                var check = Check(attacker, target, property, now, stash);
-                if (check.Refusal != null) throw new BadInputException(check.Refusal);
-
-                attacker.RecentRaidUtcTicks.Add(now.Ticks);
-                attacker.LastRaidOnUtcTicks[target.UserId] = now.Ticks;
-                if (check.IsRevenge)
-                    attacker.RevengeTokens.RemoveAll(t => t.UserId == target.UserId);
-                DiscordBot.Models.Money.Debit(attacker, check.Stake);
-                foreach (var card in check.Crew)
-                    card.RestedUntilUtcTicks = (now + GangRules.RestTime).Ticks;
-
-                var result = new RaidResult { Attacker = attacker, Target = target, Check = check, Stake = check.Stake };
-                result.Needed = NeededRoll(check.Chance);
-                result.Roll = RollD100();
-                result.Won = result.Roll >= result.Needed;
-
-                if (result.Won) Win(result, now);
-                else Lose(result, now);
-
-                //the robbed player can hit back once, unless this was itself the hit back
-                if (!check.IsRevenge)
+                Prune(leader, now);
+                var token = leader.RevengeTokens.FirstOrDefault(t => t.UserId == target.UserId);
+                bool revenge = token != null;
+                double targetWorth = _totalWorth(target);
+                var session = new HeistSession
                 {
-                    target.RevengeTokens.RemoveAll(t => t.UserId == attacker.UserId);
-                    target.RevengeTokens.Add(new RevengeToken { UserId = attacker.UserId, Name = attacker.Name, ExpiresUtcTicks = (now + RaidRules.RevengeWindow).Ticks, Stake = check.Stake });
+                    TargetId = target.UserId,
+                    TargetName = target.Name,
+                    IsRevenge = revenge,
+                    Solo = revenge,
+                    Guarded = target.GuardsUntilUtcTicks > now.Ticks,
+                    DefenderPower = RaidRules.TotalPower(GangRules.Defenders(target.Cards)),
+                    PunchDown = revenge ? 1 : RaidRules.PunchDownMultiplier(_totalWorth(leader), targetWorth),
+                    BagCap = Math.Floor(Math.Max(0, targetWorth) * RaidRules.MaxLootShare),
+                    Bounty = MostWantedBountyOn(target, now),
+                };
+
+                double index = _coinService.GetAll().PropertyIndex;
+                if (target.Properties.Count > 0)
+                {
+                    foreach (var place in target.Properties.OrderBy(_ => _random.Next()).Take(HeistSession.MaxRooms)
+                        .Select(p => p.Kind).OrderBy(k => PropertyCatalog.ProfitPerHour(k, index)))
+                    {
+                        session.Rooms.Add(new HeistRoom
+                        {
+                            Label = PropertyCatalog.Label(place),
+                            Kind = PropertyCatalog.DisplayName(place).ToUpperInvariant(),
+                            Security = PropertyCatalog.TypeOf(place).Security,
+                            Loot = Math.Floor(Math.Max(0, PropertyCatalog.ProfitPerHour(place, index) * RaidRules.LootHours)),
+                        });
+                    }
                 }
+                else if (revenge)
+                {
+                    //a raider with no property can still be hit back: revenge robs their cash, up to what they took
+                    session.Rooms.Add(new HeistRoom { Label = "💰 their stash", Kind = "STASH", Security = 0, Loot = Math.Floor(token.Stake / RaidRules.StakeShare) });
+                }
+                double averageLoot = session.Rooms.Count == 0 ? 0 : session.Rooms.Average(r => r.Loot);
+                session.Stake = RaidRules.Stake(Math.Min(averageLoot, session.BagCap));
+
+                string refusal = HeistRefusal(leader, target, now, revenge, session.Stake);
+                if (refusal != null) throw new BadInputException(refusal);
+                if (session.Rooms.Sum(r => r.Loot) < 1 || session.BagCap < 1)
+                    throw new BadInputException($"{target.Name} has nothing worth taking.");
+                session.TryJoin(MemberFor(leader, now));
+                return session;
+            }
+        }
+
+        private static HeistMember MemberFor(CoinAccount account, DateTime now)
+        {
+            var crew = GangRules.Crew(account.Cards, now);
+            return new HeistMember
+            {
+                UserId = account.UserId,
+                Name = account.Name,
+                Power = RaidRules.TotalPower(crew),
+                CrewCardIds = crew.Select(c => c.Id).ToList(),
+                LeadCardId = crew.FirstOrDefault()?.Id,
+            };
+        }
+
+        /// <summary>Adds <paramref name="member"/> to the crew while it's being planned. Throws with the reason when they can't join.</summary>
+        public void JoinHeist(HeistSession session, CoinAccount member, CoinAccount target, DateTime now)
+        {
+            lock (_lock)
+            {
+                if (session.Solo) throw new BadInputException("This is a revenge job: it's theirs alone.");
+                if (session.Stage != HeistStage.Planning) throw new BadInputException("Too late, they've already broken in.");
+                if (session.IsMember(member.UserId)) throw new BadInputException("You're already in this crew.");
+                if (session.Members.Count >= HeistSession.MaxCrew) throw new BadInputException($"The crew is full ({HeistSession.MaxCrew}).");
+                string refusal = HeistRefusal(member, target, now, false, session.Stake);
+                if (refusal != null) throw new BadInputException(refusal);
+                session.TryJoin(MemberFor(member, now));
+            }
+        }
+
+        /// <summary>
+        /// The crew breaks in: every member's job counts (hourly limit and the 6-hour gap on this target), their crews lie low, the leader's
+        /// revenge is used up, then the first room is rolled. Members who can no longer go (their cards went, they spent the stake) drop out
+        /// first; the leader dropping out stops it. Returns the first room's roll.
+        /// </summary>
+        public HeistRoll BreakIn(HeistSession session, IReadOnlyList<CoinAccount> members, CoinAccount target, DateTime now)
+        {
+            lock (_lock)
+            {
+                if (session.Stage != HeistStage.Planning) throw new BadInputException("They're already inside.");
+                foreach (var account in members)
+                {
+                    bool leader = account.UserId == session.LeaderId;
+                    string refusal = HeistRefusal(account, target, now, leader && session.IsRevenge, session.Stake);
+                    if (refusal == null) continue;
+                    if (leader) throw new BadInputException(refusal);
+                    session.Members.RemoveAll(m => m.UserId == account.UserId);
+                }
+                foreach (var member in session.Members)
+                {
+                    var account = members.First(a => a.UserId == member.UserId);
+                    var fresh = MemberFor(account, now); //their crew as it is now
+                    member.Power = fresh.Power;
+                    member.CrewCardIds = fresh.CrewCardIds;
+                    member.LeadCardId = fresh.LeadCardId;
+                    account.RecentRaidUtcTicks.Add(now.Ticks);
+                    account.LastRaidOnUtcTicks[target.UserId] = now.Ticks;
+                    foreach (var card in account.Cards.Where(c => member.CrewCardIds.Contains(c.Id)))
+                        card.RestedUntilUtcTicks = (now + GangRules.RestTime).Ticks;
+                }
+                if (session.IsRevenge)
+                    members.First(a => a.UserId == session.LeaderId).RevengeTokens.RemoveAll(t => t.UserId == target.UserId);
+                return session.Enter(_random.NextDouble);
+            }
+        }
+
+        /// <summary>Goes one room deeper (the leader's "go deeper").</summary>
+        public HeistRoll GoDeeper(HeistSession session)
+        {
+            lock (_lock)
+            {
+                if (session.Stage != HeistStage.Deciding) throw new BadInputException("There's no deeper to go.");
+                return session.Enter(_random.NextDouble);
+            }
+        }
+
+        /// <summary>What a finished heist did with the money.</summary>
+        public sealed class HeistSettlement
+        {
+            /// <summary>Taken from the target: the bag (cash first, then debt), and the Most Wanted bounty on top.</summary>
+            public double Taken { get; set; }
+            public double ToDebt { get; set; }
+            public double BountyTaken { get; set; }
+            /// <summary>What each member got.</summary>
+            public Dictionary<ulong, double> Payouts { get; } = new Dictionary<ulong, double>();
+            /// <summary>The stakes the target got from a caught crew.</summary>
+            public double StakesLost { get; set; }
+            public int CrewXpEach { get; set; }
+            public int DefenderXpEach { get; set; }
+            public List<string> LevelUps { get; } = new List<string>();
+        }
+
+        /// <summary>
+        /// Moves the money once a heist is done. Caught: every member pays the stake to the target (cash, then debt). Got away: the bag (and the
+        /// Most Wanted bounty, if the target has one) is taken from the target (cash, then only as much debt as their assets back) and paid by the
+        /// shares (<see cref="HeistSession.Shares"/>); the target is protected for <see cref="RaidRules.PropertyProtection"/> and can take
+        /// revenge on each member. A fight over the bag takes nothing. Also stats, streaks, XP and the attack log.
+        /// </summary>
+        public HeistSettlement SettleHeist(HeistSession session, IReadOnlyList<CoinAccount> members, CoinAccount target, DateTime now)
+        {
+            lock (_lock)
+            {
+                var result = new HeistSettlement();
+                if (session.End == HeistEnd.CalledOff || session.End == HeistEnd.None) return result;
+                var data = _coinService.GetAll();
+                var crews = members.ToDictionary(a => a.UserId, a =>
+                {
+                    var ids = session.Members.FirstOrDefault(m => m.UserId == a.UserId)?.CrewCardIds ?? new List<string>();
+                    return a.Cards.Where(c => ids.Contains(c.Id)).ToList();
+                });
+                var defenders = GangRules.Defenders(target.Cards);
+                string source = session.IsRevenge ? "Revenge heist" : "Heist";
+                bool raidedUp = members.Any(a => _totalWorth(a) < _totalWorth(target));
+
+                if (session.End == HeistEnd.Caught)
+                {
+                    foreach (var account in members)
+                    {
+                        //the stake was in cash when they joined; if they spent it since, what's missing goes on their debt
+                        double paid = session.Stake;
+                        DiscordBot.Models.Money.Charge(account, paid);
+                        DiscordBot.Models.Money.Credit(data, target, paid);
+                        result.StakesLost += paid;
+                        account.Stats.RaidsLost++;
+                        account.Stats.RaidMoneyLost += paid;
+                        account.RaidStreak = 0;
+                    }
+                    target.Stats.DefencesWon++;
+                    target.Stats.RaidMoneyWon += result.StakesLost;
+                    AttackHistory.Record(target, session.LeaderId, session.LeaderName, source, -result.StakesLost,
+                        $"a crew of {members.Count} got caught inside, you kept their stakes", now);
+                    result.CrewXpEach = CardLevels.RaidLossXp;
+                    result.DefenderXpEach = CardLevels.DefenceWinXp;
+                    foreach (var crew in crews.Values) GiveXp(crew, result.CrewXpEach, won: false, result.LevelUps);
+                    GiveXp(defenders, result.DefenderXpEach, won: true, result.LevelUps);
+                    return result;
+                }
+
+                //they got out: the money moves unless they fought over the bag
+                if (session.GotAway)
+                {
+                    var (taken, toDebt) = Take(target, Math.Min(session.Bag, session.BagCap));
+                    result.Taken = taken;
+                    result.ToDebt = toDebt;
+                    if (session.Bounty > 0 && data.MostWantedUserId == target.UserId)
+                    {
+                        var (bounty, bountyDebt) = Take(target, session.Bounty);
+                        result.BountyTaken = bounty;
+                        result.ToDebt += bountyDebt;
+                        data.MostWantedSinceUtcTicks = now.Ticks; //paid: it starts growing again from nothing
+                    }
+                    double total = result.Taken + result.BountyTaken;
+                    var shares = session.Shares();
+                    double paidOut = 0;
+                    var payees = shares.Where(s => s.Value > 0).ToList();
+                    for (int i = 0; i < payees.Count; i++)
+                    {
+                        double amount = i == payees.Count - 1 ? Math.Round(total - paidOut, 2) : Math.Floor(total * payees[i].Value * 100) / 100;
+                        paidOut += amount;
+                        var payee = members.FirstOrDefault(a => a.UserId == payees[i].Key);
+                        if (payee == null) continue;
+                        result.Payouts[payee.UserId] = amount;
+                        DiscordBot.Models.Money.Credit(data, payee, amount);
+                        payee.Stats.RaidMoneyWon += amount;
+                    }
+                    target.HeistProtectedUntilUtcTicks = (now + RaidRules.PropertyProtection).Ticks;
+                    target.Stats.DefencesLost++;
+                    target.Stats.RaidMoneyLost += total;
+                    AttackHistory.Record(target, session.LeaderId, session.LeaderName, source, total,
+                        toDebt > 0 ? $"a crew of {members.Count} robbed you, {Money(result.ToDebt)} of it went on your debt" : $"a crew of {members.Count} robbed you", now);
+                    if (!session.IsRevenge)
+                    {
+                        foreach (var account in members)
+                        {
+                            double share = result.Payouts.TryGetValue(account.UserId, out double got) ? got : total / Math.Max(1, members.Count);
+                            target.RevengeTokens.RemoveAll(t => t.UserId == account.UserId);
+                            target.RevengeTokens.Add(new RevengeToken { UserId = account.UserId, Name = account.Name, ExpiresUtcTicks = (now + RaidRules.RevengeWindow).Ticks, Stake = Math.Max(1, Math.Round(share * RaidRules.StakeShare, 2)) });
+                        }
+                    }
+                }
+                foreach (var account in members)
+                {
+                    account.Stats.RaidsWon++;
+                    account.RaidStreak++;
+                    account.Stats.BestRaidStreak = Math.Max(account.Stats.BestRaidStreak, account.RaidStreak);
+                }
+                result.CrewXpEach = CardLevels.RaidWinXp + (raidedUp ? CardLevels.RaidUpBonusXp : 0);
+                result.DefenderXpEach = CardLevels.DefenceLossXp;
+                foreach (var crew in crews.Values) GiveXp(crew, result.CrewXpEach, won: true, result.LevelUps);
+                GiveXp(defenders, result.DefenderXpEach, won: false, result.LevelUps);
                 return result;
             }
         }
 
-        /// <summary>A d100 roll, 1 to 100.</summary>
-        private int RollD100() => 100 - (int)Math.Floor(Math.Min(_random.NextDouble(), 0.999999) * 100);
+        /// <summary>The bounty on <paramref name="target"/> if they're the Most Wanted, else 0.</summary>
+        public double MostWantedBountyOn(CoinAccount target, DateTime now)
+        {
+            var data = _coinService.GetAll();
+            if (data.MostWantedUserId != target.UserId || data.MostWantedSinceUtcTicks <= 0) return 0;
+            double hours = (now.Ticks - data.MostWantedSinceUtcTicks) / (double)TimeSpan.TicksPerHour;
+            return RaidRules.MostWantedBounty(hours, _totalWorth(target));
+        }
 
-        /// <summary>The chance as a whole percent, which is what the raid really uses, so the shown odds and the roll always agree.</summary>
+        /// <summary>
+        /// Called every minute: whoever is 1st on the leaderboard is the Most Wanted, and their bounty grows from when they got there.
+        /// Also pays back the old raid bounties (from before heists) to the players they were kept from, once. Returns true when anything changed.
+        /// </summary>
+        public bool UpdateMostWanted(DateTime now)
+        {
+            lock (_lock)
+            {
+                var data = _coinService.GetAll();
+                bool changed = false;
+                foreach (var account in data.Accounts.Where(a => a.Bounty > 0))
+                {
+                    DiscordBot.Models.Money.Credit(data, account, account.Bounty);
+                    account.Bounty = 0;
+                    changed = true;
+                }
+                var top = data.Accounts.Select(a => (Account: a, Worth: _totalWorth(a))).Where(x => x.Worth > 0)
+                    .OrderByDescending(x => x.Worth).Select(x => x.Account).FirstOrDefault();
+                ulong id = top?.UserId ?? 0;
+                if (id != data.MostWantedUserId)
+                {
+                    data.MostWantedUserId = id;
+                    data.MostWantedSinceUtcTicks = id == 0 ? 0 : now.Ticks;
+                    changed = true;
+                }
+                return changed;
+            }
+        }
+
+        /// <summary>The chance as a whole percent, which is what the roll really uses, so the shown odds and the roll always agree.</summary>
         public static int ChancePercent(double chance) => (int)Math.Round(chance * 100);
-
-        /// <summary>The d100 roll needed to win: a 60% chance needs 41 or more.</summary>
-        public static int NeededRoll(double chance) => 101 - ChancePercent(chance);
-
-        private void Win(RaidResult result, DateTime now)
-        {
-            var (attacker, target, check) = (result.Attacker, result.Target, result.Check);
-            double loot = check.Loot;
-            double cash = Math.Max(0, target.NetWorth);
-            var (taken, lootToDebt) = Take(target, loot);
-            result.Loot = loot = taken;
-            result.LootToDebt = lootToDebt;
-            result.BountySet = Math.Round(loot * RaidRules.BountyShare, 2);
-            DiscordBot.Models.Money.Credit(_coinService.GetAll(), attacker, result.Stake + loot - result.BountySet);
-            attacker.Bounty = Math.Round(attacker.Bounty + result.BountySet, 2);
-
-            //beating someone with a bounty on them collects it
-            result.BountyCollected = target.Bounty;
-            target.Bounty = 0;
-            DiscordBot.Models.Money.Credit(_coinService.GetAll(), attacker, result.BountyCollected);
-
-            string place = PlaceName(check);
-            AttackHistory.Record(target, attacker.UserId, attacker.Name, check.IsRevenge ? "Revenge raid" : "Raid", loot,
-                lootToDebt > 0 ? $"robbed your {place}, {Money(lootToDebt)} of it went on your debt" : $"robbed your {place}", now);
-            if (check.Property != null)
-                check.Property.RaidProtectedUntilUtcTicks = (now + RaidRules.PropertyProtection).Ticks;
-
-            attacker.Stats.RaidsWon++;
-            result.Streak = ++attacker.RaidStreak;
-            attacker.Stats.BestRaidStreak = Math.Max(attacker.Stats.BestRaidStreak, attacker.RaidStreak);
-            attacker.Stats.RaidMoneyWon += loot - result.BountySet;
-            attacker.Stats.BountiesCollected += result.BountyCollected;
-            target.Stats.DefencesLost++;
-            target.Stats.RaidMoneyLost += loot;
-            bool raidedUp = check.TargetWorth > check.AttackerWorth;
-            result.AttackerXpEach = CardLevels.RaidWinXp + (raidedUp ? CardLevels.RaidUpBonusXp : 0);
-            result.DefenderXpEach = CardLevels.DefenceLossXp;
-            GiveXp(check.Crew, result.AttackerXpEach, won: true, result.LevelUps);
-            GiveXp(check.Defenders, result.DefenderXpEach, won: false, result.LevelUps);
-        }
-
-        private void Lose(RaidResult result, DateTime now)
-        {
-            var (attacker, target, check) = (result.Attacker, result.Target, result.Check);
-            DiscordBot.Models.Money.Credit(_coinService.GetAll(), target, result.Stake);
-
-            result.BountyCollected = attacker.Bounty;
-            attacker.Bounty = 0;
-            DiscordBot.Models.Money.Credit(_coinService.GetAll(), target, result.BountyCollected);
-
-            AttackHistory.Record(target, attacker.UserId, attacker.Name, check.IsRevenge ? "Revenge raid" : "Raid",
-                -(result.Stake + result.BountyCollected), $"they tried your {PlaceName(check)} and failed, you kept their stake", now);
-            attacker.Stats.RaidsLost++;
-            attacker.RaidStreak = 0;
-            attacker.Stats.RaidMoneyLost += result.Stake;
-            target.Stats.DefencesWon++;
-            target.Stats.RaidMoneyWon += result.Stake;
-            target.Stats.BountiesCollected += result.BountyCollected;
-            result.AttackerXpEach = CardLevels.RaidLossXp;
-            result.DefenderXpEach = CardLevels.DefenceWinXp;
-            GiveXp(check.Crew, result.AttackerXpEach, won: false, result.LevelUps);
-            GiveXp(check.Defenders, result.DefenderXpEach, won: true, result.LevelUps);
-        }
-
-        /// <summary>"mansion", or "stash" for a revenge raid on cash.</summary>
-        public static string PlaceName(RaidCheck check) => check.IsStash ? "stash" : PropertyCatalog.DisplayName(check.Property.Kind).ToLower();
 
         private static void GiveXp(List<BattlePerson> cards, int xp, bool won, List<string> levelUps)
         {
@@ -343,53 +432,6 @@ namespace DiscordBot.Services
             if (account.Cards.Count == 0) return "no gang";
             var crew = GangRules.Crew(account.Cards, now);
             return crew.Count == 0 ? $"{account.Cards.Count} cards, all lying low" : $"a crew of {crew.Count} (power {RaidRules.TotalPower(crew):0})";
-        }
-
-        public static string Describe(RaidResult r) => Describe(r, Random.Shared);
-
-        /// <summary>The result as a short message: who robbed what, the roll, the money, one battle cry and the XP.</summary>
-        public static string Describe(RaidResult r, Random random)
-        {
-            var (a, t, c) = (r.Attacker, r.Target, r.Check);
-            string place = c.IsStash ? "💰 stash" : PropertyCatalog.Label(c.Property.Kind);
-            var lines = new List<string>
-            {
-                $"{(c.IsRevenge ? "🔥 **Revenge!** " : "⚔️ ")}**{a.Name}** sent a crew of {c.Crew.Count} to rob **{t.Name}**'s {place} · {Money(r.Stake)} stake",
-            };
-
-            var dice = new List<string>
-            {
-                $"🎲 Needed **{r.Needed}+** ({ChancePercent(c.Chance)}%), rolled **{r.Roll}** {(r.Won ? "✅" : "❌")}",
-                $"crew {c.AttackPower:0} vs 🔒{c.Security:0} + gang {RaidRules.TotalPower(c.Defenders):0}{(c.Guarded ? " with guards" : "")}",
-            };
-            if (c.PunchDown > 1) dice.Add($"{Pct(c.PunchDown - 1)} harder for punching down");
-            lines.Add(string.Join(" · ", dice));
-
-            var money = new List<string>();
-            if (r.Won)
-            {
-                money.Add($"💰 Took **{Money(r.Loot)}**{(r.LootToDebt > 0 ? $", {Money(r.LootToDebt)} on their debt" : "")}");
-                money.Add($"{Money(r.BountySet)} is now a bounty on {a.Name}");
-                if (r.BountyCollected > 0) money.Add($"collected the {Money(r.BountyCollected)} bounty on {t.Name}");
-                if (!c.IsStash) money.Add($"the {PlaceName(c)} is watched for {Wait(RaidRules.PropertyProtection)}");
-            }
-            else
-            {
-                money.Add($"🛡️ {t.Name} keeps the {Money(r.Stake)} stake");
-                if (r.BountyCollected > 0) money.Add($"and the {Money(r.BountyCollected)} bounty on {a.Name}");
-            }
-            lines.Add(string.Join(" · ", money));
-
-            var lead = (r.Won ? c.Crew : c.Defenders).FirstOrDefault();
-            if (lead != null)
-                lines.Add($"{lead.Emoji} **{lead.Name}**: “{GangRules.Cry(true, random)}”");
-
-            var footer = new List<string> { $"XP +{r.AttackerXpEach} each / {(c.Defenders.Count == 0 ? "no gang to defend (`.pack`)" : $"+{r.DefenderXpEach} each")}" };
-            footer.AddRange(r.LevelUps.Take(3));
-            if (r.Won && r.Streak >= 2) footer.Add($"🔥 {r.Streak} jobs in a row");
-            if (!c.IsRevenge) footer.Add($"{t.Name} can take revenge for {RaidRules.RevengeWindow.TotalHours:0}h");
-            lines.Add(string.Join(" · ", footer));
-            return string.Join("\n", lines);
         }
 
         public static string Money(double amount) => "$" + FormatHelper.GetCommaNumber(Math.Round(amount, 2));
