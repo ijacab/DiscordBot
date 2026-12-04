@@ -65,6 +65,8 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-10", "Packs are gone: a gang card drops in the active chats every 1-2 hours, and the first to press Claim gets it (one claim every 2 hours each)."),
+            new PatchNote("2026-12-10", "🏦 The Vault opens every 4-8 hours for 10 minutes: up to 10 players crack it together for a slice of the jackpot. Get caught and your stakes feed it."),
             new PatchNote("2026-12-09", "Raids are now heists: `.raid @person` and friends can join your crew. Rob their places room by room, go deeper or run, then split the bag or betray the crew."),
             new PatchNote("2026-12-09", "🎯 Most Wanted: whoever is 1st has a bounty growing 1% of their worth an hour (up to 25%), paid to the crew that robs them. The dungeon is gone; heists replace it."),
             new PatchNote("2026-12-08", "Shorting is back: `.short SYMBOL 25%` bets a stock goes down (Short/Cover buttons on every stock). Calls and puts are gone; any still open were paid out at their value."),

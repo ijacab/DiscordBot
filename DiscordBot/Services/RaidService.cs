@@ -47,18 +47,9 @@ namespace DiscordBot.Services
             Prune(member, now);
             Prune(target, now);
             if (member.UserId == target.UserId) return "You can't rob yourself, genius.";
-            if (member.Cards.Count == 0) return "You need a gang to rob anyone. Grab a card when one drops in chat.";
-            if (GangRules.Crew(member.Cards, now).Count == 0)
-            {
-                long ready = member.Cards.Min(c => c.RestedUntilUtcTicks);
-                return $"Your whole gang is lying low after the last job. The first is ready in {Wait(new DateTime(ready, DateTimeKind.Utc) - now)}.";
-            }
+            string crew = CrewRefusal(member, now);
+            if (crew != null) return crew;
             if (target.IsShielded(now)) return $"{target.Name} has a Shield running. Heists bounce off until it ends.";
-            if (member.RecentRaidUtcTicks.Count >= RaidRules.RaidsPerHour)
-            {
-                long next = member.RecentRaidUtcTicks.Min() + TimeSpan.TicksPerHour;
-                return $"You've done {RaidRules.RaidsPerHour} jobs this hour. The next one is in {Wait(new DateTime(next, DateTimeKind.Utc) - now)}.";
-            }
             if (!revenge && member.LastRaidOnUtcTicks.TryGetValue(target.UserId, out long last))
                 return $"You hit {target.Name} recently. Leave them alone for {Wait(new DateTime(last, DateTimeKind.Utc) + RaidRules.PairCooldown - now)}.";
             if (!revenge && target.HeistProtectedUntilUtcTicks > now.Ticks)
@@ -68,6 +59,48 @@ namespace DiscordBot.Services
             if (member.NetWorth < stake)
                 return $"This job needs a {Money(stake)} stake in cash (lost to {target.Name} if you're caught), and you have {Money(Math.Max(0, member.NetWorth))}.";
             return null;
+        }
+
+        /// <summary>Why <paramref name="member"/> has no crew to send right now (no gang, all resting, out of jobs this hour), or null.</summary>
+        private static string CrewRefusal(CoinAccount member, DateTime now)
+        {
+            if (member.Cards.Count == 0) return "You need a gang to rob anyone. Grab a card when one drops in chat.";
+            if (GangRules.Crew(member.Cards, now).Count == 0)
+            {
+                long ready = member.Cards.Min(c => c.RestedUntilUtcTicks);
+                return $"Your whole gang is lying low after the last job. The first is ready in {Wait(new DateTime(ready, DateTimeKind.Utc) - now)}.";
+            }
+            if (member.RecentRaidUtcTicks.Count >= RaidRules.RaidsPerHour)
+            {
+                long next = member.RecentRaidUtcTicks.Min() + TimeSpan.TicksPerHour;
+                return $"You've done {RaidRules.RaidsPerHour} jobs this hour. The next one is in {Wait(new DateTime(next, DateTimeKind.Utc) - now)}.";
+            }
+            return null;
+        }
+
+        /// <summary>Why <paramref name="member"/> can't join the Vault job, or null.</summary>
+        public string VaultRefusal(CoinAccount member, DateTime now, double stake)
+        {
+            Prune(member, now);
+            string crew = CrewRefusal(member, now);
+            if (crew != null) return crew;
+            if (member.NetWorth < stake)
+                return $"The Vault needs a {Money(stake)} stake in cash ({RaidRules.VaultStakeShare:0%} of your worth, lost to the jackpot if you're caught), and you have {Money(Math.Max(0, member.NetWorth))}.";
+            return null;
+        }
+
+        /// <summary>
+        /// The Vault, with no crew yet: <see cref="RaidRules.VaultRooms"/> rooms, each worth <see cref="RaidRules.VaultRoomJackpotShare"/> of the
+        /// jackpot now. Their security is set when the crew breaks in (it rises with the crew). Null when the jackpot is too small to bother.
+        /// </summary>
+        public HeistSession PlanVault(double jackpot)
+        {
+            double loot = Math.Floor(Math.Max(0, jackpot) * RaidRules.VaultRoomJackpotShare);
+            if (loot < 100) return null;
+            var session = new HeistSession { TargetId = 0, TargetName = "the Vault", IsVault = true, Capacity = HeistSession.VaultCrew, BagCap = loot * RaidRules.VaultRooms };
+            for (int i = 0; i < RaidRules.VaultRooms; i++)
+                session.Rooms.Add(new HeistRoom { Label = $"🏦 vault room {i + 1}", Kind = "VAULT", Security = RaidRules.VaultBaseSecurity, Loot = loot });
+            return session;
         }
 
         /// <summary>
@@ -146,10 +179,23 @@ namespace DiscordBot.Services
         {
             lock (_lock)
             {
+                if (session.IsVault)
+                {
+                    if (session.Stage != HeistStage.Planning) throw new BadInputException("Too late, they've already broken in.");
+                    if (session.IsMember(member.UserId)) throw new BadInputException("You're already in this crew.");
+                    if (session.Members.Count >= session.Capacity) throw new BadInputException($"The crew is full ({session.Capacity}).");
+                    double stake = RaidRules.VaultStake(_totalWorth(member));
+                    string vault = VaultRefusal(member, now, stake);
+                    if (vault != null) throw new BadInputException(vault);
+                    var joining = MemberFor(member, now);
+                    joining.Stake = stake;
+                    session.TryJoin(joining);
+                    return;
+                }
                 if (session.Solo) throw new BadInputException("This is a revenge job: it's theirs alone.");
                 if (session.Stage != HeistStage.Planning) throw new BadInputException("Too late, they've already broken in.");
                 if (session.IsMember(member.UserId)) throw new BadInputException("You're already in this crew.");
-                if (session.Members.Count >= HeistSession.MaxCrew) throw new BadInputException($"The crew is full ({HeistSession.MaxCrew}).");
+                if (session.Members.Count >= session.Capacity) throw new BadInputException($"The crew is full ({session.Capacity}).");
                 string refusal = HeistRefusal(member, target, now, false, session.Stake);
                 if (refusal != null) throw new BadInputException(refusal);
                 session.TryJoin(MemberFor(member, now));
@@ -169,7 +215,10 @@ namespace DiscordBot.Services
                 foreach (var account in members)
                 {
                     bool leader = account.UserId == session.LeaderId;
-                    string refusal = HeistRefusal(account, target, now, leader && session.IsRevenge, session.Stake);
+                    var member = session.Members.First(m => m.UserId == account.UserId);
+                    string refusal = session.IsVault
+                        ? VaultRefusal(account, now, session.StakeOf(member))
+                        : HeistRefusal(account, target, now, leader && session.IsRevenge, session.Stake);
                     if (refusal == null) continue;
                     if (leader) throw new BadInputException(refusal);
                     session.Members.RemoveAll(m => m.UserId == account.UserId);
@@ -182,12 +231,15 @@ namespace DiscordBot.Services
                     member.CrewCardIds = fresh.CrewCardIds;
                     member.LeadCardId = fresh.LeadCardId;
                     account.RecentRaidUtcTicks.Add(now.Ticks);
-                    account.LastRaidOnUtcTicks[target.UserId] = now.Ticks;
+                    if (target != null) account.LastRaidOnUtcTicks[target.UserId] = now.Ticks;
                     foreach (var card in account.Cards.Where(c => member.CrewCardIds.Contains(c.Id)))
                         card.RestedUntilUtcTicks = (now + GangRules.RestTime).Ticks;
                 }
                 if (session.IsRevenge)
                     members.First(a => a.UserId == session.LeaderId).RevengeTokens.RemoveAll(t => t.UserId == target.UserId);
+                if (session.IsVault)
+                    foreach (var room in session.Rooms)
+                        room.Security = RaidRules.VaultBaseSecurity + RaidRules.VaultSecurityPerMember * session.Members.Count;
                 return session.Enter(_random.NextDouble);
             }
         }
@@ -230,6 +282,7 @@ namespace DiscordBot.Services
             {
                 var result = new HeistSettlement();
                 if (session.End == HeistEnd.CalledOff || session.End == HeistEnd.None) return result;
+                if (session.IsVault) return SettleVault(session, members, result);
                 var data = _coinService.GetAll();
                 var crews = members.ToDictionary(a => a.UserId, a =>
                 {
@@ -318,6 +371,62 @@ namespace DiscordBot.Services
                 GiveXp(defenders, result.DefenderXpEach, won: false, result.LevelUps);
                 return result;
             }
+        }
+
+        /// <summary>
+        /// The Vault's money: a caught crew's stakes go into the jackpot (less any of it that was prize money, which is burned); a crew that
+        /// gets away takes the bag out of the jackpot (at most what's there), paid as prize money so it can't go back in. Caller holds the lock.
+        /// </summary>
+        private HeistSettlement SettleVault(HeistSession session, IReadOnlyList<CoinAccount> members, HeistSettlement result)
+        {
+            var data = _coinService.GetAll();
+            var crews = members.ToDictionary(a => a.UserId, a =>
+            {
+                var ids = session.Members.FirstOrDefault(m => m.UserId == a.UserId)?.CrewCardIds ?? new List<string>();
+                return a.Cards.Where(c => ids.Contains(c.Id)).ToList();
+            });
+            if (session.End == HeistEnd.Caught)
+            {
+                foreach (var account in members)
+                {
+                    var member = session.Members.FirstOrDefault(m => m.UserId == account.UserId);
+                    double stake = member == null ? session.Stake : session.StakeOf(member);
+                    DiscordBot.Models.Money.Charge(account, stake);
+                    _coinService.AddToJackpot(stake, account);
+                    result.StakesLost += stake;
+                    account.Stats.RaidsLost++;
+                    account.Stats.RaidMoneyLost += stake;
+                    account.RaidStreak = 0;
+                }
+                result.CrewXpEach = CardLevels.RaidLossXp;
+                foreach (var crew in crews.Values) GiveXp(crew, result.CrewXpEach, won: false, result.LevelUps);
+                return result;
+            }
+            if (session.GotAway)
+            {
+                result.Taken = _coinService.RemoveFromJackpot(Math.Min(session.Bag, session.BagCap));
+                var payees = session.Shares().Where(s => s.Value > 0).ToList();
+                double paidOut = 0;
+                for (int i = 0; i < payees.Count; i++)
+                {
+                    double amount = i == payees.Count - 1 ? Math.Round(result.Taken - paidOut, 2) : Math.Floor(result.Taken * payees[i].Value * 100) / 100;
+                    paidOut += amount;
+                    var payee = members.FirstOrDefault(a => a.UserId == payees[i].Key);
+                    if (payee == null || amount <= 0) continue;
+                    result.Payouts[payee.UserId] = amount;
+                    DiscordBot.Models.Money.CreditPrize(data, payee, amount);
+                    payee.Stats.RaidMoneyWon += amount;
+                }
+            }
+            foreach (var account in members)
+            {
+                account.Stats.RaidsWon++;
+                account.RaidStreak++;
+                account.Stats.BestRaidStreak = Math.Max(account.Stats.BestRaidStreak, account.RaidStreak);
+            }
+            result.CrewXpEach = CardLevels.RaidWinXp;
+            foreach (var crew in crews.Values) GiveXp(crew, result.CrewXpEach, won: true, result.LevelUps);
+            return result;
         }
 
         /// <summary>The bounty on <paramref name="target"/> if they're the Most Wanted, else 0.</summary>

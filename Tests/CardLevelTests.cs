@@ -79,17 +79,6 @@ namespace Tests
         }
 
         [Fact]
-        public void ARarity_IsWorthAboutTheTrainingItWouldTake()
-        {
-            //a legendary starts 13 power ahead of a common one, about 7 levels, which cost about $37,000 to train: so finding one is worth tens of thousands, and a street pack's cards ($1,000 each, 3% legendary) cost about that
-            double levelsAhead = (CardLevels.RarityPower(CardRarity.Legendary) - CardLevels.RarityPower(CardRarity.Common)) / CardLevels.PowerPerLevel;
-            double trainingCost = Enumerable.Range(0, (int)Math.Round(levelsAhead)).Sum(CardLevels.FullLevelCost);
-            Assert.InRange(trainingCost, 25_000, 50_000);
-            var street = GangRules.Pack(PackKind.Street);
-            Assert.InRange(street.MinPrice / street.Cards / CardTraits.LegendaryChance, 25_000, 50_000);
-        }
-
-        [Fact]
         public async System.Threading.Tasks.Task NewSeason_ClearsTheWholeGang_LikeEverythingElse()
         {
             var coins = new CoinService(new LocalFileService(), new AppSettings { PrestigeDisabled = true });

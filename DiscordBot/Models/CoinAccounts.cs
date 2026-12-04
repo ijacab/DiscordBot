@@ -152,6 +152,9 @@ namespace DiscordBot.Models
         /// <summary>Set when a crash ends, so stocks take their new level as their base on the next tick.</summary>
         public bool CrisisResetPending { get; set; }
         /// <summary>Who is 1st on the leaderboard now (the Most Wanted, with a bounty on their head), and since when (UTC ticks); 0 for nobody.</summary>
+        /// <summary>When the next card drop is due (UTC ticks), and the next Vault (<c>CardDrops</c>, <c>HeistManager</c>); 0 means set one.</summary>
+        public long NextCardDropUtcTicks { get; set; }
+        public long NextVaultUtcTicks { get; set; }
         public ulong MostWantedUserId { get; set; }
         public long MostWantedSinceUtcTicks { get; set; }
         /// <summary>The market event that is on (<see cref="MarketEvents"/>), 0 for none. Ids are saved, so they are never reused.</summary>
@@ -214,7 +217,8 @@ namespace DiscordBot.Models
             public string GlitchVoteDate { get; set; }
             public int GlitchVotesToday { get; set; }
             public string LastGambleDate { get; set; } //yyyyMMdd (UTC) of the most recent resolved gamble
-            public string LastFreePullDate { get; set; } //yyyyMMdd (UTC) of the day the free daily street pack was opened
+            /// <summary>When this player last claimed a card drop (UTC ticks): one claim per <c>CardDrops.ClaimCooldown</c>.</summary>
+            public long LastCardClaimUtcTicks { get; set; }
             /// <summary>The UTC hour (hours since 1970) of the player's last jackpot roll, and how many they've used in it. See <see cref="Managers.BetManager.TryUseJackpotRoll"/>.</summary>
             public long JackpotRollHour { get; set; }
             public int JackpotRollsThisHour { get; set; }

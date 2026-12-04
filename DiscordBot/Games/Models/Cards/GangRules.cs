@@ -5,32 +5,8 @@ using System.Linq;
 
 namespace DiscordBot.Games.Models.Cards
 {
-    public enum PackKind
-    {
-        Street,
-        Crew,
-        Kingpin,
-    }
-
-    /// <summary>A card pack: how many cards, what it costs, and what it promises.</summary>
-    public sealed class PackType
-    {
-        public PackKind Kind { get; init; }
-        public string Name { get; init; }
-        public string Emoji { get; init; }
-        public int Cards { get; init; }
-        /// <summary>The least a pack ever costs (what it cost before prices followed net worth).</summary>
-        public double MinPrice { get; init; }
-        /// <summary>The share of the buyer's total net worth it costs, when that's more than <see cref="MinPrice"/>.</summary>
-        public double Share { get; init; }
-        /// <summary>One card in the pack is at least this rare.</summary>
-        public CardRarity Guaranteed { get; init; }
-        /// <summary>Legendary is this many times as likely in this pack.</summary>
-        public double LegendaryBoost { get; init; } = 1;
-    }
-
     /// <summary>
-    /// A player's gang: many cards (<see cref="MaxCards"/>), opened in packs, fused up a rarity or scrapped for XP. A raid sends the
+    /// A player's gang: many cards (<see cref="MaxCards"/>), claimed from card drops in chat, fused up a rarity or scrapped for XP. A heist sends the
     /// best <see cref="CrewSize"/> cards that aren't lying low, and the best <see cref="CrewSize"/> always defend.
     /// </summary>
     public static class GangRules
@@ -46,40 +22,9 @@ namespace DiscordBot.Games.Models.Cards
         /// <summary>Scrapping a card gives this much XP per level it had, on top of its rarity's (<see cref="ScrapXp"/>).</summary>
         public const int ScrapXpPerLevel = 25;
         /// <summary>
-        /// XP a scrapped card gives by rarity (Common, Rare, Epic, Legendary, Glitched). Kept low on purpose: a street pack scrapped must never buy
-        /// XP cheaper than `.train` does at level 0 (<c>GangTests.Scrapping_NeverBeatsTraining</c>), or nobody would train.
+        /// XP a scrapped card gives by rarity (Common, Rare, Epic, Legendary, Glitched). Kept low on purpose, so training stays the main way to level up.
         /// </summary>
         public static readonly int[] ScrapXpByRarity = { 10, 25, 60, 150, 300 };
-
-        public static readonly IReadOnlyList<PackType> Packs = new List<PackType>
-        {
-            new PackType { Kind = PackKind.Street, Name = "Street pack", Emoji = "📦", Cards = 3, MinPrice = 3_000, Share = 0.02, Guaranteed = CardRarity.Common },
-            new PackType { Kind = PackKind.Crew, Name = "Crew pack", Emoji = "🎁", Cards = 5, MinPrice = 15_000, Share = 0.10, Guaranteed = CardRarity.Rare },
-            new PackType { Kind = PackKind.Kingpin, Name = "Kingpin pack", Emoji = "💼", Cards = 5, MinPrice = 150_000, Share = 0.33, Guaranteed = CardRarity.Epic, LegendaryBoost = 2 },
-        };
-
-        /// <summary>What a pack costs someone worth <paramref name="totalWorth"/>: its share of that, never less than its minimum. Whole dollars.</summary>
-        public static double PriceFor(PackType pack, double totalWorth) =>
-            !double.IsFinite(totalWorth) ? pack.MinPrice : Math.Ceiling(Math.Round(Math.Max(pack.MinPrice, pack.Share * Math.Max(0, totalWorth)), 2));
-
-        public static PackType Pack(PackKind kind) => Packs.First(p => p.Kind == kind);
-
-        /// <summary>The pack a word names ("street", "crew", "kingpin", or the first letter), or null.</summary>
-        public static PackType FindPack(string word)
-        {
-            string w = (word ?? "").Trim().ToLowerInvariant();
-            if (w.Length == 0) return null;
-            return Packs.FirstOrDefault(p => p.Kind.ToString().ToLowerInvariant() == w || p.Kind.ToString().ToLowerInvariant().StartsWith(w));
-        }
-
-        /// <summary>The cards in a pack: each rolled normally, and the last one raised to the pack's guarantee if it fell short.</summary>
-        public static List<BattlePerson> Open(PackType pack, Random random)
-        {
-            var cards = new List<BattlePerson>();
-            for (int i = 0; i < pack.Cards; i++)
-                cards.Add(BattlePerson.Pull(random, i == pack.Cards - 1 && cards.All(c => c.Rarity < pack.Guaranteed) ? pack.Guaranteed : CardRarity.Common, pack.LegendaryBoost));
-            return cards;
-        }
 
         public static string RarityEmoji(CardRarity rarity) =>
             rarity == CardRarity.Glitched ? "🌀" : rarity == CardRarity.Legendary ? "🟨" : rarity == CardRarity.Epic ? "🟪" : rarity == CardRarity.Rare ? "🟦" : "⬜";
@@ -99,7 +44,7 @@ namespace DiscordBot.Games.Models.Cards
         public static BattlePerson At(IList<BattlePerson> cards, int number)
         {
             var ordered = Ordered(cards);
-            if (ordered.Count == 0) throw new BadInputException("You don't have a gang yet. `.pack` opens a street pack (the first each day is free).");
+            if (ordered.Count == 0) throw new BadInputException("You don't have a gang yet. Claim a card when one drops in chat.");
             if (number < 1 || number > ordered.Count) throw new BadInputException($"There's no card #{number}. You have {ordered.Count}; `.gang` numbers them.");
             return ordered[number - 1];
         }

@@ -284,8 +284,105 @@ namespace Tests
 
             var revenge = raids.PlanHeist(target, robber, Now.AddMinutes(5)); //the robber owns no property
             Assert.True(revenge.IsRevenge && revenge.Solo);
+            Assert.Equal(target.UserId, Assert.Single(revenge.Members).UserId); //the avenger leads it alone
             Assert.Equal("STASH", Assert.Single(revenge.Rooms).Kind);
             Assert.Equal(settled.Taken, revenge.Rooms[0].Loot, 0);
+        }
+
+        // ---- the Vault
+
+        private static double TotalWithJackpot(CoinService coins) => Total(coins) + coins.JackpotPool;
+
+        private static (CoinService Coins, RaidService Raids, List<CoinAccount> Crew) VaultSetup(int robbers, double jackpot, params double[] rolls)
+        {
+            var (coins, raids, crew, _) = Setup(robbers, new PropertyKind[0], rolls);
+            coins.GetAll().JackpotCap = double.PositiveInfinity;
+            coins.GetAll().JackpotPool = jackpot;
+            foreach (var a in crew) a.PrizeMoney = 0;
+            return (coins, raids, crew);
+        }
+
+        [Fact]
+        public void TheVault_HasFiveRoomsWorthAShareOfTheJackpotEach_AndNeedsAJackpot()
+        {
+            var (_, raids, _) = VaultSetup(1, 1_000_000);
+            var s = raids.PlanVault(1_000_000);
+            Assert.True(s.IsVault);
+            Assert.Equal(RaidRules.VaultRooms, s.Rooms.Count);
+            Assert.All(s.Rooms, r => Assert.Equal(1_000_000 * RaidRules.VaultRoomJackpotShare, r.Loot, 2));
+            Assert.Equal(HeistSession.VaultCrew, s.Capacity);
+            Assert.Null(raids.PlanVault(100)); //not worth robbing
+        }
+
+        [Fact]
+        public void JoiningTheVault_StakesAShareOfYourWorth_AndNeedsAGang()
+        {
+            var (_, raids, crew) = VaultSetup(2, 1_000_000);
+            var s = raids.PlanVault(1_000_000);
+            raids.JoinHeist(s, crew[0], null, Now);
+            Assert.Equal(RaidRules.VaultStake(50_000), s.Members[0].Stake);
+            Assert.Equal(RaidRules.VaultMinStake, RaidRules.VaultStake(10_000));
+            crew[1].Cards.Clear();
+            Assert.Throws<BadInputException>(() => raids.JoinHeist(s, crew[1], null, Now));
+        }
+
+        [Fact]
+        public void ACaughtVaultCrew_FeedsItsStakesToTheJackpot()
+        {
+            var (coins, raids, crew) = VaultSetup(2, 1_000_000, 0.99);
+            double before = TotalWithJackpot(coins);
+            var s = raids.PlanVault(coins.JackpotPool);
+            raids.JoinHeist(s, crew[0], null, Now);
+            raids.JoinHeist(s, crew[1], null, Now);
+            raids.BreakIn(s, crew, null, Now);
+            var settled = raids.SettleHeist(s, crew, null, Now);
+
+            Assert.Equal(HeistEnd.Caught, s.End);
+            Assert.Equal(1_000_000 + settled.StakesLost, coins.JackpotPool, 2);
+            Assert.Equal(before, TotalWithJackpot(coins), 2);
+        }
+
+        [Fact]
+        public void ACrewThatCracksTheVault_TakesTheBagOutOfTheJackpot_AsPrizeMoney()
+        {
+            var (coins, raids, crew) = VaultSetup(2, 1_000_000, 0.0);
+            double before = TotalWithJackpot(coins);
+            var s = raids.PlanVault(coins.JackpotPool);
+            raids.JoinHeist(s, crew[0], null, Now);
+            raids.JoinHeist(s, crew[1], null, Now);
+            raids.BreakIn(s, crew, null, Now);
+            s.Run();
+            s.Finish(); //nobody chose: they split
+            var settled = raids.SettleHeist(s, crew, null, Now);
+
+            Assert.Equal(s.Rooms[0].Loot, settled.Taken, 2);
+            Assert.Equal(1_000_000 - settled.Taken, coins.JackpotPool, 2);
+            Assert.All(crew, a => Assert.Equal(settled.Taken / 2, a.PrizeMoney, 2)); //jackpot money can't go back in
+            Assert.Equal(before, TotalWithJackpot(coins), 2);
+            Assert.True(s.Rooms[0].Security > RaidRules.VaultBaseSecurity); //it rose with the crew
+        }
+
+        // ---- card drops
+
+        [Fact]
+        public void CardDrops_ComeEveryOneToTwoHours()
+        {
+            Assert.Equal(CardDrops.MinGap, CardDrops.NextGap(0));
+            Assert.Equal(CardDrops.MaxGap, CardDrops.NextGap(1));
+            Assert.InRange(CardDrops.NextGap(0.5), CardDrops.MinGap, CardDrops.MaxGap);
+        }
+
+        [Fact]
+        public void ClaimingADrop_IsRefusedWithAFullGang_OrTooSoonAfterTheLast()
+        {
+            var account = new CoinAccount { UserId = 1, Name = "a" };
+            Assert.Null(CardDrops.ClaimRefusal(account, Now));
+            account.LastCardClaimUtcTicks = Now.AddMinutes(-30).Ticks;
+            Assert.NotNull(CardDrops.ClaimRefusal(account, Now));
+            Assert.Null(CardDrops.ClaimRefusal(account, Now.Add(CardDrops.ClaimCooldown)));
+            account.LastCardClaimUtcTicks = 0;
+            account.Cards.AddRange(Gang(GangRules.MaxCards));
+            Assert.NotNull(CardDrops.ClaimRefusal(account, Now));
         }
     }
 }

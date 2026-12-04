@@ -49,6 +49,22 @@ namespace DiscordBot.Models
         /// <summary>A player robbed successfully can't be robbed again for this long (revenge ignores it).</summary>
         public static readonly TimeSpan PropertyProtection = TimeSpan.FromHours(8);
 
+        //the Vault: a heist on the house, open to everyone every few hours, whose loot comes out of the jackpot
+        public static readonly TimeSpan VaultMinGap = TimeSpan.FromHours(4);
+        public static readonly TimeSpan VaultMaxGap = TimeSpan.FromHours(8);
+        public static readonly TimeSpan VaultPlanningTime = TimeSpan.FromMinutes(10);
+        public const int VaultRooms = 5;
+        /// <summary>Each vault room adds this share of the jackpot to the bag.</summary>
+        public const double VaultRoomJackpotShare = 0.06;
+        /// <summary>A vault room's security is this plus <see cref="VaultSecurityPerMember"/> for each member, so a bigger crew isn't a sure thing.</summary>
+        public const double VaultBaseSecurity = 150;
+        public const double VaultSecurityPerMember = 60;
+        /// <summary>Each member stakes this share of their worth, at least <see cref="VaultMinStake"/>; a caught crew's stakes go into the jackpot.</summary>
+        public const double VaultStakeShare = 0.02;
+        public const double VaultMinStake = 1_000;
+
+        public static double VaultStake(double worth) => Math.Max(VaultMinStake, Math.Ceiling(Math.Max(0, worth) * VaultStakeShare));
+
         /// <summary>The Most Wanted (1st place) has a bounty of this share of their worth for every hour at the top...</summary>
         public const double MostWantedBountyPerHour = 0.01;
         /// <summary>...up to this share.</summary>

@@ -42,20 +42,6 @@ namespace Tests
         }
 
         [Fact]
-        public void Packs_HaveTheirSize_AndKeepTheirGuarantee()
-        {
-            var random = new Random(3);
-            foreach (var pack in GangRules.Packs)
-                for (int i = 0; i < 300; i++)
-                {
-                    var cards = GangRules.Open(pack, random);
-                    Assert.Equal(pack.Cards, cards.Count);
-                    Assert.Contains(cards, c => c.Rarity >= pack.Guaranteed);
-                    Assert.Equal(cards.Count, cards.Select(c => c.Id).Distinct().Count());
-                }
-        }
-
-        [Fact]
         public void Kingpin_DoublesTheLegendaryChance()
         {
             var random = new Random(7);
@@ -63,15 +49,6 @@ namespace Tests
             int boosted = Enumerable.Range(0, 20_000).Count(_ => CardTraits.RollRarity(random, 2) == CardRarity.Legendary);
             Assert.InRange(plain / 20_000.0, 0.025, 0.035);
             Assert.InRange(boosted / 20_000.0, 0.05, 0.07);
-        }
-
-        [Fact]
-        public void FindPack_ReadsNamesAndFirstLetters()
-        {
-            Assert.Equal(PackKind.Kingpin, GangRules.FindPack("kingpin").Kind);
-            Assert.Equal(PackKind.Crew, GangRules.FindPack("C").Kind);
-            Assert.Equal(PackKind.Street, GangRules.FindPack("street").Kind);
-            Assert.Null(GangRules.FindPack("mega"));
         }
 
         [Fact]
@@ -112,22 +89,6 @@ namespace Tests
         {
             Assert.Equal(GangRules.ScrapXpByRarity[0], GangRules.ScrapXp(RaidTests.AverageCard(0)));
             Assert.Equal(GangRules.ScrapXpByRarity[3] + 10 * GangRules.ScrapXpPerLevel, GangRules.ScrapXp(RaidTests.AverageCard(10, CardRarity.Legendary)));
-        }
-
-        [Fact]
-        public void Scrapping_NeverBeatsTraining()
-        {
-            //what a scrapped card gives on average, against what `.train` charges per XP at its cheapest (level 0)
-            double averageXp = CardTraits.LegendaryChance * GangRules.ScrapXpByRarity[3] + CardTraits.EpicChance * GangRules.ScrapXpByRarity[2]
-                + CardTraits.RareChance * GangRules.ScrapXpByRarity[1] + (1 - CardTraits.LegendaryChance - CardTraits.EpicChance - CardTraits.RareChance) * GangRules.ScrapXpByRarity[0];
-            double cheapestTraining = CardLevels.FullLevelCost(0) / CardLevels.XpToNext(0);
-            foreach (var pack in GangRules.Packs)
-            {
-                double xp = pack.Cards * averageXp * (pack.LegendaryBoost > 1 ? 1.5 : 1.2) + CardLevels.PullXp; //guarantees lift it a bit
-                Assert.True(pack.MinPrice / xp > cheapestTraining, $"a {pack.Name} scrapped buys XP at ${pack.MinPrice / xp:0.##} each");
-            }
-            //and scrapping a trained card gives back far less than its training cost
-            Assert.True(GangRules.ScrapXpPerLevel * 2 < CardLevels.XpToNext(0)); //under half of even the cheapest level
         }
 
         [Fact]
@@ -221,46 +182,6 @@ namespace Tests
         }
 
         [Fact]
-        public void APack_IsRefusedPastFifteenCards()
-        {
-            Assert.Equal(15, GangRules.MaxCards);
-            var account = new CoinAccount { UserId = 1, Name = "a", NetWorth = 1e9 };
-            account.Cards.AddRange(Enumerable.Range(0, 12).Select(_ => RaidTests.AverageCard(0)));
-            DiscordBot.Managers.CommandManager.PackRefusal(account, GangRules.Pack(PackKind.Street), "20261127", 3_000); //12 + 3 fits
-            Assert.Throws<BadInputException>(() => DiscordBot.Managers.CommandManager.PackRefusal(account, GangRules.Pack(PackKind.Crew), "20261127", 15_000));
-            account.Cards.AddRange(Enumerable.Range(0, 10).Select(_ => RaidTests.AverageCard(0))); //an old gang of 22 keeps its cards
-            Assert.Throws<BadInputException>(() => DiscordBot.Managers.CommandManager.PackRefusal(account, GangRules.Pack(PackKind.Street), "20261127", 3_000));
-        }
-
-        [Fact]
-        public void PacksCost_AShareOfNetWorth_NeverBelowTheirMinimum()
-        {
-            var street = GangRules.Pack(PackKind.Street);
-            var crew = GangRules.Pack(PackKind.Crew);
-            var kingpin = GangRules.Pack(PackKind.Kingpin);
-            Assert.Equal(new[] { 3_000.0, 15_000.0, 150_000.0 }, new[] { street, crew, kingpin }.Select(p => GangRules.PriceFor(p, 10_000)));
-            Assert.Equal(new[] { 3_000.0, 15_000.0, 150_000.0 }, new[] { street, crew, kingpin }.Select(p => GangRules.PriceFor(p, -5_000)));
-            Assert.Equal(new[] { 200_000.0, 1_000_000.0, 3_300_000.0 }, new[] { street, crew, kingpin }.Select(p => GangRules.PriceFor(p, 10_000_000)));
-            Assert.Equal(1_000_001, GangRules.PriceFor(crew, 10_000_001 - 0.5)); //rounded up to a whole dollar
-            Assert.Equal(3_300_000, GangRules.PriceFor(kingpin, 10_000_000.0000001)); //float noise doesn't add a dollar
-            Assert.Equal(150_000, GangRules.PriceFor(kingpin, double.NaN));
-        }
-
-        [Fact]
-        public void APack_NeedsCashForItsPrice_AndTheFreeOneNeedsNone()
-        {
-            var account = new CoinAccount { UserId = 1, Name = "a", NetWorth = 50_000 };
-            var kingpin = GangRules.Pack(PackKind.Kingpin);
-            DiscordBot.Managers.CommandManager.PackRefusal(account, kingpin, "20261127", 50_000);
-            var ex = Assert.Throws<BadInputException>(() => DiscordBot.Managers.CommandManager.PackRefusal(account, kingpin, "20261127", 50_001));
-            Assert.Contains("33%", ex.Message);
-            account.NetWorth = 0;
-            DiscordBot.Managers.CommandManager.PackRefusal(account, GangRules.Pack(PackKind.Street), "20261127", 999_999); //the daily one is free
-            account.LastFreePullDate = "20261127";
-            Assert.Throws<BadInputException>(() => DiscordBot.Managers.CommandManager.PackRefusal(account, GangRules.Pack(PackKind.Street), "20261127", 3_000));
-        }
-
-        [Fact]
         public void TheGangPicture_DrawsAFullGangNumbered()
         {
             var cards = Enumerable.Range(0, GangRules.MaxCards).Select(i => RaidTests.AverageCard(i, (CardRarity)(i % 5), foil: i % 4 == 0)).ToList();
@@ -269,14 +190,6 @@ namespace Tests
             Assert.True(image.Width < 900 && image.Height < 800);
             using var one = RaidRenderer.RenderGrid(cards.Take(1).ToList(), 5, numbered: true);
             Assert.True(one.Length > 0);
-        }
-
-        [Fact]
-        public void PackPicture_Draws()
-        {
-            var cards = GangRules.Open(GangRules.Pack(PackKind.Crew), new Random(2));
-            using var picture = RaidRenderer.RenderStrip(cards);
-            Assert.True(picture.Length > 0);
         }
     }
 }

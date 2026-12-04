@@ -1,4 +1,4 @@
-using Discord;
+﻿using Discord;
 using DiscordBot.Games.Models.Heist;
 using DiscordBot.Models;
 using DiscordBot.Services;
@@ -21,7 +21,7 @@ namespace DiscordBot.Games
 
         public static string Title(HeistSession s)
         {
-            string job = s.IsRevenge ? "🔥 Revenge job" : "🕵️ Heist";
+            string job = s.IsVault ? "🏦 Vault job" : s.IsRevenge ? "🔥 Revenge job" : "🕵️ Heist";
             switch (s.Stage)
             {
                 case HeistStage.Planning: return $"{job} on {s.TargetName}: planning";
@@ -45,14 +45,22 @@ namespace DiscordBot.Games
         public static string Text(HeistSession s, TimeSpan timeLeft, RaidService.HeistSettlement settled = null)
         {
             var lines = new List<string>();
-            lines.Add($"**Crew** ({s.Members.Count}/{(s.Solo ? 1 : HeistSession.MaxCrew)}): " +
+            lines.Add($"**Crew** ({s.Members.Count}/{(s.Solo ? 1 : s.Capacity)}): " + (s.Members.Count == 0 ? "nobody yet" : "") +
                 string.Join(", ", s.Members.Select((m, i) => $"{(i == 0 ? "👑 " : "")}{m.Name} ({m.Power:0})")) + $" · power **{s.AttackPower:0}**" +
                 (s.IsRevenge ? $" (🔥 +{RaidRules.RevengeBonus:0%})" : ""));
+            if (s.IsVault)
+            {
+                lines.Add($"**The Vault**: {s.Rooms.Count} rooms, each worth **{M(s.Rooms[0].Loot)}** of the jackpot · security {RaidRules.VaultBaseSecurity:0} + {RaidRules.VaultSecurityPerMember:0} per member, harder deeper in");
+                lines.Add($"Stake: {RaidRules.VaultStakeShare:0%} of your worth (at least {M(RaidRules.VaultMinStake)}), into the jackpot if you're caught. What you take is jackpot money: it can't go back in.");
+            }
+            else
+            {
             lines.Add($"**{s.TargetName}**: {s.Rooms.Count} room{(s.Rooms.Count == 1 ? "" : "s")} to rob · gang {s.DefenderPower:0}" +
                 (s.Guarded ? $" · 💂 guards x{RaidRules.GuardsMultiplier:0.#}" : "") +
                 (s.PunchDown > 1 ? $" · {RaidService.Pct(s.PunchDown - 1)} harder (you're richer)" : "") +
                 (s.Bounty > 0 ? $" · 🎯 Most Wanted: **{M(s.Bounty)}** bounty on top" : ""));
             lines.Add($"Stake **{M(s.Stake)}** each, lost to {s.TargetName} if you're caught. The bag can hold up to {M(s.BagCap)}.");
+            }
 
             if (s.Rolls.Count > 0)
             {
@@ -69,6 +77,10 @@ namespace DiscordBot.Games
             lines.Add("");
             switch (s.Stage)
             {
+                case HeistStage.Planning when s.IsVault:
+                    lines.Add($"Anyone with a gang can **join** (up to {s.Capacity}). The first to join leads: they can break in early. It breaks in by itself in {Wait(timeLeft)}" +
+                        (s.Members.Count > 0 ? $"; room 1 is about **{Pct(RaidRules.WinChance(s.AttackPower, RaidRules.VaultBaseSecurity + RaidRules.VaultSecurityPerMember * s.Members.Count))}** with this crew." : "."));
+                    break;
                 case HeistStage.Planning:
                     lines.Add(s.Solo
                         ? $"👑 {s.LeaderName}, break in when ready ({Wait(timeLeft)}, then it goes anyway)."
@@ -99,12 +111,21 @@ namespace DiscordBot.Games
                 case HeistEnd.CalledOff:
                     return "The job was called off. Nothing happened.";
                 case HeistEnd.Caught:
-                    return $"🚓 **Caught!** The bag is dropped and {s.TargetName} keeps {M(settled?.StakesLost ?? s.Stake * s.Members.Count)} in stakes.";
+                    return s.IsVault
+                        ? $"🚓 **Caught!** The bag is dropped and {M(settled?.StakesLost ?? 0)} in stakes goes into the jackpot."
+                        : $"🚓 **Caught!** The bag is dropped and {s.TargetName} keeps {M(settled?.StakesLost ?? s.Stake * s.Members.Count)} in stakes.";
                 case HeistEnd.Fought:
                     return $"🔪 **{string.Join(" and ", s.Betrayers.Select(b => b.Name))} all tried to betray the crew.** They fought over the bag in the van and dropped it. Nobody gets anything.";
                 default:
                     if (settled == null) return "";
                     var paid = string.Join(", ", settled.Payouts.Where(p => p.Value > 0).Select(p => $"{s.Members.FirstOrDefault(m => m.UserId == p.Key)?.Name} {M(p.Value)}"));
+                    if (s.IsVault)
+                    {
+                        string vaultTook = $"Took **{M(settled.Taken)}** out of the jackpot.";
+                        return s.End == HeistEnd.Betrayed
+                            ? $"🔪 **{s.Betrayers.Single().Name} betrayed the crew** and drove off with everything. {vaultTook} {paid}."
+                            : $"🎉 **Cracked the Vault!** {vaultTook} Shared: {paid}.";
+                    }
                     string took = $"Took **{M(settled.Taken + settled.BountyTaken)}** from {s.TargetName}" +
                         (settled.BountyTaken > 0 ? $" (🎯 {M(settled.BountyTaken)} of it the Most Wanted bounty)" : "") +
                         (settled.ToDebt > 0 ? $", {M(settled.ToDebt)} of it on their debt" : "") + ".";
@@ -121,10 +142,10 @@ namespace DiscordBot.Games
             switch (s.Stage)
             {
                 case HeistStage.Planning:
-                    if (!s.Solo && s.Members.Count < HeistSession.MaxCrew)
+                    if (!s.Solo && s.Members.Count < s.Capacity)
                         builder.WithButton("Join crew", Id("join", s), ButtonStyle.Success);
                     builder.WithButton("Break in", Id("go", s), ButtonStyle.Danger);
-                    builder.WithButton("Call off", Id("cancel", s), ButtonStyle.Secondary);
+                    if (!s.IsVault) builder.WithButton("Call off", Id("cancel", s), ButtonStyle.Secondary);
                     break;
                 case HeistStage.Deciding:
                     builder.WithButton($"Grab {M(s.Bag)} and run", Id("run", s), ButtonStyle.Success);

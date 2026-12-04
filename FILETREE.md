@@ -25,7 +25,8 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CommandManager_Economy.cs  leaderboard, net worth graphs, .donate, .jackpot, .stats
     CommandManager_Seasons.cs  .seasons: archived seasons (list, leaderboard, a player's stats)
     CommandManager_PowerUps.cs .pu: power-ups, catalog, using one
-    CommandManager_Cards.cs    gangs: .pack (.cardpull), .gang (.card), .train, .fuse, .scrap and their buttons
+    CommandManager_Cards.cs    gangs: .gang (.card), .train, .fuse, .scrap and their buttons
+    CommandManager_CardDrops.cs  card drops in the active chats (first to Claim gets it) and the Vault timer
     CommandManager_Attacks.cs  .attacks: recap of the latest attacks on you
     CommandManager_Suggest.cs  .sug/.suggest: master suggestions list
     CommandManager_ConvoSettings.cs  .convoset: change `.convo` randomness live (ConvoSettings, convo_settings.json)
@@ -61,7 +62,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
       GameContext.cs             who acts and where (from a typed command or a button click)
       Card.cs CardDeck.cs DiceRoller.cs RouletteBet.cs
       Heist/HeistSession.cs    heist rules (pure): crew, rooms, depth, bag, caught/escaped, split or betray
-      Cards/                   BattlePerson (rarity + level, foil bonus = Power), GangRules (packs, crew, fuse, scrap, battle cries), CardNamer, CardTraits (rarity/foil rolls), CardLevels (power, XP, training)
+      Cards/                   BattlePerson (rarity + level, foil bonus = Power), GangRules (crew, fuse, scrap, battle cries), CardDrops (drop timing and claim rules), CardNamer, CardTraits (rarity/foil rolls), CardLevels (power, XP, training)
   Services/
     SeasonArchive.cs           reads and writes the leaderboard_season<N>.json archives (worth, ranking, summaries)
     CoinService.cs             accounts, interest, leaderboard, top account
@@ -122,7 +123,7 @@ Common/                        shared net10.0 lib
 
 WebAlerter/                    StrawmanChecker.cs, Models/StrawmanTrade.cs
 
-Tests/                         xunit: HeistTests, ShortTests, JackpotPrizeTests, MarketEventTests, JackpotCapTests, SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
+Tests/                         xunit: HeistTests (heists, the Vault, card drops), ShortTests, JackpotPrizeTests, MarketEventTests, JackpotCapTests, SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
 ```
 
 ## Where to look

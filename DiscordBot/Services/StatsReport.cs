@@ -292,7 +292,7 @@ namespace DiscordBot.Services
                 .Row("Paid out (cash-outs and refunds)", M(s.DungeonPayouts))
                 .Row("Buy-ins lost", M(s.DungeonBuyInsLost));
             var best = DiscordBot.Games.Models.Cards.GangRules.Ordered(a.Cards).FirstOrDefault();
-            page.Row("Gang", best == null ? "none (`.pack`)" : $"{a.Cards.Count} cards, best {best.Name} (level {best.Level}, power {best.Power:0})");
+            page.Row("Gang", best == null ? "none (claim a card drop)" : $"{a.Cards.Count} cards, best {best.Name} (level {best.Level}, power {best.Power:0})");
             page.Heading("Raids");
             if (s.RaidsWon + s.RaidsLost + s.DefencesWon + s.DefencesLost == 0 && s.CardTrainingSpent == 0)
                 page.Line("No raids yet (`.raid`).");

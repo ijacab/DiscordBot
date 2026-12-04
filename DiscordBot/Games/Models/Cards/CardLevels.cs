@@ -17,8 +17,6 @@ namespace DiscordBot.Games.Models.Cards
         public const int DefenceWinXp = 40;
         public const int RaidLossXp = 15;
         public const int DefenceLossXp = 10;
-        /// <summary>Every pack opened gives this much XP to your strongest card.</summary>
-        public const int PullXp = 25;
 
         /// <summary>A whole level from 0 costs this; each level after costs <see cref="TrainGrowth"/> times the one before.</summary>
         public const double TrainBaseCost = 2000;

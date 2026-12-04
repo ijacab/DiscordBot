@@ -1,4 +1,4 @@
-using DiscordBot.Models;
+﻿using DiscordBot.Models;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,6 +41,8 @@ namespace DiscordBot.Games.Models.Heist
         public List<string> CrewCardIds { get; set; } = new List<string>();
         /// <summary>The crew's lead card, for the picture.</summary>
         public string LeadCardId { get; set; }
+        /// <summary>What they put up (lost if the crew is caught). 0 means the heist's <see cref="HeistSession.Stake"/>.</summary>
+        public double Stake { get; set; }
         /// <summary>Their choice at the getaway: null while undecided (counts as splitting).</summary>
         public bool? Betrays { get; set; }
     }
@@ -105,6 +107,14 @@ namespace DiscordBot.Games.Models.Heist
         public double Bounty { get; set; }
         /// <summary>Others can't join (a revenge heist is the leader's own).</summary>
         public bool Solo { get; set; }
+        /// <summary>The Vault: a house target whose loot comes out of the jackpot, open to everyone (<see cref="Services.RaidService.PlanVault"/>).</summary>
+        public bool IsVault { get; set; }
+        /// <summary>The most members (<see cref="MaxCrew"/> for a player, <see cref="VaultCrew"/> for the Vault).</summary>
+        public int Capacity { get; set; } = MaxCrew;
+        public const int VaultCrew = 10;
+
+        /// <summary>What <paramref name="member"/> stands to lose if the crew is caught.</summary>
+        public double StakeOf(HeistMember member) => member.Stake > 0 ? member.Stake : Stake;
 
         public HeistStage Stage { get; set; } = HeistStage.Planning;
         public HeistEnd End { get; set; } = HeistEnd.None;
@@ -128,7 +138,7 @@ namespace DiscordBot.Games.Models.Heist
         /// <summary>Adds a member. False (and nothing changes) when they can't join now.</summary>
         public bool TryJoin(HeistMember member)
         {
-            if (Stage != HeistStage.Planning || Solo || Members.Count >= MaxCrew || IsMember(member.UserId) || member.UserId == TargetId) return false;
+            if (Stage != HeistStage.Planning || (Solo && Members.Count > 0) || Members.Count >= Capacity || IsMember(member.UserId) || (!IsVault && member.UserId == TargetId)) return false;
             Members.Add(member);
             return true;
         }

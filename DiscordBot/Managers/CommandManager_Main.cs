@@ -53,7 +53,7 @@ namespace DiscordBot.Managers
         private static readonly HashSet<string> _moneyCommands = new HashSet<string>
         {
             "roulette", "r", "blackjack", "bj", "duckrace", "duck", "slots", "slot", "crash",
-            "buy", "sell", "short", "cover", "donate", "cardpull", "pack", "buyproperty", "sellproperty", "raid", "train", "guards"
+            "buy", "sell", "short", "cover", "donate", "buyproperty", "sellproperty", "raid", "train", "guards"
         };
 
         private bool _patchNotesChecked;
@@ -143,7 +143,7 @@ namespace DiscordBot.Managers
                 new Command("time", Time) { Syntax = "`.time utc`" },
                 new Command("img", ImageSearch) { Description = "Searches DuckDuckGo for a random image related to a given search query", Hidden = true },
                 new Command("dbz", ImageSearchDbz) { Description = "Gets a DBZ image" },
-                new Command("pack", OpenPackCommand) { Description = $"Opens a pack of gang cards: a street pack ({GangRules.Pack(PackKind.Street).Cards} cards, {GangRules.Pack(PackKind.Street).Share:0%} of your total worth, at least {Money.Format(GangRules.Pack(PackKind.Street).MinPrice)}, your first each day is free), a crew pack ({GangRules.Pack(PackKind.Crew).Cards} cards, at least one Rare, {GangRules.Pack(PackKind.Crew).Share:0%} of your total worth, at least {Money.Format(GangRules.Pack(PackKind.Crew).MinPrice)}) or a kingpin pack ({GangRules.Pack(PackKind.Kingpin).Cards} cards, at least one Epic, Legendary {GangRules.Pack(PackKind.Kingpin).LegendaryBoost:0.#}x as likely, {GangRules.Pack(PackKind.Kingpin).Share:0%} of your total worth, at least {Money.Format(GangRules.Pack(PackKind.Kingpin).MinPrice)}). Rarity sets a card's power (Common, Rare, Epic, Legendary, and 🌀 Glitched: a messed-up face voted up with the card's button: {GangRules.GlitchVotesNeeded} votes from other players (bot admins can vote on their own), at least one from a bot admin) and a foil adds {GangRules.FoilBonus:0%}. Packs are paid in cash and cost what the share comes to when you open one. You can hold {GangRules.MaxCards}, and every pack gives your strongest card {CardLevels.PullXp} XP.", Syntax = "`.pack`, `.pack crew` or `.pack kingpin`" },
+                new Command("pack", OpenPackCommand) { Hidden = true, Syntax = "`.pack`" },
                 new Command("cardpull", CardPull) { Hidden = true, Syntax = "`.pack`" },
                 new Command("gang", GangView) { Description = $"Shows your gang (up to {GangRules.MaxCards} cards) as one picture and a list: every card strongest first, numbered, with its power and level, your raiding crew (the best {GangRules.CrewSize} not lying low) and defence, and buttons to open packs, train and hire guards. `.gang N` shows one card, `.gang @someone` someone else's.", Syntax = "`.gang`, `.gang 3` or `.gang @someone`" },
                 new Command("card", GangView) { Hidden = true, Syntax = "`.gang`" },
@@ -375,6 +375,10 @@ namespace DiscordBot.Managers
                 if (_coinService.UpdateJackpotCap(_worth.TotalWorth) > 0)
                     await _coinService.Update();
             });
+            //a gang card drops in the active chats every hour or two, first to claim it gets it
+            await Safely("card drops", () => RunCardDrops(client));
+            //the Vault opens every few hours (so every time zone gets some): a heist on the jackpot that anyone can join
+            await Safely("vault", () => RunVaultIfDue(client));
             //whoever is 1st is the Most Wanted, with a bounty growing on their head
             await Safely("most wanted", async () =>
             {
