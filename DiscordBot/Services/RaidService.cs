@@ -198,7 +198,8 @@ namespace DiscordBot.Services
                 if (session.Members.Count >= session.Capacity) throw new BadInputException($"The crew is full ({session.Capacity}).");
                 string refusal = HeistRefusal(member, target, now, false, session.Stake);
                 if (refusal != null) throw new BadInputException(refusal);
-                session.TryJoin(MemberFor(member, now));
+                if (session.TryJoin(MemberFor(member, now)))
+                    session.PunchDown = Math.Max(session.PunchDown, RaidRules.PunchDownMultiplier(_totalWorth(member), _totalWorth(target))); //by the richest member, so the rich can't hide behind a poor leader
             }
         }
 
@@ -236,8 +237,11 @@ namespace DiscordBot.Services
                     foreach (var card in account.Cards.Where(c => member.CrewCardIds.Contains(c.Id)))
                         card.RestedUntilUtcTicks = (now + GangRules.RestTime).Ticks;
                 }
-                if (session.IsRevenge)
-                    members.First(a => a.UserId == session.LeaderId).RevengeTokens.RemoveAll(t => t.UserId == target.UserId);
+                if (!session.IsVault && !session.IsRevenge && target != null)
+                {
+                    double targetWorth = _totalWorth(target);
+                    session.PunchDown = session.Members.Max(m => RaidRules.PunchDownMultiplier(_totalWorth(members.First(a => a.UserId == m.UserId)), targetWorth));
+                }
                 if (session.IsVault)
                     foreach (var room in session.Rooms)
                         room.Security = RaidRules.VaultBaseSecurity + RaidRules.VaultSecurityPerMember * session.Members.Count;
@@ -266,6 +270,8 @@ namespace DiscordBot.Services
             public Dictionary<ulong, double> Payouts { get; } = new Dictionary<ulong, double>();
             /// <summary>The stakes the target got from a caught crew.</summary>
             public double StakesLost { get; set; }
+            /// <summary>The target is now watched by the cops (<see cref="RaidRules.PropertyProtection"/>): only after a real job.</summary>
+            public bool Protected { get; set; }
             public int CrewXpEach { get; set; }
             public int DefenderXpEach { get; set; }
             public List<string> LevelUps { get; } = new List<string>();
@@ -284,6 +290,8 @@ namespace DiscordBot.Services
                 var result = new HeistSettlement();
                 if (session.End == HeistEnd.CalledOff || session.End == HeistEnd.None) return result;
                 if (session.IsVault) return SettleVault(session, members, result);
+                if (session.IsRevenge) //used up now, not at the break-in, so a restart mid-heist doesn't lose it
+                    members.FirstOrDefault(a => a.UserId == session.LeaderId)?.RevengeTokens.RemoveAll(t => t.UserId == target.UserId);
                 var data = _coinService.GetAll();
                 var crews = members.ToDictionary(a => a.UserId, a =>
                 {
@@ -298,9 +306,8 @@ namespace DiscordBot.Services
                 {
                     foreach (var account in members)
                     {
-                        //the stake was in cash when they joined; if they spent it since, what's missing goes on their debt
-                        double paid = session.Stake;
-                        DiscordBot.Models.Money.Charge(account, paid);
+                        //the stake was in cash when they joined; if they spent it since, only what their assets back goes on their debt
+                        var (paid, _) = Take(account, session.Stake);
                         DiscordBot.Models.Money.Credit(data, target, paid);
                         result.StakesLost += paid;
                         account.Stats.RaidsLost++;
@@ -318,58 +325,69 @@ namespace DiscordBot.Services
                     return result;
                 }
 
-                //they got out: the money moves unless they fought over the bag
-                if (session.GotAway)
+                //they got out: the money moves unless they fought over the bag. Only members who are still here can be paid.
+                var payees = session.Shares().Where(p => p.Value > 0 && members.Any(a => a.UserId == p.Key)).ToList();
+                if (session.GotAway && payees.Count > 0)
                 {
+                    //a real job (half the rooms or more) gets the target watched by the cops and pays the Most Wanted bounty; robbing one cheap
+                    //room doesn't, so a friend can't buy someone protection or wipe their bounty for next to nothing
+                    bool realJob = session.RoomsCleared * 2 >= session.Rooms.Count;
                     var (taken, toDebt) = Take(target, Math.Min(session.Bag, session.BagCap));
                     result.Taken = taken;
                     result.ToDebt = toDebt;
-                    if (session.Bounty > 0 && data.MostWantedUserId == target.UserId)
+                    if (realJob && session.Bounty > 0 && data.MostWantedUserId == target.UserId)
                     {
                         var (bounty, bountyDebt) = Take(target, session.Bounty);
                         result.BountyTaken = bounty;
                         result.ToDebt += bountyDebt;
                         data.MostWantedSinceUtcTicks = now.Ticks; //paid: it starts growing again from nothing
                     }
+                    result.Protected = realJob;
                     double total = result.Taken + result.BountyTaken;
-                    var shares = session.Shares();
+                    double weights = payees.Sum(p => p.Value);
                     double paidOut = 0;
-                    var payees = shares.Where(s => s.Value > 0).ToList();
                     for (int i = 0; i < payees.Count; i++)
                     {
-                        double amount = i == payees.Count - 1 ? Math.Round(total - paidOut, 2) : Math.Floor(total * payees[i].Value * 100) / 100;
+                        double amount = i == payees.Count - 1 ? Math.Round(total - paidOut, 2) : Math.Floor(total * payees[i].Value / weights * 100) / 100;
                         paidOut += amount;
-                        var payee = members.FirstOrDefault(a => a.UserId == payees[i].Key);
-                        if (payee == null) continue;
+                        var payee = members.First(a => a.UserId == payees[i].Key);
                         result.Payouts[payee.UserId] = amount;
                         Challenges.Note(payee, ChallengeKind.PullHeist, DateTime.UtcNow);
                         DiscordBot.Models.Money.Credit(data, payee, amount);
                         payee.Stats.RaidMoneyWon += amount;
                     }
-                    target.HeistProtectedUntilUtcTicks = (now + RaidRules.PropertyProtection).Ticks;
+                    if (realJob) target.HeistProtectedUntilUtcTicks = (now + RaidRules.PropertyProtection).Ticks;
                     target.Stats.DefencesLost++;
                     target.Stats.RaidMoneyLost += total;
                     AttackHistory.Record(target, session.LeaderId, session.LeaderName, source, total,
-                        toDebt > 0 ? $"a crew of {members.Count} robbed you, {Money(result.ToDebt)} of it went on your debt" : $"a crew of {members.Count} robbed you", now);
+                        result.ToDebt > 0 ? $"a crew of {members.Count} robbed you, {Money(result.ToDebt)} of it went on your debt" : $"a crew of {members.Count} robbed you", now);
                     if (!session.IsRevenge)
                     {
-                        foreach (var account in members)
+                        //revenge on whoever got money, for what they got
+                        foreach (var paid in result.Payouts.Where(p => p.Value > 0))
                         {
-                            double share = result.Payouts.TryGetValue(account.UserId, out double got) ? got : total / Math.Max(1, members.Count);
+                            var account = members.First(a => a.UserId == paid.Key);
                             target.RevengeTokens.RemoveAll(t => t.UserId == account.UserId);
-                            target.RevengeTokens.Add(new RevengeToken { UserId = account.UserId, Name = account.Name, ExpiresUtcTicks = (now + RaidRules.RevengeWindow).Ticks, Stake = Math.Max(1, Math.Round(share * RaidRules.StakeShare, 2)) });
+                            target.RevengeTokens.Add(new RevengeToken { UserId = account.UserId, Name = account.Name, ExpiresUtcTicks = (now + RaidRules.RevengeWindow).Ticks, Stake = Math.Max(1, Math.Round(paid.Value * RaidRules.StakeShare, 2)) });
                         }
                     }
                 }
-                foreach (var account in members)
+                //only those who came away with money score a win; the betrayed and a crew that fought score neither
+                var winners = members.Where(a => result.Payouts.TryGetValue(a.UserId, out double got) && got > 0).ToList();
+                foreach (var account in winners)
                 {
                     account.Stats.RaidsWon++;
                     account.RaidStreak++;
                     account.Stats.BestRaidStreak = Math.Max(account.Stats.BestRaidStreak, account.RaidStreak);
                 }
+                if (winners.Count == 0)
+                {
+                    target.Stats.DefencesWon++;
+                    return result;
+                }
                 result.CrewXpEach = CardLevels.RaidWinXp + (raidedUp ? CardLevels.RaidUpBonusXp : 0);
                 result.DefenderXpEach = CardLevels.DefenceLossXp;
-                foreach (var crew in crews.Values) GiveXp(crew, result.CrewXpEach, won: true, result.LevelUps);
+                foreach (var account in winners) GiveXp(crews[account.UserId], result.CrewXpEach, won: true, result.LevelUps);
                 GiveXp(defenders, result.DefenderXpEach, won: false, result.LevelUps);
                 return result;
             }
@@ -392,8 +410,7 @@ namespace DiscordBot.Services
                 foreach (var account in members)
                 {
                     var member = session.Members.FirstOrDefault(m => m.UserId == account.UserId);
-                    double stake = member == null ? session.Stake : session.StakeOf(member);
-                    DiscordBot.Models.Money.Charge(account, stake);
+                    var (stake, _) = Take(account, member == null ? session.Stake : session.StakeOf(member));
                     _coinService.AddToJackpot(stake, account);
                     result.StakesLost += stake;
                     account.Stats.RaidsLost++;
@@ -421,14 +438,15 @@ namespace DiscordBot.Services
                     payee.Stats.RaidMoneyWon += amount;
                 }
             }
-            foreach (var account in members)
+            var winners = members.Where(a => result.Payouts.TryGetValue(a.UserId, out double got) && got > 0).ToList();
+            foreach (var account in winners)
             {
                 account.Stats.RaidsWon++;
                 account.RaidStreak++;
                 account.Stats.BestRaidStreak = Math.Max(account.Stats.BestRaidStreak, account.RaidStreak);
             }
             result.CrewXpEach = CardLevels.RaidWinXp;
-            foreach (var crew in crews.Values) GiveXp(crew, result.CrewXpEach, won: true, result.LevelUps);
+            foreach (var account in winners) GiveXp(crews[account.UserId], result.CrewXpEach, won: true, result.LevelUps);
             return result;
         }
 

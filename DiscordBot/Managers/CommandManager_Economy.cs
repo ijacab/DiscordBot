@@ -332,9 +332,12 @@ namespace DiscordBot.Managers
                 + $"{account.Name}: {Money.Format(account.NetWorth)} · {receiver.Name}: {Money.Format(receiver.NetWorth)}", allowedMentions: AllowedMentions.None);
         }
 
-        private Task Jackpot(DiscordSocketClient client, SocketMessage message, List<string> args)
+        private Task Jackpot(DiscordSocketClient client, SocketMessage message, List<string> args) =>
+            message.Channel.SendMessageAsync(JackpotText());
+
+        private string JackpotText()
         {
-            return message.Channel.SendMessageAsync($"The jackpot is ${FormatHelper.GetCommaNumber(_coinService.JackpotPool)}. 75% of every lost bet, every sell tax, donation tax and debt repayment goes in. " +
+            return ($"The jackpot is ${FormatHelper.GetCommaNumber(_coinService.JackpotPool)}. 75% of every lost bet, every sell tax, donation tax and debt repayment goes in. " +
                 $"Bet all your cash (`max`) up to ${BetManager.JackpotSmallBetLimit:N0}, or {BetManager.JackpotBigBetShare:P0} of your cash or more on a bigger bet, with no stocks or property held, and you have a {BetManager.JackpotWinChance:P0} chance to win it all, with {BetManager.JackpotRollsPerHour} rolls per hour each. " +
                 "Three 💎 on the `.slots` machine win it too. The Jackpot Dip, Pot Share and Scratchie power-ups take shares of it. " +
                 "Money won from the jackpot can't go back into it: when you spend it (lost bets, taxes, fees, debt, donations) that part is burned instead. " +

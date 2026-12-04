@@ -80,7 +80,7 @@ namespace DiscordBot.Games.Models.Heist
     public sealed class HeistSession
     {
         public const int MaxCrew = 4;
-        /// <summary>Each room deeper in is this much harder than the first (security x 1.25 in the second, x 1.5 in the third...).</summary>
+        /// <summary>A room's own security goes up this much for every room deeper (x 1.25 in the second, x 1.5 in the third...); the target's gang doesn't.</summary>
         public const double DepthStep = 0.25;
         public const int MaxRooms = 5;
 
@@ -97,7 +97,7 @@ namespace DiscordBot.Games.Models.Heist
         /// <summary>The target's best cards' power, which every room adds to its security.</summary>
         public double DefenderPower { get; set; }
         public bool Guarded { get; set; }
-        /// <summary>How much harder it is because the leader is richer than the target (1 when they aren't).</summary>
+        /// <summary>How much harder it is because the richest member is richer than the target (1 when they aren't).</summary>
         public double PunchDown { get; set; } = 1;
         /// <summary>The leader is taking revenge: the crew is stronger and the target's protection doesn't count.</summary>
         public bool IsRevenge { get; set; }

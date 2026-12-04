@@ -36,8 +36,19 @@ namespace DiscordBot.Managers
                 return;
             }
             CoinAccount target = FindRaidTarget(message, args[0]);
-            string refusal = await _heistManager.Plan(attacker, target, message.Channel);
-            if (refusal != null) throw new BadInputException(refusal);
+            //off the gateway task: planning posts a dashboard, which can wait on Discord
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    string refusal = await _heistManager.Plan(attacker, target, message.Channel);
+                    if (refusal != null) await message.Channel.SendMessageAsync(refusal, allowedMentions: AllowedMentions.None);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Planning a heist failed");
+                }
+            });
         }
 
         private async Task Guards(DiscordSocketClient client, SocketMessage message, List<string> args)
@@ -151,7 +162,9 @@ namespace DiscordBot.Managers
                 await ReplyPrivately(component, "That button doesn't do anything any more.");
                 return;
             }
-            await component.DeferAsync(ephemeral: true);
+            //the dashboard edit is the answer to every press but a getaway choice, which is answered privately
+            if (action == "choose") await component.DeferAsync(ephemeral: true);
+            else await component.DeferAsync();
             string result = await _heistManager.Act(args[0], action, component.User.Id, component.User.Username, args.Length > 1 ? args[1] : null);
             if (result != null)
                 await component.FollowupAsync(result, ephemeral: true);

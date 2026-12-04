@@ -226,6 +226,71 @@ namespace Tests
         }
 
         [Fact]
+        public void RobbingOneCheapRoomOfThree_DoesntProtectTheTarget_OrTakeTheirBounty()
+        {
+            var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House, PropertyKind.Shack, PropertyKind.Mansion }, 0.0);
+            var data = coins.GetAll();
+            data.MostWantedUserId = target.UserId;
+            data.MostWantedSinceUtcTicks = Now.AddHours(-5).Ticks;
+            var s = raids.PlanHeist(crew[0], target, Now);
+            Assert.True(s.Bounty > 0);
+            raids.BreakIn(s, crew, target, Now);
+            s.Run(); //one room of three
+            var settled = raids.SettleHeist(s, crew, target, Now);
+
+            Assert.True(settled.Taken > 0);
+            Assert.Equal(0, settled.BountyTaken);
+            Assert.False(settled.Protected);
+            Assert.Equal(0, target.HeistProtectedUntilUtcTicks);
+        }
+
+        [Fact]
+        public void TheBetrayed_ScoreNoWin_AndGetNoRevengeTokenOnThem()
+        {
+            var (coins, raids, crew, target) = Setup(2, new[] { PropertyKind.House }, 0.0);
+            var s = raids.PlanHeist(crew[0], target, Now);
+            raids.JoinHeist(s, crew[1], target, Now);
+            raids.BreakIn(s, crew, target, Now);
+            s.Choose(2, betray: true);
+            s.Finish();
+            raids.SettleHeist(s, crew, target, Now);
+
+            Assert.Equal(0, crew[0].Stats.RaidsWon);
+            Assert.Equal(1, crew[1].Stats.RaidsWon);
+            Assert.DoesNotContain(target.RevengeTokens, t => t.UserId == crew[0].UserId);
+            Assert.Contains(target.RevengeTokens, t => t.UserId == crew[1].UserId);
+        }
+
+        [Fact]
+        public void ACaughtMemberWhoSpentTheirStake_OnlyPaysWhatTheyHave_SoNothingIsCreated()
+        {
+            var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House }, 0.99);
+            var s = raids.PlanHeist(crew[0], target, Now);
+            raids.BreakIn(s, crew, target, Now);
+            Assert.Equal(HeistEnd.Caught, s.End);
+            crew[0].NetWorth = 0; //spent it all during the job; nothing else backs a debt
+            double targetBefore = target.NetWorth;
+            var settled = raids.SettleHeist(s, crew, target, Now);
+
+            Assert.Equal(0, settled.StakesLost, 2);
+            Assert.Equal(targetBefore, target.NetWorth, 2);
+            Assert.Equal(0, crew[0].Debt, 2);
+        }
+
+        [Fact]
+        public void ARichMemberJoining_RaisesThePunchDown_OfAPoorLeadersCrew()
+        {
+            var (coins, raids, crew, target) = Setup(2, new[] { PropertyKind.House }, 0.0);
+            target.NetWorth = 20_000;
+            crew[0].NetWorth = 10_000;
+            crew[1].NetWorth = 10_000_000;
+            var s = raids.PlanHeist(crew[0], target, Now);
+            Assert.Equal(1, s.PunchDown);
+            raids.JoinHeist(s, crew[1], target, Now);
+            Assert.True(s.PunchDown > 1);
+        }
+
+        [Fact]
         public void AFightOverTheBag_TakesNothing()
         {
             var (coins, raids, crew, target) = Setup(2, new[] { PropertyKind.House }, 0.0);

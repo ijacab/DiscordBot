@@ -135,7 +135,10 @@ namespace DiscordBot.Managers
         }
 
         /// <summary>`.news`: the market event running now and the latest ones, plus a note if a crash is under way.</summary>
-        private async Task News(DiscordSocketClient client, SocketMessage message, List<string> args)
+        private Task News(DiscordSocketClient client, SocketMessage message, List<string> args) =>
+            message.Channel.SendMessageAsync(NewsText());
+
+        private string NewsText()
         {
             var data = _coinService.GetAll();
             var lines = new List<string>();
@@ -147,7 +150,7 @@ namespace DiscordBot.Managers
             if (recent.Count > 0)
                 lines.Add("**Latest events**\n" + string.Join("\n", recent));
             lines.Add("*Events move some investments and not others: stocks by risk tier, crypto, gold, bonds, houses and businesses. Each is good or bad news for different holdings.*");
-            await message.Channel.SendMessageAsync(string.Join("\n\n", lines));
+            return string.Join("\n\n", lines);
         }
 
         private async Task StocksThread(DiscordSocketClient client, SocketMessage message, List<string> args)
@@ -254,6 +257,15 @@ namespace DiscordBot.Managers
                 throw new BadSyntaxException();
             }
 
+            var lines = PortfolioLines(account, own: account.UserId == message.Author.Id);
+            var market = _stockService.GetMarket();
+            var components = account.UserId == message.Author.Id ? PortfolioComponents(account, market.GetHoldings(account.UserId), market.GetShorts(account.UserId)) : null;
+            await SendPagedEmbeds(message.Channel, $"{account.Name}'s portfolio", lines, components);
+        }
+
+        /// <summary>The `.portfolio` lines: cash, stocks and shorts, what closed by itself (own only), property and debt.</summary>
+        private List<string> PortfolioLines(CoinAccount account, bool own)
+        {
             var market = _stockService.GetMarket();
             var holdings = market.GetHoldings(account.UserId);
             var shorts = market.GetShorts(account.UserId);
@@ -295,7 +307,7 @@ namespace DiscordBot.Managers
             }
 
             //what closed without them doing it (a short at its limit, a removed call or put paid out): otherwise it just vanishes
-            if (account.UserId == message.Author.Id && market.RecentSettled.TryGetValue(account.UserId, out var closed) && closed.Count > 0)
+            if (own && market.RecentSettled.TryGetValue(account.UserId, out var closed) && closed.Count > 0)
             {
                 lines.Add("\n📜 **Recently closed**");
                 lines.AddRange(closed.Take(StockMarket.RecentSettledKept).Select(c => "· " + c));
@@ -308,9 +320,7 @@ namespace DiscordBot.Managers
             if (account.Debt > 0)
                 lines.Add($"\n💳 **Debt {Money.Format(-account.Debt)}**, growing {CoinAccount.HourlyDebtInterest:P0} an hour. Auto-sell is {(account.AutoSellForDebt ? "on" : "off (`.autosell on`)")}.");
 
-            //sell menus and the auto-sell switch only for your own portfolio, and they only work for you
-            var components = account.UserId == message.Author.Id ? PortfolioComponents(account, holdings, shorts) : null;
-            await SendPagedEmbeds(message.Channel, $"{account.Name}'s portfolio", lines, components);
+            return lines;
         }
 
         /// <summary>The property part of `.portfolio`: the total and what it earns an hour, then each type owned with its count, value, gain if sold and earnings.</summary>

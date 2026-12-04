@@ -112,7 +112,7 @@ namespace DiscordBot.Managers
 
         /// <summary>The dungeon was replaced by heists: crews robbing players together, with betrayal.</summary>
         private Task GameDungeon(DiscordSocketClient client, SocketMessage message, List<string> args) =>
-            message.Channel.SendMessageAsync($"{message.Author.Mention} the dungeon is gone. Heists replaced it: `.raid @person` plans one, others join your crew, and you can betray each other at the getaway.");
+            message.Channel.SendMessageAsync("The dungeon is gone. Heists replaced it: `.raid @person` plans one, others join your crew, and you can betray each other at the getaway.", allowedMentions: AllowedMentions.None);
 
         private static readonly TimeSpan TransientLifetime = TimeSpan.FromSeconds(15);
 

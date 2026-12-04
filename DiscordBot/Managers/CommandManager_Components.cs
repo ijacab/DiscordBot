@@ -41,6 +41,9 @@ namespace DiscordBot.Managers
                     case HeistView.Prefix:
                         await HeistComponent(component, action, args);
                         break;
+                    case HubPrefix:
+                        await HubComponent(component, action, args);
+                        break;
                     case "dng":
                         await ReplyPrivately(component, "The dungeon is gone: heists replaced it. `.raid @person` plans one.");
                         break;
@@ -108,6 +111,9 @@ namespace DiscordBot.Managers
                         break;
                     case MoneyComponents.Raid:
                         await RaidModal(modal, action, args);
+                        break;
+                    case HubPrefix:
+                        await HubModal(modal, action, args);
                         break;
                     default:
                         if (IsLobbyGame(game))

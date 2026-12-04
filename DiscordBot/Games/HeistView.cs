@@ -57,8 +57,9 @@ namespace DiscordBot.Games
             {
             lines.Add($"**{s.TargetName}**: {s.Rooms.Count} room{(s.Rooms.Count == 1 ? "" : "s")} to rob · gang {s.DefenderPower:0}" +
                 (s.Guarded ? $" · 💂 guards x{RaidRules.GuardsMultiplier:0.#}" : "") +
-                (s.PunchDown > 1 ? $" · {RaidService.Pct(s.PunchDown - 1)} harder (you're richer)" : "") +
-                (s.Bounty > 0 ? $" · 🎯 Most Wanted: **{M(s.Bounty)}** bounty on top" : ""));
+                (s.PunchDown > 1 ? $" · {RaidService.Pct(s.PunchDown - 1)} harder (the crew is richer)" : "") +
+                (s.Bounty > 0 ? $" · 🎯 Most Wanted: **{M(s.Bounty)}** bounty on top if you rob half their rooms or more" : ""));
+            lines.Add($"Rooms: " + string.Join(" → ", s.Rooms.Select((r, i) => $"{i + 1}. {r.Label} +{M(r.Loot)}")));
             lines.Add($"Stake **{M(s.Stake)}** each, lost to {s.TargetName} if you're caught. The bag can hold up to {M(s.BagCap)}.");
             }
 
@@ -85,15 +86,17 @@ namespace DiscordBot.Games
                     lines.Add(s.Solo
                         ? $"👑 {s.LeaderName}, break in when ready ({Wait(timeLeft)}, then it goes anyway)."
                         : $"Anyone with a gang can **join** (same stake). 👑 {s.LeaderName} breaks in when ready; it goes by itself in {Wait(timeLeft)}. " +
-                          $"Room 1 is a **{Pct(s.ChanceFor(0))}** chance with this crew. Every room deeper is {HeistSession.DepthStep:0%} harder, and the loot gets bigger.");
+                          $"Room 1 is a **{Pct(s.ChanceFor(0))}** chance with this crew. A room's security goes up {HeistSession.DepthStep:0%} for every room deeper, and the loot gets bigger.");
                     break;
                 case HeistStage.Deciding:
+                    double next = Math.Max(0, Math.Min(s.BagCap, s.Bag + s.Rooms[s.RoomsCleared].Loot) - s.Bag);
                     lines.Add($"👑 {s.LeaderName}: **grab the bag and run**, or **go deeper** into room {s.RoomsCleared + 1} of {s.Rooms.Count} " +
-                        $"(**{Pct(s.NextChance)}**, caught means the whole bag is dropped). Grabs by itself in {Wait(timeLeft)}.");
+                        $"(**{Pct(s.NextChance)}** for +{M(next)}, caught means the whole bag is dropped)" +
+                        (next < 1 ? ". ⚠️ The bag is full: going deeper can only lose it" : "") + $". Grabs by itself in {Wait(timeLeft)}.");
                     break;
                 case HeistStage.Getaway:
                     int chose = s.Members.Count(m => m.Betrays.HasValue);
-                    lines.Add($"🚐 Out with **{M(s.Bag)}**{(s.Bounty > 0 ? $" (+{M(s.Bounty)} bounty)" : "")}. Each of you chooses in private: **🤝 split** or **🔪 betray**. " +
+                    lines.Add($"🚐 Out with **{M(s.Bag)}**{(s.Bounty > 0 ? $" (+ the {M(s.Bounty)} bounty if they're still Most Wanted and you robbed half their rooms or more)" : "")}. Each of you chooses in private: **🤝 split** or **🔪 betray**. " +
                         "Nobody betrays: even shares. One betrays: they take it all. Two or more: you fight and drop it. " +
                         $"{chose}/{s.Members.Count} chosen · {Wait(timeLeft)} left (no choice = split).");
                     break;
@@ -131,8 +134,9 @@ namespace DiscordBot.Games
                         (settled.ToDebt > 0 ? $", {M(settled.ToDebt)} of it on their debt" : "") + ".";
                     return s.End == HeistEnd.Betrayed
                         ? $"🔪 **{s.Betrayers.Single().Name} betrayed the crew** and drove off with everything. {took} {paid}."
-                        : $"🎉 **Got away!** {took} Shared: {paid}. {s.TargetName} is watched by the cops for {RaidRules.PropertyProtection.TotalHours:0} hours" +
-                          (s.IsRevenge ? "." : $" and can take revenge on the crew for {RaidRules.RevengeWindow.TotalHours:0} hours.");
+                        : $"🎉 **Got away!** {took} Shared: {paid}." +
+                          (settled.Protected ? $" {s.TargetName} is watched by the cops for {RaidRules.PropertyProtection.TotalHours:0} hours." : "") +
+                          (s.IsRevenge ? "" : $" {s.TargetName} can take revenge on the crew for {RaidRules.RevengeWindow.TotalHours:0} hours.");
             }
         }
 

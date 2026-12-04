@@ -19,7 +19,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
   DiscordBot.service           systemd unit
   Managers/
     CommandManager_Main.cs     ctor, _commands registry, RunCommand dispatch/parsing
-    CommandManager_Games.cs    .roulette .blackjack .duckrace .dungeon handlers (typed paths)
+    CommandManager_Games.cs    .roulette .blackjack .duckrace handlers (typed paths); .dungeon only says heists replaced it
     CommandManager_Stocks.cs   .stocks .buy .sell .portfolio .stocksthread, .short/.cover
     CommandManager_Property.cs .property .buyproperty .sellproperty .autosell
     CommandManager_Economy.cs  leaderboard, net worth graphs, .donate, .jackpot, .stats
@@ -27,6 +27,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CommandManager_PowerUps.cs .pu: power-ups, catalog, using one
     CommandManager_Cards.cs    gangs: .gang (.card), .train, .fuse, .scrap and their buttons
     CommandManager_Challenges.cs  .daily (challenges) and paying finished ones every minute
+    CommandManager_Hub.cs      .money (.m): the money hub, a summary with Invest / Casino / Gang / Me panels (hub buttons and the crash form)
     CommandManager_CardDrops.cs  card drops in the active chats (first to Claim gets it) and the Vault timer
     CommandManager_Attacks.cs  .attacks: recap of the latest attacks on you
     CommandManager_Suggest.cs  .sug/.suggest: master suggestions list
@@ -80,7 +81,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     StockTickerCard.cs         one stock's graph + stats over a window (`.stocks SYMBOL`), and the one-image market board for the live thread
     StatsReport.cs             the nine `.stats` pages, built from CoinAccountStats (pure text)
     StockThreadService.cs      `.stocksthread`: live one-message, one-image market board per server, refreshed each stock tick (stockthreads.json)
-    PixelFont.cs               5x7 bitmap font + rectangle fill, shared by the charts and dungeon pictures
+    PixelFont.cs               5x7 bitmap font + rectangle fill, shared by the charts and pictures
     PixelSprites.cs            16x16 pixel-art monsters, bosses and items, drawn at scale
     RaidRenderer.cs            the raid result picture: both cards' art, names, power, VS and the dice
     LiveMessage.cs             a dashboard message edited in place: images swapped per frame, embeds, buttons, bump

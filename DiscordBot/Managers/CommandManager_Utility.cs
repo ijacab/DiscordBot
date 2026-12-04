@@ -94,13 +94,20 @@ namespace DiscordBot.Managers
                 await message.Channel.SendMessageAsync("FUCK you I'm not helping you");
                 _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => message.Channel.SendMessageAsync("just kidding")); //not on the gateway
             }
+            bool money = args.Count > 0 && args[0].Equals("money", StringComparison.OrdinalIgnoreCase);
             var helpLines = new List<string>();
-            foreach (var command in _commands.Where(c => c.Hidden == false))
+            foreach (var command in _commands.Where(c => money ? HubCommands.Contains(c.Name) : !c.Hidden))
             {
                 string desc = string.IsNullOrEmpty(command.Description) ? string.Empty : $" {command.Description}";
                 string syntax = string.IsNullOrEmpty(command.Syntax) ? string.Empty : $" Syntax: {command.Syntax}";
                 helpLines.Add($"**.{command.Name}**{desc}{syntax}");
             }
+            if (money)
+            {
+                await SendPagedEmbeds(message.Channel, "Money commands (all in `.money` too)", helpLines);
+                return;
+            }
+            helpLines.Add("Stocks, property, power-ups, your gang, heists, stats and the rest of the money commands are all in **`.money`**. `.help money` lists their typed shortcuts.");
 
             await SendPagedEmbeds(message.Channel, "List of commands available", helpLines);
 
