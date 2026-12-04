@@ -53,22 +53,23 @@ namespace Tests
         }
 
         [Fact]
-        public void Slots_AreAnHourLong()
+        public void Slots_AreSixHoursLong()
         {
             var start = new DateTime(2026, 11, 8, 0, 0, 0, DateTimeKind.Utc);
             long slot = RaffleService.SlotOf(start);
-            Assert.Equal(slot, RaffleService.SlotOf(start.AddMinutes(59)));
-            Assert.Equal(slot + 1, RaffleService.SlotOf(start.AddMinutes(60)));
+            Assert.Equal(slot, RaffleService.SlotOf(start.AddMinutes(359)));
+            Assert.Equal(slot + 1, RaffleService.SlotOf(start.AddMinutes(360)));
             Assert.Equal(slot, RaffleService.SlotOf(RaffleService.NextRaffleUtc(start).AddSeconds(-1)));
-            Assert.Equal(TimeSpan.FromHours(1), RaffleService.NextRaffleUtc(start.AddMinutes(60)) - RaffleService.NextRaffleUtc(start));
+            Assert.Equal(TimeSpan.FromHours(6), RaffleService.NextRaffleUtc(start.AddMinutes(360)) - RaffleService.NextRaffleUtc(start));
+            Assert.Equal(start.AddHours(6), RaffleService.NextRaffleUtc(start));
             Assert.True(RaffleService.NextRaffleUtc(Now) > Now);
         }
 
         [Fact]
-        public void Draw_OnlyEntersPlayersActiveInTheSixHoursBefore()
+        public void Draw_OnlyEntersPlayersActiveInTheTwentyFourHoursBefore()
         {
             var stale = Account(1, active: false);
-            var old = Account(2); old.LastActiveUtcTicks = (Now - TimeSpan.FromMinutes(6 * 60 + 1)).Ticks;
+            var old = Account(2); old.LastActiveUtcTicks = (Now - TimeSpan.FromMinutes(24 * 60 + 1)).Ticks;
             var fresh = Account(3);
             var service = Service(stale, old, fresh);
 
@@ -80,31 +81,32 @@ namespace Tests
         }
 
         [Fact]
-        public void OneAction_EntersTheNextSixDraws()
+        public void OneAction_EntersTheNextFourDraws()
         {
-            //acted at 11:30: entered in the 12:00 to 17:00 draws, not the 18:00 one
+            //acted at 11:30: entered in the 12:00, 18:00, 00:00 and 06:00 draws, not the 12:00 one a day later
             var player = Account(1); player.LastActiveUtcTicks = Now.AddMinutes(-30).Ticks;
-            for (int hour = 0; hour < 6; hour++)
-                Assert.True(RaffleService.IsEnteredIn(player, Now.AddHours(hour)));
-            Assert.False(RaffleService.IsEnteredIn(player, Now.AddHours(6)));
-            Assert.Equal(6, RaffleService.EnteredDrawCount(player, Now.AddMinutes(-30)));
-            Assert.Equal(1, RaffleService.EnteredDrawCount(player, Now.AddHours(4).AddMinutes(10)));
+            for (int draw = 0; draw < 4; draw++)
+                Assert.True(RaffleService.IsEnteredIn(player, Now.AddHours(6 * draw)));
+            Assert.False(RaffleService.IsEnteredIn(player, Now.AddHours(24)));
+            Assert.Equal(4, RaffleService.MaxEnteredDraws);
+            Assert.Equal(4, RaffleService.EnteredDrawCount(player, Now.AddMinutes(-30)));
+            Assert.Equal(1, RaffleService.EnteredDrawCount(player, Now.AddHours(12).AddMinutes(10)));
             Assert.Equal(0, RaffleService.EnteredDrawCount(new CoinAccount(), Now));
         }
 
         [Fact]
         public void Draw_IsMeasuredFromTheDrawTimeNotWhenTheLoopRuns()
         {
-            //acted 5h59m before the 12:00 draw, which the minute loop only got to at 12:02
-            var player = Account(1); player.LastActiveUtcTicks = (Now - TimeSpan.FromMinutes(5 * 60 + 59)).Ticks;
+            //acted 23h59m before the 12:00 draw, which the minute loop only got to at 12:02
+            var player = Account(1); player.LastActiveUtcTicks = (Now - TimeSpan.FromMinutes(23 * 60 + 59)).Ticks;
             Assert.NotNull(Service(player).Draw(Now.AddMinutes(2), () => 0));
 
-            //acted at 12:01, after the 12:00 draw ran: entered in the 13:00 one
+            //acted at 12:01, after the 12:00 draw ran: entered in the 18:00 one
             var late = Account(2); late.LastActiveUtcTicks = Now.AddMinutes(1).Ticks;
             Assert.True(RaffleService.IsEnteredInNextDraw(late, Now.AddMinutes(1)));
             var service = Service(late);
             service.Draw(Now, () => 0);
-            Assert.NotNull(service.Draw(Now.AddHours(1).AddMinutes(1), () => 0));
+            Assert.NotNull(service.Draw(Now.AddHours(6).AddMinutes(1), () => 0));
         }
 
         [Fact]
@@ -164,9 +166,9 @@ namespace Tests
 
             Assert.NotNull(service.Draw(Now, () => 0));
             Assert.Null(service.Draw(Now.AddMinutes(10), () => 0));
-            Assert.Null(service.Draw(Now.AddMinutes(59), () => 0));
+            Assert.Null(service.Draw(Now.AddMinutes(359), () => 0));
             player.LastActiveUtcTicks = Now.AddMinutes(30).Ticks;
-            Assert.NotNull(service.Draw(Now.AddMinutes(60), () => 0));
+            Assert.NotNull(service.Draw(Now.AddMinutes(360), () => 0));
         }
 
         [Fact]

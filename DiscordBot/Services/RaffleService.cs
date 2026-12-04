@@ -12,16 +12,18 @@ using static DiscordBot.Models.CoinAccounts;
 namespace DiscordBot.Services
 {
     /// <summary>
-    /// A raffle every hour. Anyone who did something with money in the 6 hours before the draw is entered, and the winner's
+    /// A raffle every 6 hours (00:00, 06:00, 12:00 and 18:00 UTC). Anyone who did something with money in the 24 hours before the draw is entered, and the winner's
     /// power-up goes off the moment it's won (one that can't be used right then is kept and goes off by itself as soon as it can, see `ActivateKept`). The draw rubber-bands like kart racing items: the top of the leaderboard only draws boosts,
     /// and the further down you are the more likely attacks and catch-up items are (more so when 1st place runs away).
     /// Also handles using held power-ups.
     /// </summary>
     public class RaffleService
     {
-        public const int SlotMinutes = 60;
+        public const int SlotMinutes = 360;
         /// <summary>A money action within this long before a draw enters you in it.</summary>
-        public static readonly TimeSpan EntryWindow = TimeSpan.FromHours(6);
+        public static readonly TimeSpan EntryWindow = TimeSpan.FromHours(24);
+        /// <summary>The most draws one money action can enter you in (the window divided by the gap between draws).</summary>
+        public static int MaxEnteredDraws => (int)(EntryWindow.TotalMinutes / SlotMinutes);
         /// <summary>Players count as active for attack and sharing pools (Pickpocket, Tax the Rich, Pot Share...) for this long.</summary>
         public static readonly TimeSpan ActiveWindow = TimeSpan.FromHours(24);
         private static readonly Random _random = new Random();
@@ -56,7 +58,7 @@ namespace DiscordBot.Services
             DateTimeOffset.FromUnixTimeSeconds(SlotOf(utc) * SlotMinutes * 60L).UtcDateTime;
 
         /// <summary>
-        /// Entered in the draw due at <paramref name="drawTime"/>: a money action in the 6 hours before it. Measured from the
+        /// Entered in the draw due at <paramref name="drawTime"/>: a money action in the 24 hours before it. Measured from the
         /// draw's due time, not the minute the loop gets to it, so acting just after a draw still enters you in the next.
         /// </summary>
         public static bool IsEnteredIn(CoinAccount account, DateTime drawTime) =>

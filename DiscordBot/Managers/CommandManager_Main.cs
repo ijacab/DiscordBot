@@ -141,7 +141,7 @@ namespace DiscordBot.Managers
                 new Command("sellproperty", SellProperty) { Hidden = true, Syntax = "`.sell property 1`" },
                 new Command("letout", RentingIsAutomatic) { Hidden = true },
                 new Command("unlet", RentingIsAutomatic) { Hidden = true },
-                new Command("powerup", PowerUp) { Hidden = true, Description = "Shows your power-ups. One is drawn every hour among everyone who used money in the 6 hours before, and it goes off the moment it's won (lower on the leaderboard you draw more attacks and catch-up items). One that couldn't go off yet is kept: use it by its number. Shorthand: `.pu`", Syntax = "`.powerup`, `.pu use 2` or `.pu list`" },
+                new Command("powerup", PowerUp) { Hidden = true, Description = "Shows your power-ups. One is drawn every 6 hours among everyone who used money in the 24 hours before, and it goes off the moment it's won (lower on the leaderboard you draw more attacks and catch-up items). One that couldn't go off yet is kept: use it by its number. Shorthand: `.pu`", Syntax = "`.powerup`, `.pu use 2` or `.pu list`" },
                 new Command("autosell", AutoSell) { Hidden = true, Description = "When on, your assets are sold automatically to pay off any debt (debt grows 10% every hour): stocks first, then shorts are covered, and then property.", Syntax = "`.autosell`, `.autosell on` or `.autosell off`" },
                 new Command("pu", PowerUp) { Description = "Shorthand for `.powerup`.", Syntax = "`.pu`, `.pu use 2` or `.pu list`", Hidden = true },
                 new Command("jp", Jackpot) { Hidden = true, Syntax = "`.jp`" },

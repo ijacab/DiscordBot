@@ -231,7 +231,7 @@ namespace DiscordBot.Models
             public long JackpotRollHour { get; set; }
             public int JackpotRollsThisHour { get; set; }
 
-            /// <summary>When (UTC ticks) the player last did something with money. Within 6 hours before a draw enters the raffle (RaffleService.EntryWindow).</summary>
+            /// <summary>When (UTC ticks) the player last did something with money. Within 24 hours before a draw enters the raffle (RaffleService.EntryWindow).</summary>
             public long LastActiveUtcTicks { get; set; }
             /// <summary>Power-ups won in the raffle and not used yet.</summary>
             public List<HeldPowerUp> HeldPowerUps { get; set; } = new List<HeldPowerUp>();
@@ -245,8 +245,11 @@ namespace DiscordBot.Models
 
             /// <summary>Money owed, from power-ups that take more than the player's cash. Counts against net worth and grows with interest.</summary>
             public double Debt { get; set; }
-            /// <summary>When on (`.autosell on`), stocks and then property are sold every minute to pay off any debt (<see cref="Services.DebtService"/>).</summary>
-            public bool AutoSellForDebt { get; set; }
+            /// <summary>Saved opposite to <see cref="AutoSellForDebt"/> so that it is on for everyone by default, including accounts saved before it was.</summary>
+            public bool AutoSellDisabled { get; set; }
+            /// <summary>On by default (`.autosell off` to stop it): stocks and then property are sold every minute to pay off any debt (<see cref="Services.DebtService"/>).</summary>
+            [Newtonsoft.Json.JsonIgnore]
+            public bool AutoSellForDebt { get => !AutoSellDisabled; set => AutoSellDisabled = !value; }
             /// <summary>The latest attacks on this player, newest first (<see cref="AttackHistory"/>), for `.attacks`.</summary>
             public List<AttackRecord> RecentAttacks { get; set; } = new List<AttackRecord>();
 

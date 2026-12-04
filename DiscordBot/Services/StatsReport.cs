@@ -270,7 +270,7 @@ namespace DiscordBot.Services
             return new Page()
                 .Row("Kept to use", held.Count == 0 ? "none" : string.Join(", ", held.Take(15)))
                 .Row("Running now", active.Count == 0 ? "none" : string.Join(", ", active.Take(15)))
-                .Row("In the next draws", $"{c.EnteredDraws} of 6")
+                .Row("In the next draws", $"{c.EnteredDraws} of {RaffleService.MaxEnteredDraws}")
                 .Heading("Raffle")
                 .Row("Draws entered", N(s.RafflesEntered))
                 .Row("Draws won", $"{N(s.RafflesWon)} ({Pct(s.RafflesWon, s.RafflesEntered)})")

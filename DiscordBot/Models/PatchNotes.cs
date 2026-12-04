@@ -65,6 +65,7 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-12", "🎟️ The raffle now draws every 6 hours (00:00, 06:00, 12:00, 18:00 UTC), and any money action enters you for the next 24 hours. Auto-sell for debt is now on by default (`.autosell off` to stop it)."),
             new PatchNote("2026-12-12", "🕵️ Heists: raise your stake up to 5x (`.raid @person 3x`, or the stake menu on the dashboard) for a bigger cut of the bag. Get caught and you lose the bigger stake."),
             new PatchNote("2026-12-11", "💰 `.money` (or `.m`) puts everything money in one place: Invest, Casino, Gang and Me buttons, each opening privately for you. The old commands still work: `.help money` lists them."),
             new PatchNote("2026-12-10", "🏁 Daily challenges: `.daily` gives you three, each paying what you put in, up to 2% of your worth, plus a streak bonus for finishing all three. A new set about once a day, on your own clock."),

@@ -131,5 +131,29 @@ namespace Tests
             Assert.Equal(0, account.Debt, 2);
             Assert.Contains("short", lines.Single());
         }
+
+        [Fact]
+        public void AutoSell_IsOnByDefault_AndOldSavesWithItOffComeBackOn()
+        {
+            Assert.True(new CoinAccount().AutoSellForDebt);
+
+            //saves written before the flag was stored the other way round said false for everyone who never touched it
+            var old = Newtonsoft.Json.JsonConvert.DeserializeObject<CoinAccounts>(
+                "{\"Accounts\":[{\"UserId\":4,\"Name\":\"old\",\"AutoSellForDebt\":false},{\"UserId\":5,\"Name\":\"older\"}]}");
+            Assert.All(old.Accounts, a => Assert.True(a.AutoSellForDebt));
+        }
+
+        [Fact]
+        public void TurningAutoSellOff_IsKeptThroughASaveAndLoad()
+        {
+            var data = new CoinAccounts();
+            data.Accounts.Add(new CoinAccount { UserId = 6, Name = "off", AutoSellForDebt = false });
+            data.Accounts.Add(new CoinAccount { UserId = 7, Name = "default" });
+
+            var back = Newtonsoft.Json.JsonConvert.DeserializeObject<CoinAccounts>(Newtonsoft.Json.JsonConvert.SerializeObject(data));
+
+            Assert.False(back.Accounts.Single(a => a.UserId == 6).AutoSellForDebt);
+            Assert.True(back.Accounts.Single(a => a.UserId == 7).AutoSellForDebt);
+        }
     }
 }
