@@ -142,7 +142,7 @@ namespace DiscordBot.Managers
                 new Command("letout", RentingIsAutomatic) { Hidden = true },
                 new Command("unlet", RentingIsAutomatic) { Hidden = true },
                 new Command("powerup", PowerUp) { Hidden = true, Description = "Shows your power-ups. One is drawn every 6 hours among everyone who used money in the 24 hours before, and it goes off the moment it's won (lower on the leaderboard you draw more attacks and catch-up items). One that couldn't go off yet is kept: use it by its number. Shorthand: `.pu`", Syntax = "`.powerup`, `.pu use 2` or `.pu list`" },
-                new Command("autosell", AutoSell) { Hidden = true, Description = "When on, your assets are sold automatically to pay off any debt (debt grows 10% every hour): stocks first, then shorts are covered, and then property.", Syntax = "`.autosell`, `.autosell on` or `.autosell off`" },
+                new Command("autosell", AutoSell) { Hidden = true, Description = "When on, your assets are sold automatically to pay off any debt (debt grows 10% every hour, unless you have no cash or assets at all): stocks first, then shorts are covered, and then property.", Syntax = "`.autosell`, `.autosell on` or `.autosell off`" },
                 new Command("pu", PowerUp) { Description = "Shorthand for `.powerup`.", Syntax = "`.pu`, `.pu use 2` or `.pu list`", Hidden = true },
                 new Command("jp", Jackpot) { Hidden = true, Syntax = "`.jp`" },
                 new Command("jackpot", Jackpot) { Hidden = true, Description = "Shows the jackpot (shorthand `.jp`). 75% of every lost bet, sell tax, donation tax and debt repayments go in. A bet of all your cash (up to $10,000) or half your cash or more (above $10,000), with no stocks or property, can win the lot, with 3 rolls an hour each. Three 💎 on `.slots` win it too. The Jackpot Dip, Pot Share and Scratchie power-ups take shares of it, and the Vault crew robs it (a caught crew's stakes go in).",Syntax = "`.jackpot`" },
@@ -323,7 +323,7 @@ namespace DiscordBot.Managers
         {
             await Task.WhenAll(
                 Safely("reminders", () => SendReminders(client)),
-                Safely("interest", () => _coinService.AddInterest()),
+                Safely("interest", () => _coinService.AddInterest(_stockService.HasPositions)),
                 Safely("stock tick", () => _stockService.TickIfDue()),
                 Safely("property tick", () => _propertyService.TickIfDue(_stockService.RiskyAssetShare)));
 

@@ -318,7 +318,8 @@ namespace DiscordBot.Managers
                 lines.AddRange(PropertyLines(account, index, propertyValue));
 
             if (account.Debt > 0)
-                lines.Add($"\n💳 **Debt {Money.Format(-account.Debt)}**, growing {CoinAccount.HourlyDebtInterest:P0} an hour. Auto-sell is {(account.AutoSellForDebt ? "on" : "off (`.autosell on`)")}.");
+                lines.Add($"\n💳 **Debt {Money.Format(-account.Debt)}**, " +
+                    (CoinService.HasNothing(account, _stockService.HasPositions(account.UserId)) ? "not growing while you have no cash or assets" : $"growing {CoinAccount.HourlyDebtInterest:P0} an hour") + $". Auto-sell is {(account.AutoSellForDebt ? "on" : "off (`.autosell on`)")}.");
 
             return lines;
         }

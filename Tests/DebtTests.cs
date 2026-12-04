@@ -93,6 +93,35 @@ namespace Tests
         }
 
         [Fact]
+        public async System.Threading.Tasks.Task DebtStopsGrowing_ForSomeoneWithNothing_ButNotForAnyoneWhoHasSomething()
+        {
+            var coins = new CoinService(new LocalFileService(), new AppSettings { PrestigeDisabled = true });
+            var data = coins.GetAll();
+            data.Accounts.Clear();
+            data.TimesInterestPaidForList.Clear();
+            var broke = new CoinAccount { UserId = 940_001, Name = "broke", NetWorth = 0, Debt = 20_000 };
+            var owner = new CoinAccount { UserId = 940_002, Name = "owner", NetWorth = 0, Debt = 20_000 };
+            owner.Properties.Add(new PropertyHolding { Kind = PropertyKind.House });
+            var investor = new CoinAccount { UserId = 940_003, Name = "investor", NetWorth = 0, Debt = 20_000 };
+            data.Accounts.AddRange(new[] { broke, owner, investor });
+
+            await coins.AddInterest(id => id == investor.UserId);
+
+            //the broke player only loses the handout to their debt; the others' debt grew 10% first, then the handout paid some
+            Assert.Equal(19_000, broke.Debt, 2);
+            Assert.Equal(21_000, owner.Debt, 2);
+            Assert.Equal(21_000, investor.Debt, 2);
+
+            //a few cents of cash or cash held in a bet isn't "nothing" only above a dollar / when held
+            Assert.True(CoinService.HasNothing(new CoinAccount { UserId = 940_004, NetWorth = 0.5 }, false));
+            Assert.False(CoinService.HasNothing(new CoinAccount { UserId = 940_005, NetWorth = 5 }, false));
+            Assert.False(CoinService.HasNothing(new CoinAccount { UserId = 940_006 }, true));
+            Money.Hold(940_007, 50);
+            try { Assert.False(CoinService.HasNothing(new CoinAccount { UserId = 940_007 }, false)); }
+            finally { Money.ReleaseAll(940_007); }
+        }
+
+        [Fact]
         public void BuyBackApartments_PaysFullPriceDebtFirstAndKeepsHouses()
         {
             var data = new CoinAccounts { PropertyIndex = 1.0, JackpotPool = 0 };

@@ -142,7 +142,7 @@ namespace DiscordBot.Managers
             string debt = account.Debt > 0 ? $"You owe ${FormatHelper.GetCommaNumber(account.Debt)}." : "You have no debt.";
             string state = account.AutoSellForDebt
                 ? "💳 Auto-sell is **on**: while you owe money, your stocks, then shorts and property are sold within a minute to pay it off. `.autosell off` to stop."
-                : "💳 Auto-sell is **off**: debt is only paid from spare cash and the sales you make, and it grows 10% every hour. `.autosell on` to sell assets automatically to pay it off.";
+                : "💳 Auto-sell is **off**: debt is only paid from spare cash and the sales you make, and it grows 10% every hour (unless you have no cash or assets at all). `.autosell on` to sell assets automatically to pay it off.";
             return $"{mention} {state} {debt}";
         }
 

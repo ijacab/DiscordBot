@@ -317,15 +317,24 @@ namespace DiscordBot.Services
         /// <summary>How long after a clear the save is written again, in the background.</summary>
         public static readonly TimeSpan ClearRewriteDelay = TimeSpan.FromSeconds(3);
 
-        public async Task AddInterest()
+        /// <summary>
+        /// True when the player has nothing at all: under $1 of cash, no cash held in a bet, no property, no stocks, shorts or bets.
+        /// Their debt stops growing, or 10% an hour on top of a $1,000 handout would keep them in debt for good, with nothing to play with.
+        /// </summary>
+        public static bool HasNothing(CoinAccount account, bool holdsStocks) =>
+            account.NetWorth < 1 && Money.Held(account.UserId) <= 0 && account.Properties.Count == 0 && !holdsStocks;
+
+        /// <param name="holdsStocks">Whether a player has stocks, shorts or bets (the stock market is saved apart, so the caller supplies it). With none, only cash and property count.</param>
+        public async Task AddInterest(Func<ulong, bool> holdsStocks = null)
         {
             var hourDateString = DateTimeOffset.UtcNow.ToString("yyyyMMddHH");
             var dateString = DateTimeOffset.UtcNow.ToString("yyyyMMdd");
             if (_coinAccounts.TimesInterestPaidForList.Contains(hourDateString)) return; //if already paid for the hour, exit
 
-            //debt grows every hour until it is paid off from asset sales or repaid
+            //debt grows every hour until it is paid off from asset sales or repaid, except for someone with nothing left (they would never get out)
             foreach (var debtor in _coinAccounts.Accounts.Where(a => a.Debt > 0))
-                debtor.Debt = CoinAccount.GrowDebtOneHour(debtor.Debt);
+                if (!HasNothing(debtor, holdsStocks?.Invoke(debtor.UserId) ?? false))
+                    debtor.Debt = CoinAccount.GrowDebtOneHour(debtor.Debt);
 
             //INTENTIONAL: the $1,000 handout is paid to everyone every hour, not once a day
             foreach (var a in _coinAccounts.Accounts)
