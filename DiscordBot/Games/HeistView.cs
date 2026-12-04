@@ -61,7 +61,7 @@ namespace DiscordBot.Games
                 (s.Bounty > 0 ? $" · 🎯 Most Wanted: **{M(s.Bounty)}** bounty on top if you rob half their rooms or more" : ""));
             lines.Add($"Rooms: " + string.Join(" → ", s.Rooms.Select((r, i) => $"{i + 1}. {r.Label} +{M(r.Loot)}")));
             lines.Add($"Stake **{M(s.Stake)}** each, paid to {s.TargetName} if you're caught (what you can't cover goes on your debt). The bag can hold up to {M(s.BagCap)}." +
-                (s.Solo ? "" : $" Raise yours up to {RaidRules.MaxStakeMultiple}x for a bigger cut: the bag is shared by stake."));
+                (s.Solo ? "" : $" Each of you can raise your own up to {RaidRules.MaxStakeMultiple}x: the bag is shared by stake, so a bigger stake is a bigger cut once others are in (and a bigger loss if caught)."));
             if (!s.Solo && s.Members.Count > 1 && s.Members.Any(m => s.StakeMultiple(m) > 1))
             {
                 double staked = s.Members.Sum(s.StakeOf);
@@ -91,7 +91,7 @@ namespace DiscordBot.Games
                 case HeistStage.Planning:
                     lines.Add(s.Solo
                         ? $"👑 {s.LeaderName}, break in when ready ({Wait(timeLeft)}, then it goes anyway)."
-                        : $"Anyone with a gang can **join** (same stake). 👑 {s.LeaderName} breaks in when ready; it goes by itself in {Wait(timeLeft)}. " +
+                        : $"Anyone with a gang can **join** at the job's stake, then raise their own with the menu. 👑 {s.LeaderName} breaks in when ready; it goes by itself in {Wait(timeLeft)}. " +
                           $"Room 1 is a **{Pct(s.ChanceFor(0))}** chance with this crew. A room's security goes up {HeistSession.DepthStep:0%} for every room deeper, and the loot gets bigger.");
                     break;
                 case HeistStage.Deciding:

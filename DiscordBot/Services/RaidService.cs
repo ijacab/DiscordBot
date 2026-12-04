@@ -264,7 +264,7 @@ namespace DiscordBot.Services
                     member.CrewCardIds = fresh.CrewCardIds;
                     member.LeadCardId = fresh.LeadCardId;
                     account.RecentRaidUtcTicks.Add(now.Ticks);
-                    Challenges.Note(account, ChallengeKind.JoinJob, now, size: session.StakeOf(member));
+                    Challenges.Note(account, ChallengeKind.JoinJob, now, size: session.IsVault ? session.StakeOf(member) : session.Stake); //the job's stake, not a raised one, so raising can't farm the reward
                     if (target != null) account.LastRaidOnUtcTicks[target.UserId] = now.Ticks;
                     foreach (var card in account.Cards.Where(c => member.CrewCardIds.Contains(c.Id)))
                         card.RestedUntilUtcTicks = (now + GangRules.RestTime).Ticks;

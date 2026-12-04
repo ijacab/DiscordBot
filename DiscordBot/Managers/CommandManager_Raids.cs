@@ -35,9 +35,13 @@ namespace DiscordBot.Managers
                 await message.Channel.SendMessageAsync(embed: DiscordHelper.GetEmbedBuilder("🕵️ Heists", RaidOverview(attacker, now)).Build());
                 return;
             }
-            CoinAccount target = FindRaidTarget(message, args[0]);
-            var (multiple, amount) = args.Count > 1 ? StakeFrom(args[1], attacker) : (1, 0.0);
-            if (args.Count > 2) throw new BadSyntaxException();
+            //the last word is the stake when it reads as one (3x, 5000); the rest is who (a mention, an id or a name, which can have spaces)
+            var stake = args.Count > 1 ? StakeFrom(args[^1], attacker) : null;
+            var who = stake == null ? args : args.Take(args.Count - 1).ToList();
+            CoinAccount target;
+            try { target = FindRaidTarget(message, string.Join(" ", who)); }
+            catch (BadInputException) when (who.Count > 1) { target = FindRaidTarget(message, who[0]); } //as before: the first word alone
+            var (multiple, amount) = stake ?? (1, 0.0);
             //off the gateway task: planning posts a dashboard, which can wait on Discord
             _ = Task.Run(async () =>
             {
@@ -63,7 +67,7 @@ namespace DiscordBot.Managers
         /// The stake in `.raid @person 3x` (a multiple of the job's stake, 1 to <see cref="RaidRules.MaxStakeMultiple"/>) or `.raid @person 5000`
         /// (an amount, turned into a multiple once the job's stake is known: <see cref="RaidService.MultipleFor"/>).
         /// </summary>
-        private static (int Multiple, double Amount) StakeFrom(string text, CoinAccount attacker)
+        private static (int Multiple, double Amount)? StakeFrom(string text, CoinAccount attacker)
         {
             text = (text ?? "").Trim().ToLowerInvariant();
             if (text.EndsWith("x") && int.TryParse(text.TrimEnd('x'), out int multiple))
@@ -71,7 +75,7 @@ namespace DiscordBot.Managers
                 if (multiple < 1 || multiple > RaidRules.MaxStakeMultiple) throw new BadInputException($"You can stake 1x to {RaidRules.MaxStakeMultiple}x the job's stake.");
                 return (multiple, 0);
             }
-            if (!Money.TryParse(text, attacker.NetWorth, out double amount)) throw new BadSyntaxException();
+            if (!Money.TryParse(text, attacker.NetWorth, out double amount)) return null; //not a stake: part of the name
             return (1, amount);
         }
 

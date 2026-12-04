@@ -30,6 +30,9 @@ namespace DiscordBot.Games.Managers
         public static readonly TimeSpan DecideTime = TimeSpan.FromSeconds(60);
         public static readonly TimeSpan GetawayTime = TimeSpan.FromSeconds(30);
 
+        /// <summary>After anyone changes their stake, nobody can break in for this long (and the timer waits at least this long), so the crew sees their new cut.</summary>
+        public static readonly TimeSpan StakeNotice = TimeSpan.FromSeconds(15);
+
         /// <summary>When the planning timer can't break in (someone has a bet open), it tries again this often, up to <see cref="PlanningRetries"/> times, then calls it off.</summary>
         public static readonly TimeSpan PlanningRetry = TimeSpan.FromSeconds(20);
         public const int PlanningRetries = 3;
@@ -44,6 +47,8 @@ namespace DiscordBot.Games.Managers
             /// <summary>The season it was planned in: a `.clear coin` since means it settles nothing.</summary>
             public CoinAccounts Season;
             public int Retries;
+            /// <summary>No break-in before this (a stake just changed, <see cref="StakeNotice"/>).</summary>
+            public DateTime NoBreakInBefore;
             /// <summary>One heist's steps run one at a time; other heists don't wait for it.</summary>
             public readonly SemaphoreSlim Gate = new SemaphoreSlim(1, 1);
         }
@@ -190,18 +195,32 @@ namespace DiscordBot.Games.Managers
                         if (!int.TryParse(choice, out int multiple)) return "Pick a stake from the menu.";
                         var member = Account(userId);
                         if (member == null) return "Join the crew first.";
+                        string refused = null;
                         lock (_sync)
                         {
                             try { _raidService.SetStake(s, member, multiple); }
-                            catch (BadInputException ex) { return ex.Message; }
+                            catch (BadInputException ex) { refused = ex.Message; }
                         }
-                        await Publish(live);
-                        return null;
+                        if (refused == null)
+                        {
+                            //everyone's cut just changed: give the crew a moment to see it before anyone can break in
+                            var now = DateTime.UtcNow;
+                            live.NoBreakInBefore = now + StakeNotice;
+                            if (live.Deadline < live.NoBreakInBefore)
+                            {
+                                live.Version++;
+                                live.Deadline = live.NoBreakInBefore;
+                                Schedule(live, StakeNotice);
+                            }
+                        }
+                        await Publish(live); //a refused pick redraws the menu too, so it doesn't keep showing the refused stake
+                        return refused;
                     }
                     case "go":
                         if (s.Stage != HeistStage.Planning) return "They're already inside.";
                         if (s.Members.Count == 0) return "Nobody's in the crew yet. Join first.";
                         if (userId != s.LeaderId) return $"Only {s.LeaderName} can break in.";
+                        if (DateTime.UtcNow < live.NoBreakInBefore) return $"Someone just changed their stake. Give the crew {HeistView.Wait(live.NoBreakInBefore - DateTime.UtcNow)} to see their cut.";
                         if (s.IsVault && s.Members.Count < s.Capacity) return $"The Vault waits for everyone who wants in: it breaks in by itself, or once the crew is full ({s.Capacity}).";
                         return await BreakIn(live, byTimer: false);
                     case "cancel":

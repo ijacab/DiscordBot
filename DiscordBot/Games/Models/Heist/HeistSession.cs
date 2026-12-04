@@ -21,7 +21,7 @@ namespace DiscordBot.Games.Models.Heist
         None,
         /// <summary>A room's roll failed: the bag is dropped and every stake goes to the target.</summary>
         Caught,
-        /// <summary>Got away and the bag was shared out evenly (a solo heist always ends this way).</summary>
+        /// <summary>Got away and the bag was shared by stake (evenly in the Vault; a solo heist always ends this way).</summary>
         Escaped,
         /// <summary>One member betrayed the rest and took the whole bag.</summary>
         Betrayed,
@@ -75,7 +75,7 @@ namespace DiscordBot.Games.Models.Heist
     /// The rules of one heist, with no money and no Discord: a crew of up to <see cref="MaxCrew"/> players breaks into the target's rooms one
     /// at a time. Each room is a d100 against its security, higher the deeper they go; clearing it adds its loot to the bag. After each room
     /// the leader grabs the bag and runs, or goes deeper. Getting caught drops the bag. A crew that gets out chooses at the getaway, each
-    /// in private, to split the bag or betray the others: nobody betrays and it's shared evenly, one betrayer takes the lot, two or more
+    /// in private, to split the bag or betray the others: nobody betrays and it's shared by stake (evenly in the Vault), one betrayer takes the lot, two or more
     /// fight over it and drop it. The money is moved by <see cref="Services.RaidService.SettleHeist"/> when it ends.
     /// </summary>
     public sealed class HeistSession
