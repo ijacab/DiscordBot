@@ -318,23 +318,24 @@ namespace DiscordBot.Services
         public static readonly TimeSpan ClearRewriteDelay = TimeSpan.FromSeconds(3);
 
         /// <summary>
-        /// True when the player has nothing at all: under $1 of cash, no cash held in a bet, no property, no stocks, shorts or bets.
+        /// True when the player has nothing at all: under $1 of cash, no cash held in a bet, no property, and no stocks, shorts or open bet.
         /// Their debt stops growing, or 10% an hour on top of a $1,000 handout would keep them in debt for good, with nothing to play with.
         /// </summary>
         public static bool HasNothing(CoinAccount account, bool holdsStocks) =>
             account.NetWorth < 1 && Money.Held(account.UserId) <= 0 && account.Properties.Count == 0 && !holdsStocks;
 
-        /// <param name="holdsStocks">Whether a player has stocks, shorts or bets (the stock market is saved apart, so the caller supplies it). With none, only cash and property count.</param>
-        public async Task AddInterest(Func<ulong, bool> holdsStocks = null)
+        /// <param name="holdsStocks">Whether a player has stocks, shorts or a bet open (the stock market is saved apart and bets are in memory, so the caller supplies it).</param>
+        public async Task AddInterest(Func<ulong, bool> holdsStocks)
         {
             var hourDateString = DateTimeOffset.UtcNow.ToString("yyyyMMddHH");
             var dateString = DateTimeOffset.UtcNow.ToString("yyyyMMdd");
             if (_coinAccounts.TimesInterestPaidForList.Contains(hourDateString)) return; //if already paid for the hour, exit
 
             //debt grows every hour until it is paid off from asset sales or repaid, except for someone with nothing left (they would never get out)
-            foreach (var debtor in _coinAccounts.Accounts.Where(a => a.Debt > 0))
-                if (!HasNothing(debtor, holdsStocks?.Invoke(debtor.UserId) ?? false))
-                    debtor.Debt = CoinAccount.GrowDebtOneHour(debtor.Debt);
+            //(decided first, from a copy: the stock lock can take a while and an account may be added meanwhile, which must not throw half way and grow some debts twice on the retry)
+            var growing = _coinAccounts.Accounts.Where(a => a.Debt > 0).ToList().Where(a => !HasNothing(a, holdsStocks(a.UserId))).ToList();
+            foreach (var debtor in growing)
+                debtor.Debt = CoinAccount.GrowDebtOneHour(debtor.Debt);
 
             //INTENTIONAL: the $1,000 handout is paid to everyone every hour, not once a day
             foreach (var a in _coinAccounts.Accounts)

@@ -323,7 +323,7 @@ namespace DiscordBot.Managers
         {
             await Task.WhenAll(
                 Safely("reminders", () => SendReminders(client)),
-                Safely("interest", () => _coinService.AddInterest(_stockService.HasPositions)),
+                Safely("interest", () => _coinService.AddInterest(id => _stockService.HasPositions(id) || _betManager.InitiatedBetUserIds.Contains(id))),
                 Safely("stock tick", () => _stockService.TickIfDue()),
                 Safely("property tick", () => _propertyService.TickIfDue(_stockService.RiskyAssetShare)));
 

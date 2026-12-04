@@ -112,7 +112,7 @@ namespace Tests
             Assert.Equal(21_000, owner.Debt, 2);
             Assert.Equal(21_000, investor.Debt, 2);
 
-            //a few cents of cash or cash held in a bet isn't "nothing" only above a dollar / when held
+            //under a dollar of cash is nothing; a dollar or more, a stock or bet open, or cash held in a bet is not
             Assert.True(CoinService.HasNothing(new CoinAccount { UserId = 940_004, NetWorth = 0.5 }, false));
             Assert.False(CoinService.HasNothing(new CoinAccount { UserId = 940_005, NetWorth = 5 }, false));
             Assert.False(CoinService.HasNothing(new CoinAccount { UserId = 940_006 }, true));

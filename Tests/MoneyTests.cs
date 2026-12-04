@@ -97,13 +97,13 @@ namespace Tests
             data.Accounts.Add(active);
             data.Accounts.Add(longGone);
 
-            await coins.AddInterest();
+            await coins.AddInterest(_ => false);
             Assert.Equal(1_000, CoinService.HourlyIncome);
             Assert.Equal(1_000, active.NetWorth, 2);
             Assert.Equal(1_000, longGone.NetWorth, 2);
 
             data.TimesInterestPaidForList.Clear(); //as if the next hour came round, same day
-            await coins.AddInterest();
+            await coins.AddInterest(_ => false);
             Assert.Equal(2_000, active.NetWorth, 2);
             Assert.Equal(2_000, longGone.NetWorth, 2);
         }
