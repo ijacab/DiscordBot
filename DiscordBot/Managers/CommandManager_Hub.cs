@@ -211,7 +211,7 @@ namespace DiscordBot.Managers
             builder.WithSelectMenu(propertyMenu, 1);
             builder.WithButton("My portfolio", HubId("portfolio"), ButtonStyle.Secondary, row: 2);
             builder.WithButton("News", HubId("news"), ButtonStyle.Secondary, row: 2);
-            if (account.Debt > 0 || account.AutoSellForDebt) builder.WithButton(AutoSellButtonBuilder(account).WithEmote(null), row: 2);
+            if (account.Debt > 0) builder.WithButton(AutoSellButtonBuilder(account).WithEmote(null), row: 2);
             return builder.Build();
         }
 

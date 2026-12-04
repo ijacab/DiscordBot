@@ -90,7 +90,7 @@ namespace DiscordBot.Models
             return added;
         }
 
-        /// <summary>The hourly raffle slot that was last drawn, so each slot is drawn once.</summary>
+        /// <summary>The raffle slot that was last drawn, so each slot is drawn once.</summary>
         public long LastRaffleSlot { get; set; }
         /// <summary>The channel of the last money command, where raffle winners are announced.</summary>
         public ulong LastActiveChannelId { get; set; }

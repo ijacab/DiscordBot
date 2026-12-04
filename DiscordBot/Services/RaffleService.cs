@@ -227,7 +227,7 @@ namespace DiscordBot.Services
 
             if (result == null) return;
 
-            //named, not pinged: there's a draw every hour
+            //named, not pinged: there's a draw every few hours
             string text = Announcement(result);
             if (text.Length > 1900) text = text.Substring(0, 1900) + "…";
             //anyone can open their own power-ups privately from here
@@ -335,7 +335,7 @@ namespace DiscordBot.Services
         {
             user.Prune(now);
             if (user.HeldPowerUps.Count == 0)
-                throw new BadInputException("You don't have any power-ups. They come from the raffle every hour.");
+                throw new BadInputException($"You don't have any power-ups. They come from the raffle every {SlotMinutes / 60} hours.");
             if (number < 1 || number > user.HeldPowerUps.Count)
                 throw new BadInputException($"Pick a number from 1 to {user.HeldPowerUps.Count}.");
 

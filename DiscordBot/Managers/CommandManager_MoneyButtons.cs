@@ -108,7 +108,7 @@ namespace DiscordBot.Managers
                 any = true;
             }
 
-            if (account.Debt > 0 || account.AutoSellForDebt)
+            if (account.Debt > 0)
             {
                 builder.WithButton(AutoSellButtonBuilder(account), row);
                 any = true;
