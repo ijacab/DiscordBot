@@ -105,6 +105,7 @@ namespace DiscordBot.Services
             var account = _coinAccounts.Accounts.Find(a => a.UserId == userId);
             if (account == null) return;
             account.LastActiveUtcTicks = DateTime.UtcNow.Ticks;
+            account.LastChannelId = channelId;
             _coinAccounts.LastActiveChannelId = channelId;
 
             lock (_coinAccounts.ChannelLastActiveUtcTicks)

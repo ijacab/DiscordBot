@@ -225,6 +225,8 @@ namespace DiscordBot.Models
             public int ChallengeStreak { get; set; }
             /// <summary>When this player last claimed a card drop (UTC ticks): one claim per <c>CardDrops.ClaimCooldown</c>.</summary>
             public long LastCardClaimUtcTicks { get; set; }
+            /// <summary>The channel this player last used money in (<c>CoinService.MarkActive</c>), where their own news (challenges) is posted.</summary>
+            public ulong LastChannelId { get; set; }
             /// <summary>The UTC hour (hours since 1970) of the player's last jackpot roll, and how many they've used in it. See <see cref="Managers.BetManager.TryUseJackpotRoll"/>.</summary>
             public long JackpotRollHour { get; set; }
             public int JackpotRollsThisHour { get; set; }

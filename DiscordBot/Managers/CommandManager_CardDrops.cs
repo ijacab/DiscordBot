@@ -25,6 +25,12 @@ namespace DiscordBot.Managers
             public DateTime Expires;
             public ulong ClaimedBy;
             public string ClaimedName;
+            /// <summary>Nobody claimed it in time (set under the card lock, so a claim and the expiry can't both win).</summary>
+            public bool Expired;
+            /// <summary>What every copy says once it's claimed or gone, so a copy posted after that is edited too.</summary>
+            public string EndText;
+            public MessageComponent EndButtons;
+            public bool Ended => ClaimedBy != 0 || Expired;
             public List<IUserMessage> Messages = new List<IUserMessage>();
         }
 
@@ -39,11 +45,17 @@ namespace DiscordBot.Managers
             var now = DateTime.UtcNow;
 
             var drop = _drop;
-            if (drop != null && drop.ClaimedBy == 0 && now >= drop.Expires)
+            if (drop != null && now >= drop.Expires)
             {
-                _drop = null;
-                await EditDrop(drop, $"💨 Nobody claimed **{drop.Card.Name}** in time. It got away.", null);
-                DeleteCardImages(new[] { drop.Card });
+                bool expired = false;
+                lock (_packLock)
+                    if (!drop.Ended) expired = drop.Expired = true;
+                if (expired)
+                {
+                    _drop = null;
+                    await EditDrop(drop, $"💨 Nobody claimed **{drop.Card.Name}** in time. It got away.", null);
+                    DeleteCardImages(new[] { drop.Card });
+                }
             }
 
             if (data.NextCardDropUtcTicks == 0)
@@ -99,6 +111,7 @@ namespace DiscordBot.Managers
             _drop = drop;
             foreach (var channel in channels)
             {
+                if (drop.Ended) break; //claimed while it was still being posted
                 try
                 {
                     IUserMessage sent = picture == null
@@ -111,6 +124,7 @@ namespace DiscordBot.Managers
                     _logger.LogWarning(ex, "Couldn't post a card drop in {Channel}", channel.Id);
                 }
             }
+            if (drop.Ended && drop.EndText != null) await EditDrop(drop, drop.EndText, drop.EndButtons); //copies posted after the claim edited the others
         }
 
         /// <summary>Every minute: opens the Vault when it's due (every <see cref="RaidRules.VaultMinGap"/> to <see cref="RaidRules.VaultMaxGap"/>), its dashboard in the newest active channel.</summary>
@@ -144,7 +158,7 @@ namespace DiscordBot.Managers
             string refusal = null;
             lock (_packLock)
             {
-                if (drop == null || drop.Id != dropId || drop.ClaimedBy != 0) refusal = "Too slow, that card's gone.";
+                if (drop == null || drop.Id != dropId || drop.Ended || DateTime.UtcNow >= drop.Expires) refusal = "Too slow, that card's gone.";
                 else refusal = CardDrops.ClaimRefusal(account, DateTime.UtcNow);
                 if (refusal == null)
                 {
@@ -170,6 +184,8 @@ namespace DiscordBot.Managers
 
         private async Task EditDrop(LiveDrop drop, string content, MessageComponent components)
         {
+            drop.EndText = content;
+            drop.EndButtons = components;
             List<IUserMessage> messages;
             lock (drop.Messages) messages = drop.Messages.ToList();
             foreach (var message in messages)

@@ -79,7 +79,7 @@ namespace DiscordBot.Games
             switch (s.Stage)
             {
                 case HeistStage.Planning when s.IsVault:
-                    lines.Add($"Anyone with a gang can **join** (up to {s.Capacity}). The first to join leads: they can break in early. It breaks in by itself in {Wait(timeLeft)}" +
+                    lines.Add($"Anyone with a gang can **join** (up to {s.Capacity}). The first to join leads. It breaks in by itself in {Wait(timeLeft)} (or as soon as the crew is full and the leader says go)" +
                         (s.Members.Count > 0 ? $"; room 1 is about **{Pct(RaidRules.WinChance(s.AttackPower, RaidRules.VaultBaseSecurity + RaidRules.VaultSecurityPerMember * s.Members.Count))}** with this crew." : "."));
                     break;
                 case HeistStage.Planning:
@@ -114,13 +114,15 @@ namespace DiscordBot.Games
                 case HeistEnd.CalledOff:
                     return "The job was called off. Nothing happened.";
                 case HeistEnd.Caught:
+                    if (settled == null) return "🚓 **Caught!** The bag is dropped.";
                     return s.IsVault
                         ? $"🚓 **Caught!** The bag is dropped and {M(settled?.StakesLost ?? 0)} in stakes goes into the jackpot."
-                        : $"🚓 **Caught!** The bag is dropped and {s.TargetName} keeps {M(settled?.StakesLost ?? s.Stake * s.Members.Count)} in stakes.";
+                        : $"🚓 **Caught!** The bag is dropped and {s.TargetName} keeps {M(settled.StakesLost)} in stakes.";
                 case HeistEnd.Fought:
                     return $"🔪 **{string.Join(" and ", s.Betrayers.Select(b => b.Name))} all tried to betray the crew.** They fought over the bag in the van and dropped it. Nobody gets anything.";
                 default:
                     if (settled == null) return "";
+                    if (settled.Payouts.Count == 0) return s.IsVault ? "🚐 They got out, but the jackpot was empty." : $"🚐 They got out, but {s.TargetName} had nothing to take.";
                     var paid = string.Join(", ", settled.Payouts.Where(p => p.Value > 0).Select(p => $"{s.Members.FirstOrDefault(m => m.UserId == p.Key)?.Name} {M(p.Value)}"));
                     if (s.IsVault)
                     {
@@ -148,7 +150,8 @@ namespace DiscordBot.Games
                 case HeistStage.Planning:
                     if (!s.Solo && s.Members.Count < s.Capacity)
                         builder.WithButton("Join crew", Id("join", s), ButtonStyle.Success);
-                    builder.WithButton("Break in", Id("go", s), ButtonStyle.Danger);
+                    if (!s.IsVault || s.Members.Count >= s.Capacity) //the Vault waits for everyone who wants in, unless it's full
+                        builder.WithButton("Break in", Id("go", s), ButtonStyle.Danger);
                     if (!s.IsVault) builder.WithButton("Call off", Id("cancel", s), ButtonStyle.Secondary);
                     break;
                 case HeistStage.Deciding:

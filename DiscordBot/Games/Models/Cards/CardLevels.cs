@@ -3,7 +3,7 @@
 namespace DiscordBot.Games.Models.Cards
 {
     /// <summary>
-    /// Card levels: each card levels on its own. XP comes from raids, packs and scrapping other cards, and `.train` buys the
+    /// Card levels: each card levels on its own. XP comes from heists and scrapping other cards, and `.train` buys the
     /// rest of the next level for cash (into the jackpot). Levels reset each season; the cards are kept.
     /// </summary>
     public static class CardLevels

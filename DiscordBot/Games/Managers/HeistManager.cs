@@ -66,10 +66,10 @@ namespace DiscordBot.Games.Managers
 
         private CoinAccount Account(ulong userId) => _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == userId);
 
-        /// <summary>Whether the player is in a heist that hasn't ended, as a crew member.</summary>
-        public bool IsBusy(ulong userId)
+        /// <summary>The channel a heist's dashboard is in, or null when it's over.</summary>
+        public IMessageChannel DashboardChannel(string heistId)
         {
-            lock (_sync) return _heists.Values.Any(h => h.Session.IsMember(userId));
+            lock (_sync) return _heists.TryGetValue(heistId, out var live) ? live.Dashboard.Channel : null;
         }
 
         private bool BeingRobbed(ulong userId) => _heists.Values.Any(h => h.Session.TargetId == userId);
@@ -117,7 +117,7 @@ namespace DiscordBot.Games.Managers
 
         /// <summary>
         /// Opens the Vault for <see cref="RaidRules.VaultPlanningTime"/>: its dashboard goes in <paramref name="main"/>, and a note with a Join button
-        /// in every other channel. The first to join leads (breaks in early, decides when to run). Nobody joining closes it quietly.
+        /// in every other channel. The first to join leads (decides when to run; can only break in early once the crew is full, so a player online when it opens can't take it alone). A leader who can't go at break-in is dropped and the next member leads. Nobody joining closes it quietly.
         /// </summary>
         public async Task<bool> OpenVault(IMessageChannel main, IEnumerable<IMessageChannel> others)
         {
@@ -139,7 +139,7 @@ namespace DiscordBot.Games.Managers
                 {
                     try
                     {
-                        await channel.SendMessageAsync($"🏦 **The Vault is open** for {RaidRules.VaultPlanningTime.TotalMinutes:0} minutes, in <#{main.Id}>: rob the jackpot together " +
+                        await channel.SendMessageAsync($"🏦 **The Vault is open** for {RaidRules.VaultPlanningTime.TotalMinutes:0} minutes, in **#{main.Name}**: rob the jackpot together " +
                             $"(each room {RaidRules.VaultRoomJackpotShare:0%} of it, up to {HeistSession.VaultCrew} of you). Join from here.", components: join);
                     }
                     catch (Exception ex)
@@ -189,6 +189,7 @@ namespace DiscordBot.Games.Managers
                         if (s.Stage != HeistStage.Planning) return "They're already inside.";
                         if (s.Members.Count == 0) return "Nobody's in the crew yet. Join first.";
                         if (userId != s.LeaderId) return $"Only {s.LeaderName} can break in.";
+                        if (s.IsVault && s.Members.Count < s.Capacity) return $"The Vault waits for everyone who wants in: it breaks in by itself, or once the crew is full ({s.Capacity}).";
                         return await BreakIn(live, byTimer: false);
                     case "cancel":
                         if (s.IsVault) return "The Vault can't be called off. It closes by itself if nobody joins.";
@@ -251,7 +252,8 @@ namespace DiscordBot.Games.Managers
                 await Finish(live, "Nobody joined, so the Vault closed.");
                 return null;
             }
-            string wait = _betManager.InitiatedBetUserIds.Contains(s.LeaderId) ? $"{s.LeaderName} has a bet open."
+            //the Vault never waits on its leader: one with a bet open just drops out below and the next member leads
+            string wait = !s.IsVault && _betManager.InitiatedBetUserIds.Contains(s.LeaderId) ? $"{s.LeaderName} has a bet open."
                 : !s.IsVault && _betManager.InitiatedBetUserIds.Contains(s.TargetId) ? $"{s.TargetName} has a bet open."
                 : null;
             if (wait != null)
@@ -274,7 +276,7 @@ namespace DiscordBot.Games.Managers
             {
                 //anyone else with a bet open drops out, and so does anyone whose account went
                 members = s.Members.Select(m => Account(m.UserId)).Where(a => a != null)
-                    .Where(a => a.UserId == s.LeaderId || !_betManager.InitiatedBetUserIds.Contains(a.UserId)).ToList();
+                    .Where(a => (!s.IsVault && a.UserId == s.LeaderId) || !_betManager.InitiatedBetUserIds.Contains(a.UserId)).ToList();
                 s.Members.RemoveAll(m => members.All(a => a.UserId != m.UserId));
                 try
                 {
@@ -397,8 +399,36 @@ namespace DiscordBot.Games.Managers
                 catch (Exception ex)
                 {
                     _logger?.LogError(ex, "Heist timer failed");
+                    await Abandon(live);
                 }
             });
+        }
+
+        /// <summary>
+        /// A timer step failed: the heist ends with no money moved, so its crew aren't stuck "already in a job" and its target "already being
+        /// robbed" until a restart.
+        /// </summary>
+        private async Task Abandon(Live live)
+        {
+            try
+            {
+                await live.Gate.WaitAsync();
+                try
+                {
+                    lock (_sync)
+                        if (!_heists.Remove(live.Session.Id)) return;
+                    live.Version++;
+                    await Publish(live, note: "Something went wrong, so the job ended. No money moved.");
+                }
+                finally
+                {
+                    live.Gate.Release();
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Couldn't end a failed heist");
+            }
         }
 
         private async Task Publish(Live live, RaidService.HeistSettlement settled = null, string note = null)

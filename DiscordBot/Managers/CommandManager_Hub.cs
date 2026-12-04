@@ -70,6 +70,11 @@ namespace DiscordBot.Managers
         private async Task HubComponent(SocketMessageComponent component, string action, string[] args)
         {
             var user = component.User;
+            if (component.GuildId == null && (action == "crash" || action == "slots" || action == "roulette" || action == "heist"))
+            {
+                await ReplyPrivately(component, "That's played in a server channel, not in DMs.");
+                return;
+            }
             switch (action)
             {
                 case "crash":
@@ -147,8 +152,14 @@ namespace DiscordBot.Managers
                     await component.FollowupAsync(embed: StatsEmbed(me, StatsReport.Sections[0]), ephemeral: true);
                     return;
                 case "pu":
-                    await component.FollowupAsync(PowerUpView(me, DateTime.UtcNow), components: PowerUpButtons(me), ephemeral: true);
+                {
+                    var now = DateTime.UtcNow;
+                    me.Prune(now);
+                    var parts = SplitForMessages(PowerUpView(me, now)); //ten kept power-ups pass 2,000 characters
+                    for (int i = 0; i < parts.Count; i++)
+                        await component.FollowupAsync(parts[i], components: i == parts.Count - 1 ? PowerUpButtons(me) : null, ephemeral: true);
                     return;
+                }
                 case "daily":
                     await component.FollowupAsync(embed: DiscordHelper.GetEmbedBuilder($"🏁 {me.Name}'s challenges", await DailyText(me)).Build(), ephemeral: true);
                     return;
@@ -158,7 +169,7 @@ namespace DiscordBot.Managers
 
         private async Task HubModal(SocketModal modal, string action, string[] args)
         {
-            if (action != "crashamt" || modal.Channel == null)
+            if (action != "crashamt" || modal.Channel == null || modal.GuildId == null)
             {
                 await ReplyPrivately(modal, "That form doesn't do anything any more.");
                 return;

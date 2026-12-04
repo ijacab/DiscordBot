@@ -35,7 +35,7 @@ namespace DiscordBot.Managers
 
         /// <summary>`.pack`/`.cardpull`: packs are gone, cards drop in chat now (<see cref="CardDrops"/>).</summary>
         public Task OpenPackCommand(DiscordSocketClient client, SocketMessage message, List<string> args) =>
-            message.Channel.SendMessageAsync($"{message.Author.Mention} packs are gone. A card drops in the active chats every {CardDrops.MinGap.TotalMinutes:0} to {CardDrops.MaxGap.TotalMinutes:0} minutes: the first to press **Claim** gets it.");
+            message.Channel.SendMessageAsync($"Packs are gone. A card drops in the active chats every {CardDrops.MinGap.TotalMinutes:0} to {CardDrops.MaxGap.TotalMinutes:0} minutes: the first to press **Claim** gets it.");
 
         /// <summary>The old `.cardpull`.</summary>
         public Task CardPull(DiscordSocketClient client, SocketMessage message, List<string> args) => OpenPackCommand(client, message, new List<string>());
@@ -308,7 +308,7 @@ namespace DiscordBot.Managers
             if (card == null) throw new BadInputException("You don't have a gang to train. Claim a card when one drops in chat.");
             int before = card.Level;
             var (levels, cost) = _raidService.Train(account, card, max ? CardLevels.MaxLevel : 1);
-            Challenges.Note(account, ChallengeKind.TrainCard, DateTime.UtcNow);
+            Challenges.Note(account, ChallengeKind.TrainCard, DateTime.UtcNow, size: cost);
             await _coinService.Update();
             string next = card.Level >= CardLevels.MaxLevel ? "Max level!" : $"Next level costs {RaidService.Money(CardLevels.TrainCost(card))}.";
             return $"🏋️ {account.Name} trained **{card.Name}** {before} → **{card.Level}** ({levels} level{(levels == 1 ? "" : "s")}) for {RaidService.Money(cost)}, into the jackpot. {next}";

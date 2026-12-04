@@ -20,7 +20,7 @@ namespace DiscordBot.Services
     {
         private static readonly object _lock = new object();
 
-        /// <summary>The lock raids take. Packs, fusing and scrapping change the card list under it too.</summary>
+        /// <summary>The lock raids take. Card drop claims, fusing and scrapping change the card list under it too.</summary>
         public static object Sync => _lock;
 
         private readonly CoinService _coinService;
@@ -206,7 +206,7 @@ namespace DiscordBot.Services
         /// <summary>
         /// The crew breaks in: every member's job counts (hourly limit and the 6-hour gap on this target), their crews lie low, the leader's
         /// revenge is used up, then the first room is rolled. Members who can no longer go (their cards went, they spent the stake) drop out
-        /// first; the leader dropping out stops it. Returns the first room's roll.
+        /// first; the leader dropping out stops a heist (in the Vault the next member leads instead). Returns the first room's roll.
         /// </summary>
         public HeistRoll BreakIn(HeistSession session, IReadOnlyList<CoinAccount> members, CoinAccount target, DateTime now)
         {
@@ -221,9 +221,10 @@ namespace DiscordBot.Services
                         ? VaultRefusal(account, now, session.StakeOf(member))
                         : HeistRefusal(account, target, now, leader && session.IsRevenge, session.Stake);
                     if (refusal == null) continue;
-                    if (leader) throw new BadInputException(refusal);
-                    session.Members.RemoveAll(m => m.UserId == account.UserId);
+                    if (leader && !session.IsVault) throw new BadInputException(refusal);
+                    session.Members.RemoveAll(m => m.UserId == account.UserId); //in the Vault the next member leads
                 }
+                if (session.Members.Count == 0) throw new BadInputException("Nobody in the crew could still go, so the Vault closed.");
                 foreach (var member in session.Members)
                 {
                     var account = members.First(a => a.UserId == member.UserId);
@@ -232,7 +233,7 @@ namespace DiscordBot.Services
                     member.CrewCardIds = fresh.CrewCardIds;
                     member.LeadCardId = fresh.LeadCardId;
                     account.RecentRaidUtcTicks.Add(now.Ticks);
-                    Challenges.Note(account, ChallengeKind.JoinJob, now);
+                    Challenges.Note(account, ChallengeKind.JoinJob, now, size: session.StakeOf(member));
                     if (target != null) account.LastRaidOnUtcTicks[target.UserId] = now.Ticks;
                     foreach (var card in account.Cards.Where(c => member.CrewCardIds.Contains(c.Id)))
                         card.RestedUntilUtcTicks = (now + GangRules.RestTime).Ticks;
@@ -278,10 +279,25 @@ namespace DiscordBot.Services
         }
 
         /// <summary>
-        /// Moves the money once a heist is done. Caught: every member pays the stake to the target (cash, then debt). Got away: the bag (and the
-        /// Most Wanted bounty, if the target has one) is taken from the target (cash, then only as much debt as their assets back) and paid by the
-        /// shares (<see cref="HeistSession.Shares"/>); the target is protected for <see cref="RaidRules.PropertyProtection"/> and can take
-        /// revenge on each member. A fight over the bag takes nothing. Also stats, streaks, XP and the attack log.
+        /// A caught member pays their stake in full (<see cref="PayStake"/>). Returns the part to hand on: what their cash and assets back.
+        /// The rest goes on their debt all the same (repaid into the jackpot later), so spending the stake mid-job doesn't make getting caught free,
+        /// and money is never created for whoever receives it.
+        /// </summary>
+        private double PayStake(CoinAccount account, double stake)
+        {
+            if (stake <= 0) return 0;
+            var (paid, _) = Take(account, stake);
+            double unbacked = Math.Round(stake - paid, 2);
+            if (unbacked > 0) DiscordBot.Models.Money.Charge(account, unbacked);
+            return paid;
+        }
+
+        /// <summary>
+        /// Moves the money once a heist is done. Caught: every member pays the stake in full (<see cref="PayStake"/>), and the target gets the
+        /// part their assets back. Got away: the bag (and the Most Wanted bounty, after a real job on the Most Wanted) is taken from the target
+        /// (cash, then only as much debt as their assets back) and paid by the shares (<see cref="HeistSession.Shares"/>) to members still here;
+        /// a real job (half the rooms or more) protects the target for <see cref="RaidRules.PropertyProtection"/>, and the target gets a revenge
+        /// token on each member who was paid. A fight over the bag, or a target with nothing to take, moves nothing. Also stats, streaks, XP and the attack log.
         /// </summary>
         public HeistSettlement SettleHeist(HeistSession session, IReadOnlyList<CoinAccount> members, CoinAccount target, DateTime now)
         {
@@ -306,12 +322,11 @@ namespace DiscordBot.Services
                 {
                     foreach (var account in members)
                     {
-                        //the stake was in cash when they joined; if they spent it since, only what their assets back goes on their debt
-                        var (paid, _) = Take(account, session.Stake);
+                        double paid = PayStake(account, session.Stake);
                         DiscordBot.Models.Money.Credit(data, target, paid);
                         result.StakesLost += paid;
                         account.Stats.RaidsLost++;
-                        account.Stats.RaidMoneyLost += paid;
+                        account.Stats.RaidMoneyLost += session.Stake;
                         account.RaidStreak = 0;
                     }
                     target.Stats.DefencesWon++;
@@ -340,35 +355,40 @@ namespace DiscordBot.Services
                         var (bounty, bountyDebt) = Take(target, session.Bounty);
                         result.BountyTaken = bounty;
                         result.ToDebt += bountyDebt;
-                        data.MostWantedSinceUtcTicks = now.Ticks; //paid: it starts growing again from nothing
+                        if (bounty > 0) data.MostWantedSinceUtcTicks = now.Ticks; //paid: it starts growing again from nothing
                     }
-                    result.Protected = realJob;
                     double total = result.Taken + result.BountyTaken;
+                    if (total <= 0) payees.Clear(); //nothing to take: nobody's paid, and it counts as a defence
+                    result.Protected = realJob && total > 0;
                     double weights = payees.Sum(p => p.Value);
                     double paidOut = 0;
                     for (int i = 0; i < payees.Count; i++)
                     {
                         double amount = i == payees.Count - 1 ? Math.Round(total - paidOut, 2) : Math.Floor(total * payees[i].Value / weights * 100) / 100;
                         paidOut += amount;
+                        if (amount <= 0) continue;
                         var payee = members.First(a => a.UserId == payees[i].Key);
                         result.Payouts[payee.UserId] = amount;
-                        Challenges.Note(payee, ChallengeKind.PullHeist, DateTime.UtcNow);
+                        Challenges.Note(payee, ChallengeKind.PullHeist, DateTime.UtcNow, size: amount);
                         DiscordBot.Models.Money.Credit(data, payee, amount);
                         payee.Stats.RaidMoneyWon += amount;
                     }
-                    if (realJob) target.HeistProtectedUntilUtcTicks = (now + RaidRules.PropertyProtection).Ticks;
-                    target.Stats.DefencesLost++;
-                    target.Stats.RaidMoneyLost += total;
-                    AttackHistory.Record(target, session.LeaderId, session.LeaderName, source, total,
-                        result.ToDebt > 0 ? $"a crew of {members.Count} robbed you, {Money(result.ToDebt)} of it went on your debt" : $"a crew of {members.Count} robbed you", now);
-                    if (!session.IsRevenge)
+                    if (result.Protected) target.HeistProtectedUntilUtcTicks = (now + RaidRules.PropertyProtection).Ticks;
+                    if (total > 0)
                     {
-                        //revenge on whoever got money, for what they got
-                        foreach (var paid in result.Payouts.Where(p => p.Value > 0))
+                        target.Stats.DefencesLost++;
+                        target.Stats.RaidMoneyLost += total;
+                        AttackHistory.Record(target, session.LeaderId, session.LeaderName, source, total,
+                            result.ToDebt > 0 ? $"a crew of {members.Count} robbed you, {Money(result.ToDebt)} of it went on your debt" : $"a crew of {members.Count} robbed you", now);
+                        if (!session.IsRevenge)
                         {
-                            var account = members.First(a => a.UserId == paid.Key);
-                            target.RevengeTokens.RemoveAll(t => t.UserId == account.UserId);
-                            target.RevengeTokens.Add(new RevengeToken { UserId = account.UserId, Name = account.Name, ExpiresUtcTicks = (now + RaidRules.RevengeWindow).Ticks, Stake = Math.Max(1, Math.Round(paid.Value * RaidRules.StakeShare, 2)) });
+                            //revenge on whoever got money, for what they got
+                            foreach (var paid in result.Payouts.Where(p => p.Value > 0))
+                            {
+                                var account = members.First(a => a.UserId == paid.Key);
+                                target.RevengeTokens.RemoveAll(t => t.UserId == account.UserId);
+                                target.RevengeTokens.Add(new RevengeToken { UserId = account.UserId, Name = account.Name, ExpiresUtcTicks = (now + RaidRules.RevengeWindow).Ticks, Stake = Math.Max(1, Math.Round(paid.Value * RaidRules.StakeShare, 2)) });
+                            }
                         }
                     }
                 }
@@ -410,11 +430,12 @@ namespace DiscordBot.Services
                 foreach (var account in members)
                 {
                     var member = session.Members.FirstOrDefault(m => m.UserId == account.UserId);
-                    var (stake, _) = Take(account, member == null ? session.Stake : session.StakeOf(member));
+                    double owed = member == null ? session.Stake : session.StakeOf(member);
+                    double stake = PayStake(account, owed);
                     _coinService.AddToJackpot(stake, account);
                     result.StakesLost += stake;
                     account.Stats.RaidsLost++;
-                    account.Stats.RaidMoneyLost += stake;
+                    account.Stats.RaidMoneyLost += owed;
                     account.RaidStreak = 0;
                 }
                 result.CrewXpEach = CardLevels.RaidLossXp;
@@ -433,7 +454,7 @@ namespace DiscordBot.Services
                     var payee = members.FirstOrDefault(a => a.UserId == payees[i].Key);
                     if (payee == null || amount <= 0) continue;
                     result.Payouts[payee.UserId] = amount;
-                    Challenges.Note(payee, ChallengeKind.PullHeist, DateTime.UtcNow);
+                    Challenges.Note(payee, ChallengeKind.PullHeist, DateTime.UtcNow, size: amount);
                     DiscordBot.Models.Money.CreditPrize(data, payee, amount);
                     payee.Stats.RaidMoneyWon += amount;
                 }

@@ -262,19 +262,38 @@ namespace Tests
         }
 
         [Fact]
-        public void ACaughtMemberWhoSpentTheirStake_OnlyPaysWhatTheyHave_SoNothingIsCreated()
+        public void ACaughtMemberWhoSpentTheirStake_StillOwesIt_ButTheTargetOnlyGetsWhatTheirAssetsBack()
         {
             var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House }, 0.99);
             var s = raids.PlanHeist(crew[0], target, Now);
             raids.BreakIn(s, crew, target, Now);
             Assert.Equal(HeistEnd.Caught, s.End);
-            crew[0].NetWorth = 0; //spent it all during the job; nothing else backs a debt
+            crew[0].NetWorth = 0; //spent it all during the job (training, say); nothing else backs a debt
             double targetBefore = target.NetWorth;
             var settled = raids.SettleHeist(s, crew, target, Now);
 
-            Assert.Equal(0, settled.StakesLost, 2);
+            Assert.Equal(0, settled.StakesLost, 2); //nothing is created for the target
             Assert.Equal(targetBefore, target.NetWorth, 2);
-            Assert.Equal(0, crew[0].Debt, 2);
+            Assert.Equal(s.Stake, crew[0].Debt, 2); //but getting caught isn't free: the stake goes on their debt
+        }
+
+        [Fact]
+        public void AGetawayFromSomeoneWithNothingToTake_PaysNobody_ProtectsNobody_AndCountsAsADefence()
+        {
+            var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House }, 0.0);
+            var s = raids.PlanHeist(crew[0], target, Now);
+            raids.BreakIn(s, crew, target, Now); //one room, cleared: a solo crew is out with the bag
+            Assert.True(s.GotAway);
+            target.NetWorth = 0;
+            target.Debt = 10_000_000; //nothing they own backs any more debt
+            var settled = raids.SettleHeist(s, crew, target, Now);
+
+            Assert.Empty(settled.Payouts);
+            Assert.False(settled.Protected);
+            Assert.Equal(0, target.HeistProtectedUntilUtcTicks);
+            Assert.Empty(target.RevengeTokens);
+            Assert.Equal(1, target.Stats.DefencesWon);
+            Assert.Equal(0, target.Stats.DefencesLost);
         }
 
         [Fact]
@@ -389,6 +408,21 @@ namespace Tests
             Assert.Equal(RaidRules.VaultMinStake, RaidRules.VaultStake(10_000));
             crew[1].Cards.Clear();
             Assert.Throws<BadInputException>(() => raids.JoinHeist(s, crew[1], null, Now));
+        }
+
+        [Fact]
+        public void AVaultLeaderWhoCantGoAtTheBreakIn_IsDropped_AndTheNextMemberLeads()
+        {
+            var (_, raids, crew) = VaultSetup(2, 1_000_000, 0.0);
+            var s = raids.PlanVault(1_000_000);
+            raids.JoinHeist(s, crew[0], null, Now);
+            raids.JoinHeist(s, crew[1], null, Now);
+            crew[0].NetWorth = 0; //spent the stake while it was being planned
+            raids.BreakIn(s, crew, null, Now);
+
+            Assert.Single(s.Members);
+            Assert.Equal(crew[1].UserId, s.LeaderId);
+            Assert.NotEqual(HeistStage.Planning, s.Stage);
         }
 
         [Fact]

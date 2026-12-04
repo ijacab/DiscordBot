@@ -285,9 +285,9 @@ namespace DiscordBot.Managers
 
             UpdateResolveBetStats(coinAccount, betAmount, totalWinnings);
             RecordGame(coinAccount, game, betAmount, totalWinnings, bonusWinnings);
-            Challenges.Note(coinAccount, ChallengeKind.BetTotal, now, betAmount);
-            Challenges.Note(coinAccount, ChallengeKind.PlayGames, now, tag: string.IsNullOrEmpty(game) ? "game" : game);
-            if (totalWinnings > betAmount) Challenges.Note(coinAccount, ChallengeKind.WinBets, now);
+            Challenges.Note(coinAccount, ChallengeKind.BetTotal, now, betAmount, size: betAmount);
+            Challenges.Note(coinAccount, ChallengeKind.PlayGames, now, tag: string.IsNullOrEmpty(game) ? "game" : game, size: betAmount);
+            if (totalWinnings > betAmount) Challenges.Note(coinAccount, ChallengeKind.WinBets, now, size: betAmount);
 
             if (firstGambleOfTheDay)
             {

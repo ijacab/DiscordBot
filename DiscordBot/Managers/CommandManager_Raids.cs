@@ -168,7 +168,9 @@ namespace DiscordBot.Managers
             string result = await _heistManager.Act(args[0], action, component.User.Id, component.User.Username, args.Length > 1 ? args[1] : null);
             if (result != null)
                 await component.FollowupAsync(result, ephemeral: true);
-            if (action == "join" || action == "go" || action == "deeper") MarkActiveFromInteraction(component);
+            else if (action == "join" && _heistManager.DashboardChannel(args[0]) is IMessageChannel dashboard && dashboard.Id != component.Channel?.Id)
+                await component.FollowupAsync($"You're in the crew. The job runs from its dashboard in **#{dashboard.Name}**: it breaks in by itself when the timer runs out.", ephemeral: true);
+            if (result == null && (action == "join" || action == "go" || action == "deeper")) MarkActiveFromInteraction(component);
         }
     }
 }

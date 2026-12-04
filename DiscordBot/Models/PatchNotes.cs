@@ -66,7 +66,7 @@ namespace DiscordBot.Models
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
             new PatchNote("2026-12-11", "💰 `.money` (or `.m`) puts everything money in one place: Invest, Casino, Gang and Me buttons, each opening privately for you. The old commands still work: `.help money` lists them."),
-            new PatchNote("2026-12-10", "🏁 Daily challenges: `.daily` gives you three, each paying 2% of your worth, with a streak bonus for finishing all three. A new set every 24 hours on your own clock."),
+            new PatchNote("2026-12-10", "🏁 Daily challenges: `.daily` gives you three, each paying what you put in, up to 2% of your worth, plus a streak bonus for finishing all three. A new set about once a day, on your own clock."),
             new PatchNote("2026-12-10", "Packs are gone: a gang card drops in the active chats every 1-2 hours, and the first to press Claim gets it (one claim every 2 hours each)."),
             new PatchNote("2026-12-10", "🏦 The Vault opens every 4-8 hours for 10 minutes: up to 10 players crack it together for a slice of the jackpot. Get caught and your stakes feed it."),
             new PatchNote("2026-12-09", "Raids are now heists: `.raid @person` and friends can join your crew. Rob their places room by room, go deeper or run, then split the bag or betray the crew."),

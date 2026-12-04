@@ -26,8 +26,8 @@ namespace Tests
             Assert.True(Challenges.Due(account, Now));
             Challenges.Note(account, ChallengeKind.BuyStock, Now, random: new Random(1));
             Assert.Equal(Challenges.PerSet, account.Challenges.Select(c => c.Kind).Distinct().Count());
-            Assert.False(Challenges.Due(account, Now.AddHours(23)));
-            Assert.True(Challenges.Due(account, Now.AddHours(24))); //the player's own clock: 24 hours after it was dealt, whatever the time zone
+            Assert.False(Challenges.Due(account, Now.AddHours(19)));
+            Assert.True(Challenges.Due(account, Now.AddHours(20))); //the player's own clock, whatever the time zone; 20 hours so playing a bit earlier tomorrow still gets a set
         }
 
         [Fact]
@@ -85,6 +85,42 @@ namespace Tests
             Assert.Equal(Challenges.MaxStreak, account.ChallengeStreak);
             FinishASet(Now.AddDays(10)); //missed more than two days
             Assert.Equal(1, account.ChallengeStreak);
+        }
+
+        [Fact]
+        public void AReward_IsHeldToTheMoneyPutIn_UnlessItsAScarceFreeThing()
+        {
+            var data = new CoinAccounts();
+            var account = Dealt(ChallengeKind.BuyStock, ChallengeKind.ShortStock, ChallengeKind.ClaimCard);
+            data.Accounts.Add(account);
+            double worth = 100_000_000; //a full reward would be 2,000,000
+
+            Challenges.Note(account, ChallengeKind.BuyStock, Now, size: 12); //one cheap share
+            Challenges.Note(account, ChallengeKind.ShortStock, Now, size: 5_000_000);
+            Challenges.Note(account, ChallengeKind.ClaimCard, Now);
+            Challenges.PayDone(data, account, worth, Now);
+
+            Assert.Equal(Challenges.MinReward, account.Challenges[0].PaidAmount);
+            Assert.Equal(Challenges.Reward(worth), account.Challenges[1].PaidAmount);
+            Assert.Equal(Challenges.Reward(worth), account.Challenges[2].PaidAmount);
+            double paid = account.Challenges.Sum(c => c.PaidAmount);
+            Assert.True(account.NetWorth - 20_000 <= paid + Math.Min(Challenges.StreakBonus(worth, 1), paid) + 0.01); //the bonus is at most what the three paid
+        }
+
+        [Fact]
+        public void AFinishedChallengeNotPaidYet_KeepsTheSet_UntilItsPaid()
+        {
+            var data = new CoinAccounts();
+            var account = Dealt(ChallengeKind.BuyStock, ChallengeKind.ShortStock, ChallengeKind.ClaimCard);
+            data.Accounts.Add(account);
+            Challenges.Note(account, ChallengeKind.BuyStock, Now.AddHours(19.99), size: 50_000);
+            var later = Now.AddHours(21);
+
+            Assert.False(Challenges.Due(account, later));
+            Challenges.Note(account, ChallengeKind.WinBets, later, size: 100); //would deal a new set if it were due
+            Assert.Equal(ChallengeKind.BuyStock, account.Challenges[0].Kind);
+            Assert.Single(Challenges.PayDone(data, account, 1_000_000, later));
+            Assert.True(Challenges.Due(account, later));
         }
 
         [Fact]

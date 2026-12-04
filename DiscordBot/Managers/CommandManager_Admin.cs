@@ -48,7 +48,7 @@ namespace DiscordBot.Managers
                     var accounts = _coinService.GetAll().Accounts;
                     cleared = accounts.Sum(a => a.Cards.Count);
                     foreach (var account in accounts) account.Cards.Clear();
-                    ClearCardPictures(); //under the card lock, so a pack opened meanwhile keeps its pictures
+                    ClearCardPictures(); //under the card lock, so a card claimed meanwhile keeps its picture
                 }
                 await _coinService.Update();
                 await message.Channel.SendMessageAsync($"Cleared every gang: {cleared:N0} cards gone.");

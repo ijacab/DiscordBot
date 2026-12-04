@@ -18,7 +18,7 @@ namespace DiscordBot.Models
     /// <summary>
     /// The numbers behind heists (`.raid`, <see cref="Services.RaidService"/>, <see cref="Games.Models.Heist.HeistSession"/>). A crew (each
     /// member's best rested cards) robs a player's properties room by room. Each room's chance comes from the crew's total power against the
-    /// property's security plus the target's best cards (more with guards, and more when the leader is richer). A room's loot is a few hours of
+    /// property's security plus the target's best cards (more with guards, and more when the crew's richest member is richer than the target). A room's loot is a few hours of
     /// that property's profit, so property earns less only as much as it gets robbed, and stocks and cash can't be robbed at all. Every member
     /// stakes half a room's loot: the stakes go to the target if the crew is caught.
     /// </summary>

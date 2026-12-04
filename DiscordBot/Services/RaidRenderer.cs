@@ -177,7 +177,7 @@ namespace DiscordBot.Services
         private const int StripCard = 150;
         private const int StripGap = 10;
 
-        /// <summary>A row of cards, as opened from a pack.</summary>
+        /// <summary>A row of cards (a card drop is a row of one).</summary>
         public static MemoryStream RenderStrip(IList<BattlePerson> cards) => RenderGrid(cards, Math.Max(1, cards.Count), numbered: false);
 
         /// <summary>
