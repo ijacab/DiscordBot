@@ -349,7 +349,9 @@ namespace DiscordBot.Games.Managers
                     ? $"<@{s.TargetId}> a crew led by {s.LeaderName} robbed you of {RaidService.Money(settled.Taken + settled.BountyTaken)}."
                     : s.End == HeistEnd.Caught
                         ? $"<@{s.TargetId}> a crew led by {s.LeaderName} broke in but got caught: you keep {RaidService.Money(settled.StakesLost)} of their stakes."
-                        : $"<@{s.TargetId}> a crew broke into your place but fought over the bag and dropped it.";
+                        : s.GotAway
+                            ? $"<@{s.TargetId}> a crew led by {s.LeaderName} broke in and got out, but found nothing to take."
+                            : $"<@{s.TargetId}> a crew broke into your place but fought over the bag and dropped it.";
                 var components = s.GotAway && settled.Payouts.Count > 0 && !s.IsRevenge
                     ? new ComponentBuilder().WithButton("🔥 Revenge…", ComponentId.Build(MoneyComponents.Raid, "revenge", s.TargetId.ToString(), s.LeaderId.ToString()), ButtonStyle.Danger).Build()
                     : null;
@@ -418,7 +420,7 @@ namespace DiscordBot.Games.Managers
                     lock (_sync)
                         if (!_heists.Remove(live.Session.Id)) return;
                     live.Version++;
-                    await Publish(live, note: "Something went wrong, so the job ended. No money moved.");
+                    await Publish(live, note: "Something went wrong, so the job ended. No money moved.", ended: true);
                 }
                 finally
                 {
@@ -431,18 +433,19 @@ namespace DiscordBot.Games.Managers
             }
         }
 
-        private async Task Publish(Live live, RaidService.HeistSettlement settled = null, string note = null)
+        /// <param name="ended">The heist was abandoned mid-way: no countdown, no buttons.</param>
+        private async Task Publish(Live live, RaidService.HeistSettlement settled = null, string note = null, bool ended = false)
         {
             var s = live.Session;
             var frame = live.Dashboard.NewFrame();
-            string text = HeistView.Text(s, live.Deadline - DateTime.UtcNow, settled);
-            if (note != null) text += $"\n❌ {note}";
+            string text = ended ? "" : HeistView.Text(s, live.Deadline - DateTime.UtcNow, settled);
+            if (note != null) text += $"{(text.Length > 0 ? "\n" : "")}❌ {note}";
             var embed = new EmbedBuilder().WithTitle(HeistView.Title(s)).WithDescription(text)
                 .WithColor(s.End == HeistEnd.Caught || s.End == HeistEnd.Fought ? Color.Red : s.GotAway ? Color.Green : Color.DarkGrey);
             if (live.Picture != null) embed.WithImageUrl(frame.Add("heist", live.Picture));
             try
             {
-                await live.Dashboard.PublishAsync(frame, new[] { embed.Build() }, HeistView.Buttons(s));
+                await live.Dashboard.PublishAsync(frame, new[] { embed.Build() }, ended ? new ComponentBuilder().Build() : HeistView.Buttons(s));
             }
             catch (Exception ex)
             {

@@ -146,6 +146,8 @@ namespace DiscordBot.Models
                 if (Due(account, now)) Deal(account, now, random ?? Random.Shared);
                 foreach (var c in account.Challenges.Where(c => c.Kind == kind && !c.Done))
                 {
+                    if (size.HasValue) c.Size += Math.Max(0, size.Value); //every bet counts towards the reward, not only a game's first
+                    else c.FullReward = true;
                     if (kind == ChallengeKind.PlayGames)
                     {
                         if (string.IsNullOrEmpty(tag) || c.Seen.Contains(tag)) continue;
@@ -153,8 +155,6 @@ namespace DiscordBot.Models
                         c.Progress++;
                     }
                     else c.Progress += amount;
-                    if (size.HasValue) c.Size += Math.Max(0, size.Value);
-                    else c.FullReward = true;
                 }
             }
         }

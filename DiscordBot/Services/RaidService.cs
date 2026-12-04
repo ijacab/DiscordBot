@@ -224,7 +224,7 @@ namespace DiscordBot.Services
                     if (leader && !session.IsVault) throw new BadInputException(refusal);
                     session.Members.RemoveAll(m => m.UserId == account.UserId); //in the Vault the next member leads
                 }
-                if (session.Members.Count == 0) throw new BadInputException("Nobody in the crew could still go, so the Vault closed.");
+                if (session.Members.Count == 0) throw new BadInputException(session.IsVault ? "Nobody in the crew could still go, so the Vault closed." : "Nobody in the crew could still go.");
                 foreach (var member in session.Members)
                 {
                     var account = members.First(a => a.UserId == member.UserId);

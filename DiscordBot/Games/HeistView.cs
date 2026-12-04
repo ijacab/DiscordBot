@@ -60,7 +60,7 @@ namespace DiscordBot.Games
                 (s.PunchDown > 1 ? $" · {RaidService.Pct(s.PunchDown - 1)} harder (the crew is richer)" : "") +
                 (s.Bounty > 0 ? $" · 🎯 Most Wanted: **{M(s.Bounty)}** bounty on top if you rob half their rooms or more" : ""));
             lines.Add($"Rooms: " + string.Join(" → ", s.Rooms.Select((r, i) => $"{i + 1}. {r.Label} +{M(r.Loot)}")));
-            lines.Add($"Stake **{M(s.Stake)}** each, lost to {s.TargetName} if you're caught. The bag can hold up to {M(s.BagCap)}.");
+            lines.Add($"Stake **{M(s.Stake)}** each, paid to {s.TargetName} if you're caught (what you can't cover goes on your debt). The bag can hold up to {M(s.BagCap)}.");
             }
 
             if (s.Rolls.Count > 0)
