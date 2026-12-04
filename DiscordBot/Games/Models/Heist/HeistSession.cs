@@ -41,7 +41,8 @@ namespace DiscordBot.Games.Models.Heist
         public List<string> CrewCardIds { get; set; } = new List<string>();
         /// <summary>The crew's lead card, for the picture.</summary>
         public string LeadCardId { get; set; }
-        /// <summary>What they put up (lost if the crew is caught). 0 means the heist's <see cref="HeistSession.Stake"/>.</summary>
+        /// <summary>What they put up (lost if the crew is caught). 0 means the heist's <see cref="HeistSession.Stake"/>; a heist member can raise it up to
+        /// <see cref="RaidRules.MaxStakeMultiple"/> times that for a bigger cut (<see cref="HeistSession.Shares"/>); in the Vault it's a share of their worth.</summary>
         public double Stake { get; set; }
         /// <summary>Their choice at the getaway: null while undecided (counts as splitting).</summary>
         public bool? Betrays { get; set; }
@@ -115,6 +116,9 @@ namespace DiscordBot.Games.Models.Heist
 
         /// <summary>What <paramref name="member"/> stands to lose if the crew is caught.</summary>
         public double StakeOf(HeistMember member) => member.Stake > 0 ? member.Stake : Stake;
+
+        /// <summary>How many times the heist's stake this member put up (1 to <see cref="RaidRules.MaxStakeMultiple"/>).</summary>
+        public int StakeMultiple(HeistMember member) => Stake <= 0 ? 1 : Math.Max(1, (int)Math.Round(StakeOf(member) / Stake));
 
         public HeistStage Stage { get; set; } = HeistStage.Planning;
         public HeistEnd End { get; set; } = HeistEnd.None;
@@ -209,8 +213,8 @@ namespace DiscordBot.Games.Models.Heist
         public IEnumerable<HeistMember> Betrayers => Members.Where(m => m.Betrays == true);
 
         /// <summary>
-        /// What share of what's taken each member gets, once the heist is done: an even split, everything to a lone betrayer, or nothing
-        /// (caught, called off, or a fight). The shares add up to 1, or to 0 when nobody gets anything.
+        /// What share of what's taken each member gets, once the heist is done: split by stake (evenly in the Vault, whose stakes nobody
+        /// chooses), everything to a lone betrayer, or nothing (caught, called off, or a fight). The shares add up to 1, or to 0 when nobody gets anything.
         /// </summary>
         public Dictionary<ulong, double> Shares()
         {
@@ -218,7 +222,9 @@ namespace DiscordBot.Games.Models.Heist
             switch (End)
             {
                 case HeistEnd.Escaped:
-                    foreach (var m in Members) shares[m.UserId] = 1.0 / Members.Count;
+                    double staked = Members.Sum(StakeOf);
+                    foreach (var m in Members)
+                        shares[m.UserId] = IsVault || staked <= 0 ? 1.0 / Members.Count : StakeOf(m) / staked;
                     break;
                 case HeistEnd.Betrayed:
                     shares[Betrayers.Single().UserId] = 1;

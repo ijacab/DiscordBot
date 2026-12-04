@@ -296,6 +296,106 @@ namespace Tests
             Assert.Equal(0, target.Stats.DefencesLost);
         }
 
+        // ---- staking more
+
+        [Fact]
+        public void ABiggerStake_TakesABiggerCut_AndTheTargetLosesTheSame()
+        {
+            var (coins, raids, crew, target) = Setup(2, new[] { PropertyKind.House }, 0.0);
+            double before = Total(coins);
+            var s = raids.PlanHeist(crew[0], target, Now, stakeMultiple: 3);
+            raids.JoinHeist(s, crew[1], target, Now);
+            Assert.Equal(3 * s.Stake, s.StakeOf(s.Members[0]), 2);
+            raids.BreakIn(s, crew, target, Now);
+            s.Finish(); //nobody chose: they split
+            double r1 = crew[0].NetWorth, r2 = crew[1].NetWorth, t = target.NetWorth;
+            var settled = raids.SettleHeist(s, crew, target, Now);
+
+            Assert.Equal(0.75 * settled.Taken, settled.Payouts[crew[0].UserId], 1);
+            Assert.Equal(0.25 * settled.Taken, settled.Payouts[crew[1].UserId], 1);
+            Assert.Equal(settled.Taken, crew[0].NetWorth - r1 + crew[1].NetWorth - r2, 2);
+            Assert.Equal(before, Total(coins), 2);
+        }
+
+        [Fact]
+        public void ACaughtCrew_EachPaysTheirOwnStake_ToTheTarget()
+        {
+            var (coins, raids, crew, target) = Setup(2, new[] { PropertyKind.House }, 0.99);
+            var s = raids.PlanHeist(crew[0], target, Now);
+            raids.JoinHeist(s, crew[1], target, Now);
+            raids.SetStake(s, crew[1], 4);
+            double r1 = crew[0].NetWorth, r2 = crew[1].NetWorth, t = target.NetWorth;
+            raids.BreakIn(s, crew, target, Now);
+            var settled = raids.SettleHeist(s, crew, target, Now);
+
+            Assert.Equal(HeistEnd.Caught, s.End);
+            Assert.Equal(s.Stake, r1 - crew[0].NetWorth, 2);
+            Assert.Equal(4 * s.Stake, r2 - crew[1].NetWorth, 2);
+            Assert.Equal(5 * s.Stake, target.NetWorth - t, 2);
+            Assert.Equal(5 * s.Stake, settled.StakesLost, 2);
+        }
+
+        [Fact]
+        public void RaisingAStake_IsRefused_PastTheMax_WithoutTheCash_OnceInside_ForOutsiders_AndInTheVault()
+        {
+            var (coins, raids, crew, target) = Setup(3, new[] { PropertyKind.House, PropertyKind.House }, 0.0);
+            var s = raids.PlanHeist(crew[0], target, Now);
+            raids.JoinHeist(s, crew[1], target, Now);
+            Assert.Throws<BadInputException>(() => raids.SetStake(s, crew[0], RaidRules.MaxStakeMultiple + 1));
+            Assert.Throws<BadInputException>(() => raids.SetStake(s, crew[0], 0));
+            Assert.Throws<BadInputException>(() => raids.SetStake(s, crew[2], 2)); //not in the crew
+            crew[1].NetWorth = s.Stake * 2;
+            Assert.Throws<BadInputException>(() => raids.SetStake(s, crew[1], 3));
+            raids.SetStake(s, crew[0], 3);
+            raids.SetStake(s, crew[0], 1);
+            Assert.Equal(s.Stake, s.StakeOf(s.Members[0]), 2); //1x is back to the usual stake
+            raids.BreakIn(s, crew.Take(2).ToList(), target, Now);
+            Assert.Throws<BadInputException>(() => raids.SetStake(s, crew[0], 2));
+
+            var (_, vaultRaids, vaultCrew) = VaultSetup(1, 1_000_000);
+            var vault = vaultRaids.PlanVault(1_000_000);
+            vaultRaids.JoinHeist(vault, vaultCrew[0], null, Now);
+            Assert.Throws<BadInputException>(() => vaultRaids.SetStake(vault, vaultCrew[0], 2));
+        }
+
+        [Fact]
+        public void AMemberWhoRaisedThenSpentTheCash_IsDroppedAtTheBreakIn()
+        {
+            var (coins, raids, crew, target) = Setup(2, new[] { PropertyKind.House }, 0.0);
+            var s = raids.PlanHeist(crew[0], target, Now);
+            raids.JoinHeist(s, crew[1], target, Now);
+            raids.SetStake(s, crew[1], 5);
+            crew[1].NetWorth = s.Stake * 2;
+            raids.BreakIn(s, crew, target, Now);
+            Assert.Single(s.Members);
+            Assert.Equal(crew[0].UserId, s.LeaderId);
+        }
+
+        [Fact]
+        public void AnAmountTyped_BecomesAWholeMultiple_BetweenOneAndTheMax()
+        {
+            Assert.Equal(1, RaidService.MultipleFor(50, 100));
+            Assert.Equal(2, RaidService.MultipleFor(299, 100));
+            Assert.Equal(RaidRules.MaxStakeMultiple, RaidService.MultipleFor(1_000_000, 100));
+        }
+
+        [Fact]
+        public void ALoneBetrayer_StillTakesTheWholeBag_WhateverTheStakes_AndTheVaultSplitsEvenly()
+        {
+            var s = Session(2, 1000);
+            s.Members[0].Stake = 500; //5x
+            s.End = HeistEnd.Betrayed;
+            s.Members[1].Betrays = true;
+            Assert.Equal(1, s.Shares()[2]);
+
+            var vault = Session(2, 1000);
+            vault.IsVault = true;
+            vault.Members[0].Stake = 900;
+            vault.Members[1].Stake = 100;
+            vault.End = HeistEnd.Escaped;
+            Assert.All(vault.Shares().Values, v => Assert.Equal(0.5, v, 6));
+        }
+
         [Fact]
         public void ARichMemberJoining_RaisesThePunchDown_OfAPoorLeadersCrew()
         {

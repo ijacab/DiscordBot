@@ -40,6 +40,8 @@ namespace DiscordBot.Models
         public const double LootHours = 3;
         /// <summary>Each member puts up this share of an average room's loot as a stake, which the owner keeps if the crew is caught.</summary>
         public const double StakeShare = 0.5;
+        /// <summary>A heist member can raise their own stake up to this many times the heist's stake, for a bigger cut of the bag (shared by stake).</summary>
+        public const int MaxStakeMultiple = 5;
         /// <summary>A heist's bag never holds more than this share of the target's worth.</summary>
         public const double MaxLootShare = 0.20;
 

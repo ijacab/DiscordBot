@@ -108,7 +108,9 @@ namespace DiscordBot.Services
         /// <see cref="HeistSession.MaxRooms"/>, picked at random and cheapest first, so the best loot is deepest in), the stake, the defence
         /// and any Most Wanted bounty. A revenge heist on someone with no property robs their stash. Throws when it can't happen.
         /// </summary>
-        public HeistSession PlanHeist(CoinAccount leader, CoinAccount target, DateTime now)
+        /// <param name="stakeMultiple">The leader's stake as a multiple of the job's (<see cref="SetStake"/>).</param>
+        /// <param name="stakeAmount">Or the leader's stake as an amount (above 0), turned into a multiple by <see cref="MultipleFor"/>.</param>
+        public HeistSession PlanHeist(CoinAccount leader, CoinAccount target, DateTime now, int stakeMultiple = 1, double stakeAmount = 0)
         {
             lock (_lock)
             {
@@ -157,8 +159,37 @@ namespace DiscordBot.Services
                 if (session.Rooms.Sum(r => r.Loot) < 1 || session.BagCap < 1)
                     throw new BadInputException($"{target.Name} has nothing worth taking.");
                 session.TryJoin(MemberFor(leader, now));
+                if (stakeAmount > 0) stakeMultiple = MultipleFor(stakeAmount, session.Stake);
+                if (stakeMultiple != 1 && !session.Solo) ApplyStake(session, leader, stakeMultiple);
                 return session;
             }
+        }
+
+        /// <summary>
+        /// A heist member raises (or lowers) their own stake to <paramref name="multiple"/> times the heist's stake while it's planned, for a
+        /// bigger cut of the bag at the getaway (it's shared by stake) and a bigger loss if caught. Throws with the reason when they can't.
+        /// </summary>
+        /// <summary>An amount as a stake multiple: the whole number of job stakes it covers, at least 1x and at most <see cref="RaidRules.MaxStakeMultiple"/>.</summary>
+        public static int MultipleFor(double amount, double stake) =>
+            stake <= 0 || !double.IsFinite(amount) ? 1 : (int)Math.Clamp(Math.Floor(amount / stake), 1, RaidRules.MaxStakeMultiple);
+
+        public void SetStake(HeistSession session, CoinAccount member, int multiple)
+        {
+            lock (_lock) ApplyStake(session, member, multiple);
+        }
+
+        private static void ApplyStake(HeistSession session, CoinAccount account, int multiple)
+        {
+            if (session.IsVault) throw new BadInputException("The Vault's stake is set by your worth.");
+            if (session.Solo) throw new BadInputException("It's your job alone: the whole bag is yours anyway.");
+            if (session.Stage != HeistStage.Planning) throw new BadInputException("Too late, you're already inside.");
+            var member = session.Members.FirstOrDefault(m => m.UserId == account.UserId);
+            if (member == null) throw new BadInputException("Join the crew first.");
+            if (multiple < 1 || multiple > RaidRules.MaxStakeMultiple) throw new BadInputException($"You can stake 1x to {RaidRules.MaxStakeMultiple}x the job's stake.");
+            double stake = session.Stake * multiple;
+            if (account.NetWorth < stake)
+                throw new BadInputException($"A {multiple}x stake is {Money(stake)} in cash, and you have {Money(Math.Max(0, account.NetWorth))}.");
+            member.Stake = multiple == 1 ? 0 : stake;
         }
 
         private static HeistMember MemberFor(CoinAccount account, DateTime now)
@@ -219,7 +250,7 @@ namespace DiscordBot.Services
                     var member = session.Members.First(m => m.UserId == account.UserId);
                     string refusal = session.IsVault
                         ? VaultRefusal(account, now, session.StakeOf(member))
-                        : HeistRefusal(account, target, now, leader && session.IsRevenge, session.Stake);
+                        : HeistRefusal(account, target, now, leader && session.IsRevenge, session.StakeOf(member));
                     if (refusal == null) continue;
                     if (leader && !session.IsVault) throw new BadInputException(refusal);
                     session.Members.RemoveAll(m => m.UserId == account.UserId); //in the Vault the next member leads
@@ -322,11 +353,13 @@ namespace DiscordBot.Services
                 {
                     foreach (var account in members)
                     {
-                        double paid = PayStake(account, session.Stake);
+                        var member = session.Members.FirstOrDefault(m => m.UserId == account.UserId);
+                        double owed = member == null ? session.Stake : session.StakeOf(member);
+                        double paid = PayStake(account, owed);
                         DiscordBot.Models.Money.Credit(data, target, paid);
                         result.StakesLost += paid;
                         account.Stats.RaidsLost++;
-                        account.Stats.RaidMoneyLost += session.Stake;
+                        account.Stats.RaidMoneyLost += owed;
                         account.RaidStreak = 0;
                     }
                     target.Stats.DefencesWon++;

@@ -36,12 +36,14 @@ namespace DiscordBot.Managers
                 return;
             }
             CoinAccount target = FindRaidTarget(message, args[0]);
+            var (multiple, amount) = args.Count > 1 ? StakeFrom(args[1], attacker) : (1, 0.0);
+            if (args.Count > 2) throw new BadSyntaxException();
             //off the gateway task: planning posts a dashboard, which can wait on Discord
             _ = Task.Run(async () =>
             {
                 try
                 {
-                    string refusal = await _heistManager.Plan(attacker, target, message.Channel);
+                    string refusal = await _heistManager.Plan(attacker, target, message.Channel, multiple, amount);
                     if (refusal != null) await message.Channel.SendMessageAsync(refusal, allowedMentions: AllowedMentions.None);
                 }
                 catch (Exception ex)
@@ -55,6 +57,22 @@ namespace DiscordBot.Managers
         {
             CoinAccount account = await _coinService.Get(message.Author.Id, message.Author.Username);
             await message.Channel.SendMessageAsync(await GuardsText(account, DateTime.UtcNow));
+        }
+
+        /// <summary>
+        /// The stake in `.raid @person 3x` (a multiple of the job's stake, 1 to <see cref="RaidRules.MaxStakeMultiple"/>) or `.raid @person 5000`
+        /// (an amount, turned into a multiple once the job's stake is known: <see cref="RaidService.MultipleFor"/>).
+        /// </summary>
+        private static (int Multiple, double Amount) StakeFrom(string text, CoinAccount attacker)
+        {
+            text = (text ?? "").Trim().ToLowerInvariant();
+            if (text.EndsWith("x") && int.TryParse(text.TrimEnd('x'), out int multiple))
+            {
+                if (multiple < 1 || multiple > RaidRules.MaxStakeMultiple) throw new BadInputException($"You can stake 1x to {RaidRules.MaxStakeMultiple}x the job's stake.");
+                return (multiple, 0);
+            }
+            if (!Money.TryParse(text, attacker.NetWorth, out double amount)) throw new BadSyntaxException();
+            return (1, amount);
         }
 
         /// <summary>A player to raid: a mention, an id, or the name on their account.</summary>
@@ -165,7 +183,8 @@ namespace DiscordBot.Managers
             //the dashboard edit is the answer to every press but a getaway choice, which is answered privately
             if (action == "choose") await component.DeferAsync(ephemeral: true);
             else await component.DeferAsync();
-            string result = await _heistManager.Act(args[0], action, component.User.Id, component.User.Username, args.Length > 1 ? args[1] : null);
+            string choice = action == "stake" ? component.Data.Values?.FirstOrDefault() : args.Length > 1 ? args[1] : null; //the stake menu sends its pick as a value
+            string result = await _heistManager.Act(args[0], action, component.User.Id, component.User.Username, choice);
             if (result != null)
                 await component.FollowupAsync(result, ephemeral: true);
             else if (action == "join" && _heistManager.DashboardChannel(args[0]) is IMessageChannel dashboard && dashboard.Id != component.Channel?.Id)

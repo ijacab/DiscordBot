@@ -46,7 +46,7 @@ namespace DiscordBot.Games
         {
             var lines = new List<string>();
             lines.Add($"**Crew** ({s.Members.Count}/{(s.Solo ? 1 : s.Capacity)}): " + (s.Members.Count == 0 ? "nobody yet" : "") +
-                string.Join(", ", s.Members.Select((m, i) => $"{(i == 0 ? "👑 " : "")}{m.Name} ({m.Power:0})")) + $" · power **{s.AttackPower:0}**" +
+                string.Join(", ", s.Members.Select((m, i) => $"{(i == 0 ? "👑 " : "")}{m.Name} ({m.Power:0}{(!s.IsVault && s.StakeMultiple(m) > 1 ? $", {s.StakeMultiple(m)}x stake" : "")})")) + $" · power **{s.AttackPower:0}**" +
                 (s.IsRevenge ? $" (🔥 +{RaidRules.RevengeBonus:0%})" : ""));
             if (s.IsVault)
             {
@@ -60,7 +60,13 @@ namespace DiscordBot.Games
                 (s.PunchDown > 1 ? $" · {RaidService.Pct(s.PunchDown - 1)} harder (the crew is richer)" : "") +
                 (s.Bounty > 0 ? $" · 🎯 Most Wanted: **{M(s.Bounty)}** bounty on top if you rob half their rooms or more" : ""));
             lines.Add($"Rooms: " + string.Join(" → ", s.Rooms.Select((r, i) => $"{i + 1}. {r.Label} +{M(r.Loot)}")));
-            lines.Add($"Stake **{M(s.Stake)}** each, paid to {s.TargetName} if you're caught (what you can't cover goes on your debt). The bag can hold up to {M(s.BagCap)}.");
+            lines.Add($"Stake **{M(s.Stake)}** each, paid to {s.TargetName} if you're caught (what you can't cover goes on your debt). The bag can hold up to {M(s.BagCap)}." +
+                (s.Solo ? "" : $" Raise yours up to {RaidRules.MaxStakeMultiple}x for a bigger cut: the bag is shared by stake."));
+            if (!s.Solo && s.Members.Count > 1 && s.Members.Any(m => s.StakeMultiple(m) > 1))
+            {
+                double staked = s.Members.Sum(s.StakeOf);
+                lines.Add("Cut if you get away: " + string.Join(", ", s.Members.Select(m => $"{m.Name} {M(s.StakeOf(m))} ({Pct(s.StakeOf(m) / staked)})")));
+            }
             }
 
             if (s.Rolls.Count > 0)
@@ -97,7 +103,7 @@ namespace DiscordBot.Games
                 case HeistStage.Getaway:
                     int chose = s.Members.Count(m => m.Betrays.HasValue);
                     lines.Add($"🚐 Out with **{M(s.Bag)}**{(s.Bounty > 0 ? $" (+ the {M(s.Bounty)} bounty if they're still Most Wanted and you robbed half their rooms or more)" : "")}. Each of you chooses in private: **🤝 split** or **🔪 betray**. " +
-                        "Nobody betrays: even shares. One betrays: they take it all. Two or more: you fight and drop it. " +
+                        $"Nobody betrays: {(s.IsVault ? "even shares" : "shared by stake")}. One betrays: they take it all. Two or more: you fight and drop it. " +
                         $"{chose}/{s.Members.Count} chosen · {Wait(timeLeft)} left (no choice = split).");
                     break;
                 default:
@@ -153,6 +159,13 @@ namespace DiscordBot.Games
                     if (!s.IsVault || s.Members.Count >= s.Capacity) //the Vault waits for everyone who wants in, unless it's full
                         builder.WithButton("Break in", Id("go", s), ButtonStyle.Danger);
                     if (!s.IsVault) builder.WithButton("Call off", Id("cancel", s), ButtonStyle.Secondary);
+                    if (!s.IsVault && !s.Solo)
+                    {
+                        var stakes = new SelectMenuBuilder().WithCustomId(Id("stake", s)).WithPlaceholder("Your stake… (bigger stake, bigger cut)");
+                        for (int k = 1; k <= RaidRules.MaxStakeMultiple; k++)
+                            stakes.AddOption($"{k}x · {M(s.Stake * k)}", k.ToString(), k == 1 ? "The usual stake" : $"{k} times the stake: {k}x the cut of someone on 1x");
+                        builder.WithSelectMenu(stakes, 1);
+                    }
                     break;
                 case HeistStage.Deciding:
                     builder.WithButton($"Grab {M(s.Bag)} and run", Id("run", s), ButtonStyle.Success);

@@ -75,7 +75,7 @@ namespace DiscordBot.Games.Managers
         private bool BeingRobbed(ulong userId) => _heists.Values.Any(h => h.Session.TargetId == userId);
 
         /// <summary>Plans a heist on <paramref name="target"/> and posts its dashboard in <paramref name="channel"/>.</summary>
-        public async Task<string> Plan(CoinAccount leader, CoinAccount target, IMessageChannel channel)
+        public async Task<string> Plan(CoinAccount leader, CoinAccount target, IMessageChannel channel, int stakeMultiple = 1, double stakeAmount = 0)
         {
             Live live;
             lock (_sync)
@@ -87,7 +87,7 @@ namespace DiscordBot.Games.Managers
                 HeistSession session;
                 try
                 {
-                    session = _raidService.PlanHeist(leader, target, DateTime.UtcNow);
+                    session = _raidService.PlanHeist(leader, target, DateTime.UtcNow, stakeMultiple, stakeAmount);
                 }
                 catch (BadInputException ex)
                 {
@@ -180,6 +180,19 @@ namespace DiscordBot.Games.Managers
                         {
                             if (_heists.Values.Any(h => h != live && h.Session.IsMember(userId))) return "You're already in another job.";
                             try { _raidService.JoinHeist(s, member, target, DateTime.UtcNow); }
+                            catch (BadInputException ex) { return ex.Message; }
+                        }
+                        await Publish(live);
+                        return null;
+                    }
+                    case "stake":
+                    {
+                        if (!int.TryParse(choice, out int multiple)) return "Pick a stake from the menu.";
+                        var member = Account(userId);
+                        if (member == null) return "Join the crew first.";
+                        lock (_sync)
+                        {
+                            try { _raidService.SetStake(s, member, multiple); }
                             catch (BadInputException ex) { return ex.Message; }
                         }
                         await Publish(live);
