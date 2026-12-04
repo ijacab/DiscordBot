@@ -127,6 +127,8 @@ namespace DiscordBot.Managers
                 new Command("networth", NetWorthGraph) { Description = "Shows a graph of net worth (cash + stocks + property) over the last 30 days, sampled hourly. Add a time like `48h` or `7d` to show just that window, as on `.stocks`. Pass a user to see theirs, or `all` to put everyone on the same graph. Shorthand: `.nw`", Syntax = "`.networth`, `.networth 48h`, `.networth @person 7d` or `.networth all 24h`" },
                 new Command("nw", NetWorthGraph) { Description = "Shorthand for `.networth`.", Syntax = "`.nw`, `.nw 48h`, `.nw @person 7d` or `.nw all 24h`", Hidden = true },
                 new Command("donate", Donate) { Description = "Donate some of your money to someone else.", Syntax = "`.donate @person 1000`" },
+                new Command("daily", Daily) { Description = $"Your three challenges (win bets, play different games, claim a card, pull off a heist...). Each pays {Challenges.RewardShare:0%} of your worth, and finishing all three adds a streak bonus. A new set comes {Challenges.SetLength.TotalHours:0} hours after the last, on your own clock.", Syntax = "`.daily`" },
+                new Command("challenges", Daily) { Hidden = true, Syntax = "`.daily`" },
                 new Command("news", News) { Description = "Shows the latest market event (news that jumps the price of some stocks, crypto, gold, bonds, houses or businesses and not others, good or bad, every few days) and the recent ones.", Syntax = "`.news`" },
                 new Command("events", News) { Hidden = true, Syntax = "`.news`" },
                 new Command("property", Property) { Description = "Lists every house and business for sale (shack to penthouse, food truck to bank) with price, hourly earnings and security, the market and today's crash risk, and what you own. Rent and takings are paid hourly.", Syntax = "`.property`" },
@@ -375,6 +377,8 @@ namespace DiscordBot.Managers
                 if (_coinService.UpdateJackpotCap(_worth.TotalWorth) > 0)
                     await _coinService.Update();
             });
+            //finished daily challenges are paid
+            await Safely("challenges", () => PayChallenges(client));
             //a gang card drops in the active chats every hour or two, first to claim it gets it
             await Safely("card drops", () => RunCardDrops(client));
             //the Vault opens every few hours (so every time zone gets some): a heist on the jackpot that anyone can join

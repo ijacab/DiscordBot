@@ -217,6 +217,12 @@ namespace DiscordBot.Models
             public string GlitchVoteDate { get; set; }
             public int GlitchVotesToday { get; set; }
             public string LastGambleDate { get; set; } //yyyyMMdd (UTC) of the most recent resolved gamble
+            /// <summary>Their current three challenges (<see cref="Challenges"/>), when they were dealt, when that set was fully paid, and the streak.</summary>
+            public List<Challenge> Challenges { get; set; } = new List<Challenge>();
+            public long ChallengeSetUtcTicks { get; set; }
+            public long ChallengeSetPaidUtcTicks { get; set; }
+            public long LastChallengeSetDoneUtcTicks { get; set; }
+            public int ChallengeStreak { get; set; }
             /// <summary>When this player last claimed a card drop (UTC ticks): one claim per <c>CardDrops.ClaimCooldown</c>.</summary>
             public long LastCardClaimUtcTicks { get; set; }
             /// <summary>The UTC hour (hours since 1970) of the player's last jackpot roll, and how many they've used in it. See <see cref="Managers.BetManager.TryUseJackpotRoll"/>.</summary>

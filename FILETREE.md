@@ -26,6 +26,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CommandManager_Seasons.cs  .seasons: archived seasons (list, leaderboard, a player's stats)
     CommandManager_PowerUps.cs .pu: power-ups, catalog, using one
     CommandManager_Cards.cs    gangs: .gang (.card), .train, .fuse, .scrap and their buttons
+    CommandManager_Challenges.cs  .daily (challenges) and paying finished ones every minute
     CommandManager_CardDrops.cs  card drops in the active chats (first to Claim gets it) and the Vault timer
     CommandManager_Attacks.cs  .attacks: recap of the latest attacks on you
     CommandManager_Suggest.cs  .sug/.suggest: master suggestions list
@@ -104,6 +105,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     RaidRules.cs               heist numbers: crew vs security + gang, guards, punching down, loot (hours of profit), stake, protection, Most Wanted bounty
     StockThread.cs             saved `.stocksthread` state: thread and board message ids per server
     MarketCycle.cs             rare market-wide crashes: phases, per-tick drift for stocks, property moves
+    Challenges.cs              daily challenges: dealing a set on the player's own clock, Note from hooks, rewards and streak
     MarketEvents.cs            random good/bad market events that hit some groups (stock tiers, crypto, gold, bonds, houses, businesses): catalog, state machine, drift
     PatchNotes.cs              one-line change log shown by .patchnotes
     ConvoModel.cs              `.convo` generator: word Markov chain over the scraped messages, "user: text" lines
@@ -123,7 +125,7 @@ Common/                        shared net10.0 lib
 
 WebAlerter/                    StrawmanChecker.cs, Models/StrawmanTrade.cs
 
-Tests/                         xunit: HeistTests (heists, the Vault, card drops), ShortTests, JackpotPrizeTests, MarketEventTests, JackpotCapTests, SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
+Tests/                         xunit: ChallengeTests, HeistTests (heists, the Vault, card drops), ShortTests, JackpotPrizeTests, MarketEventTests, JackpotCapTests, SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
 ```
 
 ## Where to look

@@ -359,6 +359,7 @@ namespace DiscordBot.Services
             }
 
             user.HeldPowerUps.Remove(held);
+            Challenges.Note(user, ChallengeKind.UsePowerUp, now);
             return message;
         }
 

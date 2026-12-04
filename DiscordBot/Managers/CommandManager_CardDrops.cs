@@ -152,6 +152,7 @@ namespace DiscordBot.Managers
                     drop.ClaimedName = account.Name;
                     account.Cards.Add(drop.Card);
                     account.LastCardClaimUtcTicks = DateTime.UtcNow.Ticks;
+                    Challenges.Note(account, ChallengeKind.ClaimCard, DateTime.UtcNow);
                 }
             }
             if (refusal != null)

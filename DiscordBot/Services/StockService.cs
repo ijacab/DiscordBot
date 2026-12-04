@@ -201,6 +201,7 @@ namespace DiscordBot.Services
                 account.Stats.SharesBought += shares;
                 account.Stats.MoneySpentOnStocks += cost;
                 Save();
+                Challenges.Note(account, ChallengeKind.BuyStock, DateTime.UtcNow);
                 return PersistAccount(account, (stock, shares, cost));
             }
         }
@@ -280,6 +281,7 @@ namespace DiscordBot.Services
                 account.Stats.ShortsOpened++;
                 account.Stats.SellTaxPaid += tax;
                 Save();
+                Challenges.Note(account, ChallengeKind.ShortStock, DateTime.UtcNow);
                 return PersistAccount(account, (stock, shares, margin, tax));
             }
         }

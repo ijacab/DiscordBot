@@ -44,6 +44,7 @@ namespace DiscordBot.Services
             account.Properties.Add(holding);
             account.Stats.PropertiesBought++;
             account.Stats.PropertySpent += cost;
+            Challenges.Note(account, ChallengeKind.BuyProperty, DateTime.UtcNow);
             await _coinService.Update();
             return (holding, cost);
         }

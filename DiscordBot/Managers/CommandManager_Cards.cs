@@ -308,6 +308,7 @@ namespace DiscordBot.Managers
             if (card == null) throw new BadInputException("You don't have a gang to train. Claim a card when one drops in chat.");
             int before = card.Level;
             var (levels, cost) = _raidService.Train(account, card, max ? CardLevels.MaxLevel : 1);
+            Challenges.Note(account, ChallengeKind.TrainCard, DateTime.UtcNow);
             await _coinService.Update();
             string next = card.Level >= CardLevels.MaxLevel ? "Max level!" : $"Next level costs {RaidService.Money(CardLevels.TrainCost(card))}.";
             return $"🏋️ {account.Name} trained **{card.Name}** {before} → **{card.Level}** ({levels} level{(levels == 1 ? "" : "s")}) for {RaidService.Money(cost)}, into the jackpot. {next}";

@@ -231,6 +231,7 @@ namespace DiscordBot.Services
                     member.CrewCardIds = fresh.CrewCardIds;
                     member.LeadCardId = fresh.LeadCardId;
                     account.RecentRaidUtcTicks.Add(now.Ticks);
+                    Challenges.Note(account, ChallengeKind.JoinJob, now);
                     if (target != null) account.LastRaidOnUtcTicks[target.UserId] = now.Ticks;
                     foreach (var card in account.Cards.Where(c => member.CrewCardIds.Contains(c.Id)))
                         card.RestedUntilUtcTicks = (now + GangRules.RestTime).Ticks;
@@ -341,6 +342,7 @@ namespace DiscordBot.Services
                         var payee = members.FirstOrDefault(a => a.UserId == payees[i].Key);
                         if (payee == null) continue;
                         result.Payouts[payee.UserId] = amount;
+                        Challenges.Note(payee, ChallengeKind.PullHeist, DateTime.UtcNow);
                         DiscordBot.Models.Money.Credit(data, payee, amount);
                         payee.Stats.RaidMoneyWon += amount;
                     }
@@ -414,6 +416,7 @@ namespace DiscordBot.Services
                     var payee = members.FirstOrDefault(a => a.UserId == payees[i].Key);
                     if (payee == null || amount <= 0) continue;
                     result.Payouts[payee.UserId] = amount;
+                    Challenges.Note(payee, ChallengeKind.PullHeist, DateTime.UtcNow);
                     DiscordBot.Models.Money.CreditPrize(data, payee, amount);
                     payee.Stats.RaidMoneyWon += amount;
                 }
