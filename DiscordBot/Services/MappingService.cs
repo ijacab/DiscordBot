@@ -3,6 +3,7 @@ using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace DiscordBot.Services
 {
@@ -11,9 +12,19 @@ namespace DiscordBot.Services
         private const string _fileName = "mappings.json";
         private readonly GistService _gistService;
 
-        public MappingService(GistService gistService)
+        private readonly ILogger<MappingService> _logger;
+
+        public MappingService(GistService gistService, ILogger<MappingService> logger = null)
         {
             _gistService = gistService;
+            _logger = logger;
+        }
+
+        /// <summary>The authors list is only a note about who added what: if it can't be read or saved, the command change that already went through still stands.</summary>
+        private async Task BestEffort(Func<Task> work)
+        {
+            try { await work(); }
+            catch (Exception ex) { _logger?.LogWarning(ex, "Couldn't update the custom command authors"); }
         }
 
         public async Task<Dictionary<string, string>> GetAll()
@@ -45,7 +56,7 @@ namespace DiscordBot.Services
             mappings.Add(key, value);
             string content = JsonConvert.SerializeObject(mappings);
             await _gistService.UpdateContent(_fileName, content);
-            if (authorId != 0) await SetAuthor(key, authorId);
+            if (authorId != 0) await BestEffort(() => SetAuthor(key, authorId));
         }
 
         public async Task Remove(string key)
@@ -55,14 +66,14 @@ namespace DiscordBot.Services
 
             string content = JsonConvert.SerializeObject(mappings);
             await _gistService.UpdateContent(_fileName, content);
-            await SetAuthor(key, null);
+            await BestEffort(() => SetAuthor(key, null));
         }
 
         public async Task ClearAll()
         {
             var content = JsonConvert.SerializeObject(new Dictionary<string, string>(StringComparer.InvariantCultureIgnoreCase));
             await _gistService.UpdateContent(_fileName, content);
-            await _gistService.UpdateContent(_authorsFileName, JsonConvert.SerializeObject(new Dictionary<string, ulong>()));
+            await BestEffort(() => _gistService.UpdateContent(_authorsFileName, JsonConvert.SerializeObject(new Dictionary<string, ulong>())));
         }
     }
 }

@@ -132,6 +132,7 @@ namespace DiscordBot.Managers
             if (text.Length > ShortDescriptionLength)
             {
                 text = text.Substring(0, ShortDescriptionLength);
+                if (char.IsHighSurrogate(text[^1])) text = text.Substring(0, text.Length - 1); //never half an emoji
                 int space = text.LastIndexOf(' ');
                 if (space > 20) text = text.Substring(0, space);
                 text = text.TrimEnd(' ', ',', ';', ':', '.') + "…";
@@ -165,20 +166,23 @@ namespace DiscordBot.Managers
         private async Task CustomList(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
             var names = (await _mappingService.GetAll()).Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList();
-            var who = message.MentionedUsers.FirstOrDefault(u => !u.IsBot);
+            //the person typed after the command, not whoever a reply points at
+            ulong whoId = 0;
+            bool filter = args.Count > 0 && DiscordHelper.TryGetUserId(args[0], out whoId);
+            string whoName = filter ? message.MentionedUsers.FirstOrDefault(u => u.Id == whoId)?.Username ?? whoId.ToString() : null;
             string title = $"Custom commands ({names.Count})";
             string footer = null;
-            if (who != null)
+            if (filter)
             {
                 //only the ones this person added: older commands have no recorded author
                 var authors = await _mappingService.GetAuthors();
                 int unknown = names.Count(n => !authors.ContainsKey(n));
-                names = names.Where(n => authors.TryGetValue(n, out ulong id) && id == who.Id).ToList();
-                title = $"Custom commands by {who.Username} ({names.Count})";
+                names = names.Where(n => authors.TryGetValue(n, out ulong id) && id == whoId).ToList();
+                title = $"Custom commands by {Format.Sanitize(whoName)} ({names.Count})";
                 if (unknown > 0) footer = $"{unknown} older command{(unknown == 1 ? "" : "s")} have no recorded author and aren't counted.";
             }
             if (names.Count == 0)
-                await message.SendRichEmbedMessage("Custom commands", who != null ? $"{who.Username} hasn't added any (that I know of)." + (footer != null ? "\n" + footer : "") : "None added yet. Add one with `.add \"key\" \"value\"`");
+                await message.SendRichEmbedMessage("Custom commands", filter ? $"{Format.Sanitize(whoName)} hasn't added any (that I know of)." + (footer != null ? "\n" + footer : "") : "None added yet. Add one with `.add \"key\" \"value\"`");
             else
                 await SendPagedEmbeds(message.Channel, title, footer == null ? new[] { string.Join(", ", names) } : new[] { string.Join(", ", names), footer });
         }
