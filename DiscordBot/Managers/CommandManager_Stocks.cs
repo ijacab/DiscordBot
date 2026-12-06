@@ -268,6 +268,14 @@ namespace DiscordBot.Managers
             await SendPagedEmbeds(message.Channel, $"{account.Name}'s portfolio", lines, components);
         }
 
+        /// <summary>What selling <paramref name="shares"/> of a stock right now would pay into cash: the fill after the sale's own price impact and the spread, less the sell tax. The same numbers <c>StockService.Sell</c> uses.</summary>
+        private static double SellPayout(Stock stock, int shares)
+        {
+            if (stock == null || shares < 1) return 0;
+            double gross = Math.Round(shares * stock.PreviewTrade(-shares).Fill, 2);
+            return gross - Stock.TaxOn(gross);
+        }
+
         /// <summary>The `.portfolio` lines: cash, stocks and shorts, what closed by itself (own only), property and debt.</summary>
         private List<string> PortfolioLines(CoinAccount account, bool own)
         {
@@ -293,10 +301,11 @@ namespace DiscordBot.Managers
                     double cost = market.GetAverageCost(account.UserId, holding.Key);
                     string trend = cost <= 0 ? "➖" : stock.Price >= cost ? "📈" : "📉";
                     lines.Add($"{trend} **{holding.Key}** · {holding.Value:N0} shares · now ${Stock.FormatPrice(stock.Price)} each = {Money.Format(stock.Price * holding.Value)}");
+                    string payout = $"💰 sells for {Money.Format(SellPayout(stock, holding.Value))} after price impact, spread and tax";
                     if (cost <= 0)
-                        lines.Add("  ↳ buy price unknown");
+                        lines.Add($"  ↳ buy price unknown · {payout}");
                     else
-                        lines.Add($"  ↳ bought at ${Stock.FormatPrice(cost)} · {Money.Signed((stock.Price - cost) * holding.Value)} ({(stock.Price - cost) / cost * 100:+0.##;-0.##;0}%)");
+                        lines.Add($"  ↳ bought at ${Stock.FormatPrice(cost)} · {Money.Signed((stock.Price - cost) * holding.Value)} ({(stock.Price - cost) / cost * 100:+0.##;-0.##;0}%) · {payout}");
                 }
                 foreach (var held in shorts.OrderBy(x => x.Key))
                 {
@@ -305,6 +314,8 @@ namespace DiscordBot.Managers
                     lines.Add($"{(gain >= 0 ? "📈" : "📉")} **{held.Key}** · short {held.Value.Shares:N0} shares · now ${Stock.FormatPrice(stock.Price)} each");
                     lines.Add($"  ↳ sold at ${Stock.FormatPrice(held.Value.EntryPrice)} · worth {Money.Format(held.Value.EquityAt(stock.Price))} now · {Money.Signed(gain)} · closed if it reaches ${Stock.FormatPrice(held.Value.EntryPrice * 2)}");
                 }
+                if (holdings.Count > 0)
+                    lines.Add($"💰 Selling every stock right now would pay about {Money.Format(holdings.Sum(h => SellPayout(market.Find(h.Key), h.Value)))}, which is what you'd really get (the figures above use the quoted price).");
                 if (holdings.Count > 0)
                     lines.Add(totalCost > 0
                         ? $"📊 All stocks: {Money.Signed(totalGain)} ({totalGain / totalCost * 100:+0.##;-0.##;0}%) on what you paid"

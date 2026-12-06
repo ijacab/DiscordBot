@@ -100,7 +100,7 @@ namespace DiscordBot.Managers
             _commands = new List<Command>
             {
                 new Command("help", Help) { Description = "Lists the commands. `.help <command>` shows one command in full, `.help money` the typed shortcuts for everything in `.money`.", Syntax = "`.help`, `.help <command>` or `.help money`" },
-                new Command("custom", CustomList) { Description = "Lists only the custom commands added with `.add`.", Syntax = "`.custom`" },
+                new Command("custom", CustomList) { Description = "Lists only the custom commands added with `.add`, or just the ones a person added: `.custom @person`.", Syntax = "`.custom` or `.custom @person`" },
                 new Command("money", MoneyHub) { Description = "💰 Everything money in one place: your cash, worth, rank, the jackpot, the Vault and your challenges, with buttons for 📈 Invest (stocks, shorts, property, your portfolio), 🎰 Casino (slots, roulette, crash, blackjack, duck race), 🔫 Gang (cards, training, heists) and 👤 Me (stats, power-ups, challenges). Each opens privately for whoever presses it. Shorthand: `.m`", Syntax = "`.money` or `.m`" },
                 new Command("m", MoneyHub) { Hidden = true, Syntax = "`.money`" },
                 new Command("patchnotes", ShowPatchNotes) { Description = "Shows a short summary of recent changes. Add `all` to see every change.", Syntax = "`.patchnotes` or `.patchnotes all`" },

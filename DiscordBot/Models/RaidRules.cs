@@ -36,7 +36,7 @@ namespace DiscordBot.Models
         public const double MaxPunchDown = 1.0;
 
         /// <summary>Each room a crew gets through takes this many hours of that property's profit (rent or takings after the agency and upkeep).</summary>
-        public const double LootHours = 3;
+        public const double LootHours = 6;
         /// <summary>Each member puts up this share of an average room's loot as a stake, which the owner keeps if the crew is caught.</summary>
         public const double StakeShare = 0.5;
         /// <summary>A heist member can raise their own stake up to this many times the heist's stake, for a bigger cut of the bag (shared by stake).</summary>
@@ -48,7 +48,7 @@ namespace DiscordBot.Models
         public const int RaidsPerHour = 3;
         public static readonly TimeSpan PairCooldown = TimeSpan.FromHours(6);
         /// <summary>A player robbed successfully can't be robbed again for this long (revenge ignores it).</summary>
-        public static readonly TimeSpan PropertyProtection = TimeSpan.FromHours(8);
+        public static readonly TimeSpan PropertyProtection = TimeSpan.FromHours(16);
 
         //the Vault: a heist on the house, open to everyone every few hours, whose loot comes out of the jackpot
         public static readonly TimeSpan VaultMinGap = TimeSpan.FromHours(4);

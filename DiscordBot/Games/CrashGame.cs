@@ -15,7 +15,8 @@ namespace DiscordBot.Games
         public const double MaxMultiplier = 100;
         /// <summary>The multiplier is e^(rate x seconds): 2x after about 6 s, 10x after 19 s, 100x after 38 s.</summary>
         public const double GrowthPerSecond = 0.12;
-        public static readonly TimeSpan TickEvery = TimeSpan.FromSeconds(1.3);
+        /// <summary>How often the rocket's message is edited (it was 1.3 s; a second longer so the edits keep up with Discord). Cash-outs pay the clock's multiplier, not the last one shown.</summary>
+        public static readonly TimeSpan TickEvery = TimeSpan.FromSeconds(2.3);
 
         /// <summary>Where a launch blows up, from a uniform random number in [0, 1).</summary>
         public static double CrashPoint(double uniform)
