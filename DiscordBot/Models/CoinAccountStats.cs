@@ -123,6 +123,9 @@ namespace DiscordBot.Models
         public double RaidMoneyLost { get; set; }
         public double BountiesCollected { get; set; }
         public double CardTrainingSpent { get; set; }
+        /// <summary>Cards bought with `.buycard` and what they cost.</summary>
+        public int CardsBought { get; set; }
+        public double CardShopSpent { get; set; }
     }
 
     /// <summary>One game's results for one player.</summary>

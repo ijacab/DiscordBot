@@ -51,11 +51,13 @@ namespace DiscordBot.Managers
         private async Task BuyCardAndPost(IUser user, IMessageChannel channel, SocketMessageComponent click, double shownPrice)
         {
             bool mine = _buyingCards.TryAdd(user.Id, true);
+            var bought = new BoughtCard();
             try
             {
                 if (!mine) throw new BadInputException("You're already buying a card. Wait for it.");
                 using (channel.EnterTypingState())
-                    await BuyCard(user, channel, shownPrice);
+                    await BuyCard(user, channel, shownPrice, bought);
+                if (click != null) await click.FollowupAsync("🃏 Bought: it's posted in the channel.", ephemeral: true);
             }
             catch (BadInputException ex)
             {
@@ -69,7 +71,14 @@ namespace DiscordBot.Managers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Buying a card failed");
-                try { await channel.SendMessageAsync($"{user.Mention} the card printer shat itself. Nothing was charged. Try again in a bit.", allowedMentions: AllowedMentions.None); }
+                string text = bought.Charged
+                    ? $"🃏 Bought for {RaidService.Money(bought.Price)}, but the message about it failed. The card is in your gang: `.gang`."
+                    : "The card printer shat itself. Nothing was charged. Try again in a bit.";
+                try
+                {
+                    if (click != null) await click.FollowupAsync(text, ephemeral: true);
+                    else await channel.SendMessageAsync($"{user.Mention} {text}", allowedMentions: AllowedMentions.None);
+                }
                 catch (Exception) { }
             }
             finally
@@ -78,12 +87,21 @@ namespace DiscordBot.Managers
             }
         }
 
+        /// <summary>What a card purchase has done so far, so a failure after the charge says so.</summary>
+        private sealed class BoughtCard
+        {
+            public bool Charged;
+            public double Price;
+        }
+
         /// <param name="shownPrice">The price on the button that was pressed (0 for a typed command): a card that now costs more is refused instead of charged, since net worth moves.</param>
-        private async Task BuyCard(IUser user, IMessageChannel channel, double shownPrice)
+        private async Task BuyCard(IUser user, IMessageChannel channel, double shownPrice, BoughtCard bought)
         {
             CoinAccount account = await _coinService.Get(user.Id, user.Username);
-            string refusal = CardShop.Refusal(account, CardShop.Price(_worth.TotalWorth(account)));
+            double firstPrice = CardShop.Price(_worth.TotalWorth(account));
+            string refusal = CardShop.Refusal(account, firstPrice);
             if (refusal != null) throw new BadInputException(refusal);
+            if (shownPrice > 0 && firstPrice > shownPrice) throw new BadInputException(StalePrice(shownPrice, firstPrice));
 
             //get the face before charging, so nobody pays when the image service is down
             var face = (await _faceService.FetchDistinct(1, FaceHashes(account))).FirstOrDefault();
@@ -104,10 +122,14 @@ namespace DiscordBot.Managers
                     refusal = CardShop.Refusal(account, price);
                     if (refusal != null) throw new BadInputException(refusal);
                     if (shownPrice > 0 && price > shownPrice)
-                        throw new BadInputException($"That button said {RaidService.Money(shownPrice)}, but a card now costs {RaidService.Money(price)}. Nothing was charged: `.gang` has fresh buttons, or type `.buycard`.");
+                        throw new BadInputException(StalePrice(shownPrice, price));
                     Money.Debit(account, price);
                     _coinService.AddToJackpot(price, account);
+                    account.Stats.CardsBought++;
+                    account.Stats.CardShopSpent += price;
                     account.Cards.Add(card);
+                    bought.Charged = true;
+                    bought.Price = price;
                 }
             }
             catch (Exception)
@@ -135,6 +157,9 @@ namespace DiscordBot.Managers
             }
             else await channel.SendMessageAsync(embed: embed.Build(), allowedMentions: AllowedMentions.None);
         }
+
+        private static string StalePrice(double shown, double now) =>
+            $"That button said {RaidService.Money(shown)}, but a card now costs {RaidService.Money(now)}. Nothing was charged: `.gang` has fresh buttons, or type `.buycard`.";
 
         /// <summary>The old `.cardpull`.</summary>
         public Task CardPull(DiscordSocketClient client, SocketMessage message, List<string> args) => OpenPackCommand(client, message, new List<string>());

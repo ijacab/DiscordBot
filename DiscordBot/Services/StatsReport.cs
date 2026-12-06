@@ -294,12 +294,12 @@ namespace DiscordBot.Services
             var best = DiscordBot.Games.Models.Cards.GangRules.Ordered(a.Cards).FirstOrDefault();
             page.Row("Gang", best == null ? "none (claim a card drop)" : $"{a.Cards.Count} cards, best {best.Name} (level {best.Level}, power {best.Power:0})");
             page.Heading("Raids");
-            if (s.RaidsWon + s.RaidsLost + s.DefencesWon + s.DefencesLost == 0 && s.CardTrainingSpent == 0)
+            if (s.RaidsWon + s.RaidsLost + s.DefencesWon + s.DefencesLost == 0 && s.CardTrainingSpent == 0 && s.CardsBought == 0)
                 page.Line("No raids yet (`.raid`).");
             else
                 page.Row("Raids won / lost", $"{N(s.RaidsWon)} / {N(s.RaidsLost)}").Row("Best raid win streak", N(s.BestRaidStreak)).Row("Defences won / lost", $"{N(s.DefencesWon)} / {N(s.DefencesLost)}")
                     .Row("Net from raids", Signed(s.RaidMoneyWon + s.BountiesCollected - s.RaidMoneyLost)).Row("Bounties collected", M(s.BountiesCollected))
-                    .Row("Spent on training", M(s.CardTrainingSpent));
+                    .Row("Spent on training", M(s.CardTrainingSpent)).Row("Cards bought", $"{N(s.CardsBought)} for {M(s.CardShopSpent)}");
             return page.ToString();
         }
 
