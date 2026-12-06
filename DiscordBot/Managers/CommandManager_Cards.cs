@@ -190,7 +190,15 @@ namespace DiscordBot.Managers
             {
                 //`.gang @someone 3`: look at one of their cards, claimed long ago or not, and vote it Glitched from there
                 CoinAccount theirs = FindRaidTarget(message, args[0]);
-                await ShowCard(message.Channel, theirs, GangRules.At(theirs.Cards, theirNumber), theirNumber);
+                BattlePerson theirCard;
+                lock (_packLock)
+                {
+                    var theirOrdered = GangRules.Ordered(theirs.Cards);
+                    if (theirOrdered.Count == 0) throw new BadInputException($"{theirs.Name} has no gang.");
+                    if (theirNumber < 1 || theirNumber > theirOrdered.Count) throw new BadInputException($"{theirs.Name} has no card #{theirNumber}; they have {theirOrdered.Count}. `.gang @{theirs.Name}` numbers them.");
+                    theirCard = theirOrdered[theirNumber - 1];
+                }
+                await ShowCard(message.Channel, theirs, theirCard, theirNumber, viewerId: account.UserId);
                 return;
             }
             CoinAccount shown = account;
@@ -271,10 +279,12 @@ namespace DiscordBot.Managers
             return string.Join("\n", lines);
         }
 
-        private async Task ShowCard(IMessageChannel channel, CoinAccount owner, BattlePerson card, int number, SocketMessageComponent component = null)
+        private async Task ShowCard(IMessageChannel channel, CoinAccount owner, BattlePerson card, int number, SocketMessageComponent component = null, ulong? viewerId = null)
         {
-            string text = card.GetSummary() + (card.Level < CardLevels.MaxLevel ? $"\nTraining to level {card.Level + 1}: {RaidService.Money(CardLevels.TrainCost(card))} (`.train {number}`)" : "") +
-                $"\nScraps for {GangRules.ScrapXp(card)} XP." +
+            //training and scrapping are the viewer's own business: `.train N` acts on their own card #N, so someone else's card shows neither
+            bool mine = viewerId == null || viewerId == owner.UserId;
+            string text = card.GetSummary() + (mine && card.Level < CardLevels.MaxLevel ? $"\nTraining to level {card.Level + 1}: {RaidService.Money(CardLevels.TrainCost(card))} (`.train {number}`)" : "") +
+                (mine ? $"\nScraps for {GangRules.ScrapXp(card)} XP." : "") +
                 (card.Rarity == CardRarity.Glitched ? "" : $"\n🌀 Face messed up? Vote it Glitched and a bot admin confirms it, the top rarity ({GangRules.VoteCount(card, IsBotAdmin)}).");
             var vote = card.Rarity == CardRarity.Glitched ? null : new ComponentBuilder()
                 .WithButton("🌀 Glitched?", Id(MoneyComponents.Card, "glitch", owner.UserId.ToString(), card.Id), ButtonStyle.Secondary).Build();
@@ -403,7 +413,7 @@ namespace DiscordBot.Managers
             await _coinService.Update();
             await component.FollowupAsync(glitched ? $"🌀 Your vote made {card.Name} Glitched!" : $"🌀 Vote counted for {card.Name}: {count}.", ephemeral: true);
             if (glitched && component.Channel != null)
-                await component.Channel.SendMessageAsync($"🌀 **{card.Name}** is **GLITCHED**! The crowd has spoken: {owner.Name}'s card is now the top rarity, power {card.Power:0}.", allowedMentions: AllowedMentions.None);
+                await component.Channel.SendMessageAsync($"🌀 **{card.Name}** is **GLITCHED**! A bot admin confirmed it: {owner.Name}'s card is now the top rarity, power {card.Power:0}.", allowedMentions: AllowedMentions.None);
         }
 
         private MessageComponent GangButtons(CoinAccount account, DateTime now)
@@ -455,7 +465,7 @@ namespace DiscordBot.Managers
                     return;
                 }
                 await component.DeferAsync(ephemeral: true);
-                await ShowCard(component.Channel, owner, ordered[index], index + 1, component);
+                await ShowCard(component.Channel, owner, ordered[index], index + 1, component, component.User.Id);
                 return;
             }
             if (action == "claim")
