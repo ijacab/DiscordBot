@@ -20,8 +20,6 @@ namespace DiscordBot.Games.Models.Cards
 
         /// <summary>Family synergy: each other card in the gang with the same surname adds this much power to a card.</summary>
         public const double FamilyBonusPerRelative = 0.04;
-        /// <summary>Relatives that count, so a family of <c>FamilyMaxRelatives + 1</c> gets the most: +20%.</summary>
-        public const int FamilyMaxRelatives = 5;
 
         /// <summary>The last word of a gang name (`Gary "Knuckles" Pemberton` is a Pemberton), or null for a name that is a single word.</summary>
         public static string Surname(BattlePerson card)
@@ -41,9 +39,9 @@ namespace DiscordBot.Games.Models.Cards
             return Math.Max(1, new List<BattlePerson>(gang).Count(c => string.Equals(Surname(c), surname, StringComparison.OrdinalIgnoreCase)));
         }
 
-        /// <summary>The power bonus a card gets from its relatives in the gang: 4% each, up to 5 relatives (+20%).</summary>
+        /// <summary>The power bonus a card gets from its relatives in the gang: 4% each, with no cap (a gang of 15 holds at most 14 relatives, +56%).</summary>
         public static double FamilyBonus(IEnumerable<BattlePerson> gang, BattlePerson card) =>
-            Math.Min(FamilyMaxRelatives, FamilySize(gang, card) - 1) * FamilyBonusPerRelative;
+            (FamilySize(gang, card) - 1) * FamilyBonusPerRelative;
 
         /// <summary>A card's power with its family bonus from <paramref name="gang"/>.</summary>
         public static double PowerIn(IEnumerable<BattlePerson> gang, BattlePerson card) => card.Power * (1 + FamilyBonus(gang, card));

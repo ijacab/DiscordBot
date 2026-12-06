@@ -210,7 +210,7 @@ namespace Tests
         private static BattlePerson Named(string name, int level = 0) { var c = RaidTests.AverageCard(level); c.Name = name; return c; }
 
         [Fact]
-        public void FamilySynergy_FourPercentPerRelative_CappedAtFive_AndOnlyWithASurname()
+        public void FamilySynergy_FourPercentPerRelative_NoCap_AndOnlyWithASurname()
         {
             var a = Named("Gary \"Knuckles\" Pemberton");
             var gang = new List<BattlePerson> { a, Named("Brenda \"Tiny\" pemberton"), Named("Dave \"Sticky\" Okafor") };
@@ -221,7 +221,7 @@ namespace Tests
             Assert.Equal(a.Power * 1.04, GangRules.PowerIn(gang, a), 6);
 
             var big = Enumerable.Range(0, 9).Select(_ => Named("X \"Y\" Pickles")).ToList();
-            Assert.Equal(GangRules.FamilyMaxRelatives * GangRules.FamilyBonusPerRelative, GangRules.FamilyBonus(big, big[0]), 6);
+            Assert.Equal(8 * GangRules.FamilyBonusPerRelative, GangRules.FamilyBonus(big, big[0]), 6); //no cap
 
             //a one-word name has no surname, so cards named alike by tests or old saves aren't a family
             var plain = new List<BattlePerson> { Named("card1"), Named("card1") };

@@ -383,8 +383,8 @@ namespace DiscordBot.Managers
             lines.Add($"**{ordered.Count}/{GangRules.MaxCards} cards** · heist crew power **{RaidRules.TotalPower(crew, account.Cards):0}** ({crew.Count} ready) · defence **{RaidRules.TotalPower(GangRules.Defenders(account.Cards), account.Cards):0}** plus your places' security");
             var families = GangRules.Families(ordered);
             if (families.Count > 0)
-                lines.Add($"👪 Family bonus ({GangRules.FamilyBonusPerRelative:0%} power per relative with the same surname, up to +{GangRules.FamilyMaxRelatives * GangRules.FamilyBonusPerRelative:0%}): " +
-                    string.Join(", ", families.Select(f => $"{f.Surname} x{f.Size} (+{Math.Min(GangRules.FamilyMaxRelatives, f.Size - 1) * GangRules.FamilyBonusPerRelative:0%})")));
+                lines.Add($"👪 Family bonus ({GangRules.FamilyBonusPerRelative:0%} power per relative with the same surname): " +
+                    string.Join(", ", families.Select(f => $"{f.Surname} x{f.Size} (+{(f.Size - 1) * GangRules.FamilyBonusPerRelative:0%})")));
             if (own)
             {
                 account.RecentRaidUtcTicks.RemoveAll(t => now.Ticks - t >= TimeSpan.TicksPerHour);
