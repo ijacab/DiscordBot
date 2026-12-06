@@ -65,6 +65,7 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-12", "📖 `.help` now lists short descriptions, `.help <command>` shows one command in full, and `.custom` lists only the custom commands."),
             new PatchNote("2026-12-12", "👪 The family synergy bonus has no limit now: 4% power per relative, so a gang full of one surname gets up to +56%."),
             new PatchNote("2026-12-12", "👪 Family synergy: every other card in your gang with the same surname adds 4% power to a card in heists (up to +20%). `.gang` lists your families."),
             new PatchNote("2026-12-12", "💂 Hiring guards is gone (`.guards` and its button). Your property's security and your best cards still defend it."),

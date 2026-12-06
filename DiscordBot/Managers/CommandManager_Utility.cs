@@ -95,28 +95,80 @@ namespace DiscordBot.Managers
                 _ = Task.Delay(TimeSpan.FromSeconds(3)).ContinueWith(_ => message.Channel.SendMessageAsync("just kidding")); //not on the gateway
             }
             bool money = args.Count > 0 && args[0].Equals("money", StringComparison.OrdinalIgnoreCase);
+            if (args.Count > 0 && !money)
+            {
+                await HelpFor(message, args[0]);
+                return;
+            }
             var helpLines = new List<string>();
             foreach (var command in _commands.Where(c => money ? HubCommands.Contains(c.Name) : !c.Hidden))
             {
-                string desc = string.IsNullOrEmpty(command.Description) ? string.Empty : $" {command.Description}";
-                string syntax = string.IsNullOrEmpty(command.Syntax) ? string.Empty : $" Syntax: {command.Syntax}";
-                helpLines.Add($"**.{command.Name}**{desc}{syntax}");
+                string desc = ShortDescription(command.Description);
+                if (desc.Length == 0) desc = command.Syntax ?? string.Empty;
+                helpLines.Add($"**.{command.Name}** {desc}".TrimEnd());
             }
             if (money)
             {
+                helpLines.Add("`.help <command>` has the full description.");
                 await SendPagedEmbeds(message.Channel, "Money commands (all in `.money` too)", helpLines);
                 return;
             }
             helpLines.Add("Stocks, property, power-ups, your gang, heists, stats and the rest of the money commands are all in **`.money`**. `.help money` lists their typed shortcuts.");
+            helpLines.Add("`.help <command>` has the full description and syntax of one command, and `.custom` lists the custom commands.");
 
             await SendPagedEmbeds(message.Channel, "List of commands available", helpLines);
+        }
 
-            var customCommands = await _mappingService.GetAll();
-            var customCommandNames = customCommands.Keys.ToList();
-            if (customCommandNames.Count == 0)
+        /// <summary>How long a command's line in the `.help` list may be.</summary>
+        public const int ShortDescriptionLength = 90;
+
+        /// <summary>A command's description cut to its first sentence and at most <see cref="ShortDescriptionLength"/> characters, for the `.help` list.</summary>
+        public static string ShortDescription(string description)
+        {
+            if (string.IsNullOrWhiteSpace(description)) return string.Empty;
+            string text = description.Trim().Replace("\r", "").Split('\n')[0];
+            int end = text.IndexOf(". ", StringComparison.Ordinal);
+            if (end > 0) text = text.Substring(0, end + 1);
+            if (text.Length > ShortDescriptionLength)
+            {
+                text = text.Substring(0, ShortDescriptionLength);
+                int space = text.LastIndexOf(' ');
+                if (space > 20) text = text.Substring(0, space);
+                text = text.TrimEnd(' ', ',', ';', ':', '.') + "…";
+            }
+            if (text.Count(c => c == '`') % 2 == 1) text += "`"; //a cut inside a code span would turn the rest of the list into code
+            return text;
+        }
+
+        /// <summary>`.help command`: the whole description and syntax of one command.</summary>
+        private async Task HelpFor(SocketMessage message, string name)
+        {
+            name = name.TrimStart('.');
+            var command = _commands.FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (command == null)
+            {
+                var custom = await _mappingService.GetAll();
+                if (custom.Keys.Any(k => k.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                    await message.Channel.SendMessageAsync($"**{name}** is a custom command (no dot). `.custom` lists them.");
+                else
+                    await message.Channel.SendMessageAsync($"There's no command called `.{name}`. `.help` lists them.");
+                return;
+            }
+            var lines = new List<string>();
+            lines.Add(string.IsNullOrEmpty(command.Description) ? "No description yet." : command.Description);
+            if (!string.IsNullOrEmpty(command.Syntax)) lines.Add($"Syntax: {command.Syntax}");
+            if (command.RequiresAdmin) lines.Add("Bot admins only.");
+            await SendPagedEmbeds(message.Channel, $".{command.Name}", lines);
+        }
+
+        /// <summary>`.custom`: just the custom commands (the ones added with `.add`).</summary>
+        private async Task CustomList(DiscordSocketClient client, SocketMessage message, List<string> args)
+        {
+            var names = (await _mappingService.GetAll()).Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList();
+            if (names.Count == 0)
                 await message.SendRichEmbedMessage("Custom commands", "None added yet. Add one with `.add \"key\" \"value\"`");
             else
-                await SendPagedEmbeds(message.Channel, "Custom commands", new[] { string.Join(", ", customCommandNames) });
+                await SendPagedEmbeds(message.Channel, $"Custom commands ({names.Count})", new[] { string.Join(", ", names) });
         }
 
         /// <summary>
