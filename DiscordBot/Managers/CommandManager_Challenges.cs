@@ -44,12 +44,13 @@ namespace DiscordBot.Managers
             var data = _coinService.GetAll();
             var now = DateTime.UtcNow;
             var byChannel = new Dictionary<ulong, List<string>>();
-            ulong fallback = _coinService.RecentChannels().FirstOrDefault();
+            IMessageChannel Postable(ulong id) => id != 0 && client.GetChannel(id) is IMessageChannel c && !_coinService.IsQuietChannel(c) ? c : null;
+            ulong fallback = _coinService.RecentChannels().FirstOrDefault(id => Postable(id) != null);
             foreach (var account in data.Accounts.Where(a => a.Challenges.Any(c => c.Done && !c.Paid)).ToList())
             {
                 var paid = Challenges.PayDone(data, account, _worth.TotalWorth(account), now);
                 if (paid.Count == 0) continue;
-                ulong channelId = account.LastChannelId != 0 && !_coinService.IsQuiet(account.LastChannelId) ? account.LastChannelId : fallback;
+                ulong channelId = Postable(account.LastChannelId) != null ? account.LastChannelId : fallback;
                 if (!byChannel.TryGetValue(channelId, out var lines)) byChannel[channelId] = lines = new List<string>();
                 lines.AddRange(paid);
             }
@@ -57,7 +58,7 @@ namespace DiscordBot.Managers
             await _coinService.Update();
             foreach (var (channelId, lines) in byChannel)
             {
-                if (client.GetChannel(channelId) is not IMessageChannel channel) continue;
+                if (client.GetChannel(channelId) is not IMessageChannel channel || _coinService.IsQuietChannel(channel)) continue;
                 try
                 {
                     await channel.SendMessageAsync(string.Join("\n", lines.Take(10)), allowedMentions: AllowedMentions.None);

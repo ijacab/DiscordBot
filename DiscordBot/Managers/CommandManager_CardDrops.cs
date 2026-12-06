@@ -80,7 +80,7 @@ namespace DiscordBot.Managers
         private async Task PostCardDrop(DiscordSocketClient client)
         {
             var channels = _coinService.ActiveChannels(CardDrops.ActiveWindow, DateTime.UtcNow).Take(CardDrops.MaxChannels)
-                .Select(id => client.GetChannel(id) as IMessageChannel).Where(c => c != null).ToList();
+                .Select(id => client.GetChannel(id) as IMessageChannel).Where(c => c != null && !_coinService.IsQuietChannel(c)).ToList();
             if (channels.Count == 0) return;
 
             var card = BattlePerson.Pull(RandomHelper.ThisThreadsRandom);
@@ -144,7 +144,7 @@ namespace DiscordBot.Managers
             data.NextVaultUtcTicks = (now + Gap()).Ticks;
             await _coinService.Update();
             var channels = _coinService.ActiveChannels(CardDrops.ActiveWindow, now).Take(CardDrops.MaxChannels)
-                .Select(id => client.GetChannel(id) as IMessageChannel).Where(c => c != null).ToList();
+                .Select(id => client.GetChannel(id) as IMessageChannel).Where(c => c != null && !_coinService.IsQuietChannel(c)).ToList();
             if (channels.Count == 0) return;
             await _heistManager.OpenVault(channels[0], channels.Skip(1));
         }

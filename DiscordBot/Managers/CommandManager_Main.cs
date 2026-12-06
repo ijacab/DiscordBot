@@ -287,7 +287,7 @@ namespace DiscordBot.Managers
 
                     //only commands that move money count towards the raffle
                     if (_moneyCommands.Contains(commandToExecute.Name) && message.Channel is SocketGuildChannel)
-                        _coinService.MarkActive(message.Author.Id, _coinService.ActivityChannel(message.Channel));
+                        _coinService.MarkActive(message.Author.Id, message.Channel.Id, !_coinService.IsQuietChannel(message.Channel));
                 }
                 catch (Exception ex)
                 {
@@ -369,8 +369,8 @@ namespace DiscordBot.Managers
                 await _coinService.RepayDebtsFromCash(_betManager.InitiatedBetUserIds);
                 foreach (var line in await _debtService.AutoSellForDebts(_betManager.InitiatedBetUserIds))
                 {
-                    if (client.GetChannel(_coinService.RecentChannels().FirstOrDefault()) is IMessageChannel debtChannel)
-                        await debtChannel.SendMessageAsync(line);
+                    var debtChannel = _coinService.RecentChannels().Select(id => client.GetChannel(id) as IMessageChannel).FirstOrDefault(c => c != null && !_coinService.IsQuietChannel(c));
+                    if (debtChannel != null) await debtChannel.SendMessageAsync(line);
                 }
             });
 

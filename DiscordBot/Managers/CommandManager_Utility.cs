@@ -129,7 +129,7 @@ namespace DiscordBot.Managers
             {
                 try
                 {
-                    if (client.GetChannel(channelId) is not IMessageChannel channel) continue;
+                    if (client.GetChannel(channelId) is not IMessageChannel channel || _coinService.IsQuietChannel(channel)) continue;
                     if (skipThreads && channel is IThreadChannel) continue;
                     if (send != null) await send(channel);
                     else await channel.SendMessageAsync(text);

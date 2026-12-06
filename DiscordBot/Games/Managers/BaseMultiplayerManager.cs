@@ -132,14 +132,14 @@ namespace DiscordBot.Games.Managers
         }
 
         /// <summary>
-        /// Leaves out quiet channels (<see cref="AppSettings.QuietChannelIds"/>) from the channels a game posts new messages in on its own, as long
+        /// Leaves out channels the bot may not post in on its own (<see cref="AppSettings.OnlyAnnounceChannels"/>) from the channels a game posts new messages in on its own, as long
         /// as some other channel is left: a lobby is global, so someone playing in a quiet channel shouldn't get the bot's posts there because
         /// of a game started elsewhere. When every player is in quiet channels they're all kept, since they are playing there.
         /// </summary>
         protected List<T> NotQuiet<T>(IEnumerable<T> items, Func<T, ulong> channelOf)
         {
             var all = items.ToList();
-            var loud = all.Where(i => !_coinService.IsQuiet(channelOf(i))).ToList();
+            var loud = all.Where(i => !_coinService.IsQuietChannel(_client.GetChannel(channelOf(i)))).ToList();
             return loud.Count > 0 ? loud : all;
         }
 

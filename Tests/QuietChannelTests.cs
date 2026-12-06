@@ -1,22 +1,34 @@
 ﻿using Common.Services;
+using Discord;
 using DiscordBot;
 using DiscordBot.Models;
 using DiscordBot.Services;
+using Moq;
 using System;
 using System.Linq;
 using Xunit;
 
 namespace Tests
 {
-    /// <summary>Channels in AppSettings.QuietChannelIds never get the bot's own posts (news, raffle, drops, the Vault, challenges).</summary>
+    /// <summary>
+    /// A server named in AppSettings.OnlyAnnounceChannels only lets the bot post on its own (news, raffle, drops, the Vault, challenges) in
+    /// that one channel. Servers not listed have no restriction.
+    /// </summary>
     public class QuietChannelTests
     {
-        private const ulong Quiet = 871_960_465_775_935_568;
-        private const ulong Loud = 100_200_300;
+        private const ulong RestrictedServer = 187_621_924_342_333_441;
+        private const ulong OnlyChannel = 871_960_465_775_935_568;
+        private const ulong OtherChannelSameServer = 111_111;
+        private const ulong OtherServer = 222_222;
+        private const ulong OtherServerChannel = 333_333;
 
         private static CoinService Service(out CoinAccounts.CoinAccount player)
         {
-            var coins = new CoinService(new LocalFileService(), new AppSettings { PrestigeDisabled = true, QuietChannelIds = { Quiet } });
+            var coins = new CoinService(new LocalFileService(), new AppSettings
+            {
+                PrestigeDisabled = true,
+                OnlyAnnounceChannels = { [RestrictedServer] = OnlyChannel }
+            });
             var data = coins.GetAll();
             data.Accounts.Clear();
             data.RecentActiveChannelIds.Clear();
@@ -27,39 +39,52 @@ namespace Tests
             return coins;
         }
 
-        [Fact]
-        public void MoneyUsedInAQuietChannel_StillCountsAsActivity_ButIsNeverSomewhereToPost()
+        private static IChannel Channel(ulong server, ulong id)
         {
-            var coins = Service(out var player);
-
-            coins.MarkActive(player.UserId, Quiet);
-
-            Assert.True(player.LastActiveUtcTicks > 0);
-            Assert.Empty(coins.RecentChannels());
-            Assert.Empty(coins.ActiveChannels(TimeSpan.FromDays(1), DateTime.UtcNow));
-            Assert.Equal(0UL, player.LastChannelId);
-
-            coins.MarkActive(player.UserId, Loud);
-            coins.MarkActive(player.UserId, Quiet);
-            Assert.Equal(new[] { Loud }, coins.RecentChannels());
-            Assert.Equal(new[] { Loud }, coins.ActiveChannels(TimeSpan.FromDays(1), DateTime.UtcNow));
-            Assert.Equal(Loud, player.LastChannelId);
+            var channel = new Mock<ITextChannel>();
+            channel.SetupGet(c => c.Id).Returns(id);
+            channel.SetupGet(c => c.GuildId).Returns(server);
+            return channel.Object;
         }
 
         [Fact]
-        public void ASaveThatAlreadyHoldsTheChannel_IsFilteredWhenRead()
+        public void OnlyTheNamedChannel_CanBePostedInOnItsOwn_InARestrictedServer()
+        {
+            var coins = Service(out _);
+
+            Assert.False(coins.IsQuietChannel(Channel(RestrictedServer, OnlyChannel)));
+            Assert.True(coins.IsQuietChannel(Channel(RestrictedServer, OtherChannelSameServer)));
+            Assert.False(coins.IsQuietChannel(Channel(OtherServer, OtherServerChannel)));
+            Assert.False(coins.IsQuietChannel(null));
+            Assert.False(coins.IsQuietChannel(new Mock<IDMChannel>().Object));
+        }
+
+        [Fact]
+        public void MoneyUsedInAChannelTheBotCantPostIn_StillCountsAsActivity_ButIsNeverSomewhereToPost()
         {
             var coins = Service(out var player);
-            var data = coins.GetAll();
-            data.RecentActiveChannelIds.AddRange(new[] { Quiet, Loud });
-            data.ChannelLastActiveUtcTicks[Quiet] = DateTime.UtcNow.Ticks;
-            data.ChannelLastActiveUtcTicks[Loud] = DateTime.UtcNow.AddMinutes(-5).Ticks;
-            data.LastActiveChannelId = Quiet;
 
-            Assert.Equal(new[] { Loud }, coins.RecentChannels());
-            Assert.Equal(new[] { Loud }, coins.ActiveChannels(TimeSpan.FromDays(1), DateTime.UtcNow));
-            Assert.True(coins.IsQuiet(Quiet));
-            Assert.False(coins.IsQuiet(Loud));
+            coins.MarkActive(player.UserId, OtherChannelSameServer, canPost: false);
+
+            Assert.True(player.LastActiveUtcTicks > 0);
+            Assert.Equal(0UL, player.LastChannelId);
+            Assert.DoesNotContain(OtherChannelSameServer, coins.RecentChannels());
+            Assert.DoesNotContain(OtherChannelSameServer, coins.ActiveChannels(TimeSpan.FromDays(1), DateTime.UtcNow));
+
+            coins.MarkActive(player.UserId, OtherServerChannel);
+            Assert.Equal(OtherServerChannel, player.LastChannelId);
+            Assert.Contains(OtherServerChannel, coins.ActiveChannels(TimeSpan.FromDays(1), DateTime.UtcNow));
+        }
+
+        [Fact]
+        public void TheNamedChannel_IsAlwaysAPlaceToPost_EvenWhenNobodyUsedMoneyThere()
+        {
+            var coins = Service(out var player);
+            coins.MarkActive(player.UserId, OtherServerChannel);
+
+            Assert.Contains(OnlyChannel, coins.RecentChannels());
+            Assert.Contains(OnlyChannel, coins.ActiveChannels(TimeSpan.FromDays(1), DateTime.UtcNow));
+            Assert.Equal(OtherServerChannel, coins.RecentChannels().First()); //real activity still comes first
         }
     }
 }

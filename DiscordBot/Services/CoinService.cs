@@ -99,20 +99,32 @@ namespace DiscordBot.Services
             return amount;
         }
 
-        /// <summary>A channel the bot never posts in on its own (<see cref="AppSettings.QuietChannelIds"/>): news, drops and the like go elsewhere.</summary>
-        public bool IsQuiet(ulong channelId) => _appSettings?.QuietChannelIds?.Contains(channelId) == true;
+        /// <summary>
+        /// True when the bot must not post on its own in this channel: its server lists one channel for that
+        /// (<see cref="AppSettings.OnlyAnnounceChannels"/>) and this isn't it or a thread of it. Other servers have no restriction.
+        /// Checked when sending, so ids an old save still holds are caught too.
+        /// </summary>
+        public bool IsQuietChannel(Discord.IChannel channel)
+        {
+            if (channel is not Discord.IGuildChannel guildChannel) return false;
+            if (_appSettings?.OnlyAnnounceChannels == null || !_appSettings.OnlyAnnounceChannels.TryGetValue(guildChannel.GuildId, out ulong allowed)) return false;
+            if (channel.Id == allowed) return false;
+            return (channel as Discord.WebSocket.SocketThreadChannel)?.ParentChannel?.Id != allowed;
+        }
 
-        /// <summary>The channel to record money activity in: a thread inside a quiet channel counts as that channel.</summary>
-        public ulong ActivityChannel(Discord.IChannel channel) =>
-            channel is Discord.WebSocket.SocketThreadChannel thread && IsQuiet(thread.ParentChannel.Id) ? thread.ParentChannel.Id : channel.Id;
+        /// <summary>The channels the bot is told to use for its own posts in servers that name one.</summary>
+        private IEnumerable<ulong> AnnounceOnlyChannels => _appSettings?.OnlyAnnounceChannels?.Values ?? Enumerable.Empty<ulong>();
 
-        /// <summary>Notes that the player just did something with money, and where (a quiet channel still counts as activity, but is never remembered as somewhere to post). Saved with the next Update.</summary>
-        public void MarkActive(ulong userId, ulong channelId)
+        /// <summary>
+        /// Notes that the player just did something with money, and where. <paramref name="canPost"/> is false for a channel the bot isn't
+        /// allowed to post in on its own: it still counts as activity (the raffle) but isn't remembered as somewhere to post. Saved with the next Update.
+        /// </summary>
+        public void MarkActive(ulong userId, ulong channelId, bool canPost = true)
         {
             var account = _coinAccounts.Accounts.Find(a => a.UserId == userId);
             if (account == null) return;
             account.LastActiveUtcTicks = DateTime.UtcNow.Ticks;
-            if (IsQuiet(channelId)) return;
+            if (!canPost) return;
             account.LastChannelId = channelId;
             _coinAccounts.LastActiveChannelId = channelId;
 
@@ -132,12 +144,18 @@ namespace DiscordBot.Services
                 recent.RemoveRange(CoinAccounts.RecentChannelCount, recent.Count - CoinAccounts.RecentChannelCount);
         }
 
-        /// <summary>The last few channels money was used in, newest first. Before any are recorded, the last active channel alone.</summary>
+        /// <summary>
+        /// The last few channels money was used in, newest first (before any are recorded, the last active channel alone), then the channel a
+        /// restricted server names for the bot's own posts, so it gets them even when money is used elsewhere in that server.
+        /// Callers skip a channel that <see cref="IsQuietChannel"/> says no to.
+        /// </summary>
         public IReadOnlyList<ulong> RecentChannels()
         {
-            var recent = _coinAccounts.RecentActiveChannelIds.Where(id => !IsQuiet(id)).ToList();
-            if (recent.Count > 0) return recent;
-            return _coinAccounts.LastActiveChannelId != 0 && !IsQuiet(_coinAccounts.LastActiveChannelId) ? new List<ulong> { _coinAccounts.LastActiveChannelId } : new List<ulong>();
+            var recent = _coinAccounts.RecentActiveChannelIds.ToList();
+            if (recent.Count == 0 && _coinAccounts.LastActiveChannelId != 0) recent.Add(_coinAccounts.LastActiveChannelId);
+            foreach (ulong id in AnnounceOnlyChannels)
+                if (!recent.Contains(id)) recent.Add(id);
+            return recent;
         }
 
         /// <summary>
@@ -149,11 +167,14 @@ namespace DiscordBot.Services
             long since = nowUtc.Ticks - window.Ticks;
             List<ulong> fresh;
             lock (_coinAccounts.ChannelLastActiveUtcTicks)
-                fresh = _coinAccounts.ChannelLastActiveUtcTicks.Where(p => p.Value >= since && !IsQuiet(p.Key)).OrderByDescending(p => p.Value).Select(p => p.Key).ToList();
+                fresh = _coinAccounts.ChannelLastActiveUtcTicks.Where(p => p.Value >= since).OrderByDescending(p => p.Value).Select(p => p.Key).ToList();
             foreach (ulong id in RecentChannels())
                 if (!fresh.Contains(id))
                     fresh.Add(id);
-            return fresh.Take(CoinAccounts.MaxAnnounceChannels).ToList();
+            var result = fresh.Take(CoinAccounts.MaxAnnounceChannels).ToList();
+            foreach (ulong id in AnnounceOnlyChannels)
+                if (!result.Contains(id)) result.Add(id);
+            return result;
         }
 
         /// <summary>What the player's houses would sell for right now, after selling costs.</summary>

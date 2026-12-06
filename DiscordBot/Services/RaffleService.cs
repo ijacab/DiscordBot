@@ -280,7 +280,7 @@ namespace DiscordBot.Services
                 try
                 {
                     var channel = client.GetChannel(id) as IMessageChannel ?? await client.GetChannelAsync(id) as IMessageChannel;
-                    if (channel == null) return false;
+                    if (channel == null || _coinService.IsQuietChannel(channel)) return false;
                     await channel.SendMessageAsync(text, allowedMentions: AllowedMentions.None, components: components).WaitAsync(SendTimeout);
                     return true;
                 }
