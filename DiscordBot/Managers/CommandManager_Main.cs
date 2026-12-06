@@ -56,7 +56,7 @@ namespace DiscordBot.Managers
         private static readonly HashSet<string> _moneyCommands = new HashSet<string>
         {
             "roulette", "r", "blackjack", "bj", "duckrace", "duck", "slots", "slot", "crash",
-            "buy", "sell", "short", "cover", "donate", "buyproperty", "sellproperty", "raid", "train", "guards"
+            "buy", "sell", "short", "cover", "donate", "buyproperty", "sellproperty", "raid", "train", "guards", "buycard"
         };
 
         private bool _patchNotesChecked;
@@ -150,6 +150,7 @@ namespace DiscordBot.Managers
                 new Command("time", Time) { Syntax = "`.time utc`" },
                 new Command("img", ImageSearch) { Description = "Searches DuckDuckGo for a random image related to a given search query", Hidden = true },
                 new Command("dbz", ImageSearchDbz) { Description = "Gets a DBZ image" },
+                new Command("buycard", BuyCardCommand) { Hidden = true, Description = $"Buys one random card for your gang. It costs {CardShop.PriceShare:0%} of your total worth (at least {Money.Format(CardShop.MinPrice)}), paid in cash into the jackpot. Cards that drop in chat are a bit more likely to be rare (Rare {CardTraits.DropRareChance:0%}, Epic {CardTraits.DropEpicChance:0%}, Legendary {CardTraits.DropLegendaryChance:0%}) than bought ones (Rare {CardTraits.RareChance:0%}, Epic {CardTraits.EpicChance:0%}, Legendary {CardTraits.LegendaryChance:0%}). `.buy card` does the same.", Syntax = "`.buycard`" },
                 new Command("pack", OpenPackCommand) { Hidden = true, Syntax = "`.pack`" },
                 new Command("cardpull", CardPull) { Hidden = true, Syntax = "`.pack`" },
                 new Command("gang", GangView) { Hidden = true, Description = $"Shows your gang (up to {GangRules.MaxCards} cards) as one picture and a list: every card strongest first, numbered, with its power and level, your raiding crew (the best {GangRules.CrewSize} not lying low) and defence, and buttons to train and hire guards. New cards come from drops posted in the chats every {CardDrops.MinGap.TotalMinutes:0} to {CardDrops.MaxGap.TotalMinutes:0} minutes: first to press Claim gets it. `.gang N` shows one card, `.gang @someone` someone else's gang and `.gang @someone N` one of their cards, which has a 🌀 vote button for a messed-up face (a bot admin's vote makes it Glitched).", Syntax = "`.gang`, `.gang 3`, `.gang @someone` or `.gang @someone 3`" },

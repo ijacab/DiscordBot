@@ -35,7 +35,106 @@ namespace DiscordBot.Managers
 
         /// <summary>`.pack`/`.cardpull`: packs are gone, cards drop in chat now (<see cref="CardDrops"/>).</summary>
         public Task OpenPackCommand(DiscordSocketClient client, SocketMessage message, List<string> args) =>
-            message.Channel.SendMessageAsync($"Packs are gone. A card drops in the active chats every {CardDrops.MinGap.TotalMinutes:0} to {CardDrops.MaxGap.TotalMinutes:0} minutes: the first to press **Claim** gets it.");
+            message.Channel.SendMessageAsync($"Packs are gone. A card drops in the active chats every {CardDrops.MinGap.TotalMinutes:0} to {CardDrops.MaxGap.TotalMinutes:0} minutes: the first to press **Claim** gets it. Or buy one yourself with `.buycard`.");
+
+        /// <summary>Players with a card being bought now: one at a time each, so two purchases can't fetch the same face or spend the same cash.</summary>
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, bool> _buyingCards = new System.Collections.Concurrent.ConcurrentDictionary<ulong, bool>();
+
+        /// <summary>`.buycard` (also `.buy card`): the face is a slow web call, so it runs off the gateway and reports its own errors.</summary>
+        public Task BuyCardCommand(DiscordSocketClient client, SocketMessage message, List<string> args)
+        {
+            _ = Task.Run(() => BuyCardAndPost(message.Author, message.Channel, null, 0));
+            return Task.CompletedTask;
+        }
+
+        /// <summary>A refusal goes back privately when it came from a button (<paramref name="click"/>), else to the channel.</summary>
+        private async Task BuyCardAndPost(IUser user, IMessageChannel channel, SocketMessageComponent click, double shownPrice)
+        {
+            bool mine = _buyingCards.TryAdd(user.Id, true);
+            try
+            {
+                if (!mine) throw new BadInputException("You're already buying a card. Wait for it.");
+                using (channel.EnterTypingState())
+                    await BuyCard(user, channel, shownPrice);
+            }
+            catch (BadInputException ex)
+            {
+                try
+                {
+                    if (click != null) await click.FollowupAsync(ex.Message, ephemeral: true);
+                    else await channel.SendMessageAsync($"{user.Mention} {ex.Message}", allowedMentions: AllowedMentions.None);
+                }
+                catch (Exception) { }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Buying a card failed");
+                try { await channel.SendMessageAsync($"{user.Mention} the card printer shat itself. Nothing was charged. Try again in a bit.", allowedMentions: AllowedMentions.None); }
+                catch (Exception) { }
+            }
+            finally
+            {
+                if (mine) _buyingCards.TryRemove(user.Id, out _);
+            }
+        }
+
+        /// <param name="shownPrice">The price on the button that was pressed (0 for a typed command): a card that now costs more is refused instead of charged, since net worth moves.</param>
+        private async Task BuyCard(IUser user, IMessageChannel channel, double shownPrice)
+        {
+            CoinAccount account = await _coinService.Get(user.Id, user.Username);
+            string refusal = CardShop.Refusal(account, CardShop.Price(_worth.TotalWorth(account)));
+            if (refusal != null) throw new BadInputException(refusal);
+
+            //get the face before charging, so nobody pays when the image service is down
+            var face = (await _faceService.FetchDistinct(1, FaceHashes(account))).FirstOrDefault();
+            if (face == null) throw new BadInputException("The face printer is down, so nothing was bought or charged. Try again in a bit.");
+
+            var card = BattlePerson.Pull(RandomHelper.ThisThreadsRandom);
+            Directory.CreateDirectory(CardDirectory);
+            string path = Path.Combine(CardDirectory, $"{user.Id}_{card.Id}.jpg");
+            await File.WriteAllBytesAsync(path, card.Foil ? FoilEffect.Apply(face) : face);
+            card.FilePath = path;
+
+            double price;
+            try
+            {
+                lock (_packLock)
+                {
+                    price = CardShop.Price(_worth.TotalWorth(account)); //again: worth and cash may have moved while the face downloaded
+                    refusal = CardShop.Refusal(account, price);
+                    if (refusal != null) throw new BadInputException(refusal);
+                    if (shownPrice > 0 && price > shownPrice)
+                        throw new BadInputException($"That button said {RaidService.Money(shownPrice)}, but a card now costs {RaidService.Money(price)}. Nothing was charged: `.gang` has fresh buttons, or type `.buycard`.");
+                    Money.Debit(account, price);
+                    _coinService.AddToJackpot(price, account);
+                    account.Cards.Add(card);
+                }
+            }
+            catch (Exception)
+            {
+                DeleteCardImages(new[] { card });
+                throw;
+            }
+            await _coinService.Update();
+
+            var embed = DiscordHelper.GetEmbedBuilder($"🃏 {user.Username} bought a card", $"{card.Line()}\n{RaidService.Money(price)} spent, into the jackpot. Your gang has {account.Cards.Count}/{GangRules.MaxCards} cards. `.gang` to see them.");
+            MemoryStream picture = null;
+            try
+            {
+                picture = RaidRenderer.RenderStrip(new[] { card });
+                embed.WithImageUrl("attachment://card.png");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Couldn't draw the bought card");
+            }
+            if (picture != null)
+            {
+                using (picture)
+                    await channel.SendFileAsync(picture, "card.png", embed: embed.Build(), allowedMentions: AllowedMentions.None);
+            }
+            else await channel.SendMessageAsync(embed: embed.Build(), allowedMentions: AllowedMentions.None);
+        }
 
         /// <summary>The old `.cardpull`.</summary>
         public Task CardPull(DiscordSocketClient client, SocketMessage message, List<string> args) => OpenPackCommand(client, message, new List<string>());
@@ -428,6 +527,11 @@ namespace DiscordBot.Managers
                 builder.WithButton("Train #1 max", Id(MoneyComponents.Card, "trainmax", owner), ButtonStyle.Success, disabled: max, row: 1);
             }
             builder.WithButton(Trim($"Hire guards · {RaidService.Money(_raidService.GuardsCost(account))}", 80), Id(MoneyComponents.Card, "guards", owner), ButtonStyle.Primary, row: 1);
+            if (account.Cards.Count < GangRules.MaxCards)
+            {
+                double price = CardShop.Price(_worth.TotalWorth(account));
+                builder.WithButton(Trim($"Buy a card · {RaidService.Money(price)}", 80), Id(MoneyComponents.Card, "buy", owner, Math.Ceiling(price).ToString("0")), ButtonStyle.Secondary, row: 1);
+            }
             var picker = CardPickerMenu(account);
             if (picker != null) builder.WithSelectMenu(picker, 2);
             return builder.Build();
@@ -499,6 +603,12 @@ namespace DiscordBot.Managers
                     await component.DeferAsync();
                     await component.FollowupAsync(await TrainText(account, GangRules.Ordered(account.Cards).FirstOrDefault(), action == "trainmax"), allowedMentions: AllowedMentions.None);
                     MarkActiveFromInteraction(component);
+                    return;
+                case "buy":
+                    await component.DeferAsync(ephemeral: true);
+                    double.TryParse(args.Length > 1 ? args[1] : "0", out double shown);
+                    MarkActiveFromInteraction(component);
+                    _ = Task.Run(() => BuyCardAndPost(component.User, component.Channel, component, shown));
                     return;
                 case "guards":
                     await component.DeferAsync();

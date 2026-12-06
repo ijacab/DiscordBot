@@ -187,6 +187,11 @@ namespace DiscordBot.Managers
 
         private async Task BuyStock(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
+            if (args.Count == 1 && args[0].Equals("card", StringComparison.OrdinalIgnoreCase))
+            {
+                await BuyCardCommand(client, message, new List<string>());
+                return;
+            }
             if (args.Count >= 1 && IsPropertyWord(args[0]))
             {
                 //`.buy house` is a house; `.buy property mansion` and `.buy business cafe` name the kind

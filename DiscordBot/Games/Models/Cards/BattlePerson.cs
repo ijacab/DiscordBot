@@ -44,12 +44,12 @@ namespace DiscordBot.Games.Models.Cards
 
         /// <summary>
         /// A new card with a random rarity (at least <paramref name="minimum"/>, Legendary <paramref name="legendaryBoost"/> times as
-        /// likely) and foil, and a random gang name.
+        /// likely, or the better odds of a card drop when <paramref name="drop"/>) and foil, and a random gang name.
         /// </summary>
-        public static BattlePerson Pull(Random random = null, CardRarity minimum = CardRarity.Common, double legendaryBoost = 1)
+        public static BattlePerson Pull(Random random = null, CardRarity minimum = CardRarity.Common, double legendaryBoost = 1, bool drop = false)
         {
             random ??= _random;
-            var rarity = CardTraits.RollRarity(random, legendaryBoost);
+            var rarity = CardTraits.RollRarity(random, legendaryBoost, drop);
             return new BattlePerson
             {
                 Rarity = rarity < minimum ? minimum : rarity,

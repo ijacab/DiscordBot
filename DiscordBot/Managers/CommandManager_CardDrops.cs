@@ -83,7 +83,7 @@ namespace DiscordBot.Managers
                 .Select(id => client.GetChannel(id) as IMessageChannel).Where(c => c != null && !_coinService.IsQuietChannel(c)).ToList();
             if (channels.Count == 0) return;
 
-            var card = BattlePerson.Pull(RandomHelper.ThisThreadsRandom);
+            var card = BattlePerson.Pull(RandomHelper.ThisThreadsRandom, drop: true);
             var face = (await _faceService.FetchDistinct(1, new HashSet<string>())).FirstOrDefault();
             if (face != null)
             {

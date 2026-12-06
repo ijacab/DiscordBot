@@ -64,7 +64,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
       GameContext.cs             who acts and where (from a typed command or a button click)
       Card.cs CardDeck.cs DiceRoller.cs RouletteBet.cs
       Heist/HeistSession.cs    heist rules (pure): crew, rooms, depth, bag, caught/escaped, split or betray
-      Cards/                   BattlePerson (rarity + level, foil bonus = Power), GangRules (crew, fuse, scrap, battle cries), CardDrops (drop timing and claim rules), CardNamer, CardTraits (rarity/foil rolls), CardLevels (power, XP, training)
+      Cards/                   BattlePerson (rarity + level, foil bonus = Power), GangRules (crew, fuse, scrap, battle cries), CardDrops (drop timing and claim rules), CardShop (price of buying a card), CardNamer, CardTraits (rarity/foil rolls), CardLevels (power, XP, training)
   Services/
     SeasonArchive.cs           reads and writes the leaderboard_season<N>.json archives (worth, ranking, summaries)
     CoinService.cs             accounts, interest, leaderboard, top account

@@ -172,6 +172,42 @@ namespace Tests
         }
 
         [Fact]
+        public void CardShop_PriceIsAShareOfWorth_WithAFloor()
+        {
+            Assert.Equal(CardShop.MinPrice, CardShop.Price(0));
+            Assert.Equal(CardShop.MinPrice, CardShop.Price(-50_000));
+            Assert.Equal(CardShop.MinPrice, CardShop.Price(50_000));
+            Assert.Equal(500_000, CardShop.Price(10_000_000), 2);
+            Assert.Equal(CardShop.MinPrice * 2, CardShop.Price(2 * CardShop.MinPrice / CardShop.PriceShare), 2);
+        }
+
+        [Fact]
+        public void CardShop_RefusesAFullGangOrTooLittleCash()
+        {
+            var rich = new CoinAccount { UserId = 1, NetWorth = 1_000_000 };
+            Assert.Null(CardShop.Refusal(rich, 50_000));
+            Assert.Contains("costs", CardShop.Refusal(rich, 2_000_000));
+            for (int i = 0; i < GangRules.MaxCards; i++) rich.Cards.Add(RaidTests.AverageCard(0));
+            Assert.Contains("full", CardShop.Refusal(rich, 50_000));
+        }
+
+        [Fact]
+        public void CardDrops_RollRarerThanBoughtCards_AndBothKeepTheirOdds()
+        {
+            var random = new Random(11);
+            const int n = 200_000;
+            double Share(bool drop, Func<CardRarity, bool> pick) => Enumerable.Range(0, n).Count(_ => pick(CardTraits.RollRarity(random, 1, drop))) / (double)n;
+            Assert.InRange(Share(false, r => r == CardRarity.Legendary), 0.027, 0.033);
+            Assert.InRange(Share(false, r => r == CardRarity.Common), 0.59, 0.61);
+            Assert.InRange(Share(true, r => r == CardRarity.Legendary), 0.037, 0.043);
+            Assert.InRange(Share(true, r => r == CardRarity.Epic), 0.133, 0.147);
+            Assert.InRange(Share(true, r => r == CardRarity.Rare), 0.26, 0.28);
+            Assert.InRange(Share(true, r => r == CardRarity.Common), 0.54, 0.56);
+            //only slightly better: no more than a common's worth of shift
+            Assert.True(Share(true, r => r != CardRarity.Common) < Share(false, r => r != CardRarity.Common) + 0.07);
+        }
+
+        [Fact]
         public void GlitchVotes_AreCappedPerDay()
         {
             var voter = Player(2);
