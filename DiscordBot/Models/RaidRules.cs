@@ -86,10 +86,13 @@ namespace DiscordBot.Models
         /// The cards' power added up. With the whole <paramref name="gang"/> they come from, each card also gets its family bonus
         /// (<see cref="GangRules.FamilyBonus"/>: 4% for each other card in the gang with its surname); without it there's no bonus.
         /// </summary>
-        public static double TotalPower(IEnumerable<BattlePerson> cards, IEnumerable<BattlePerson> gang = null) =>
-            (cards ?? Enumerable.Empty<BattlePerson>()).Sum(c => gang == null ? c.Power : GangRules.PowerIn(gang, c));
+        public static double TotalPower(IEnumerable<BattlePerson> cards, IEnumerable<BattlePerson> gang = null)
+        {
+            var snapshot = gang == null ? null : new List<BattlePerson>(gang); //the gang list may be changing on another thread
+            return new List<BattlePerson>(cards ?? Enumerable.Empty<BattlePerson>()).Sum(c => snapshot == null ? c.Power : GangRules.PowerIn(snapshot, c));
+        }
 
-        /// <summary>The raiding crew's power: their cards added up, and revenge's bonus.</summary>
+        /// <summary>The raiding crew's power: their cards added up, and revenge's bonus. Leaves out the family bonus; heists use <see cref="TotalPower"/> with the gang.</summary>
         public static double AttackPower(IEnumerable<BattlePerson> crew, bool revenge) => TotalPower(crew) * (revenge ? 1 + RevengeBonus : 1);
 
         /// <summary>A defence: a place's security plus the owner's best cards, then the punching-down bonus.</summary>

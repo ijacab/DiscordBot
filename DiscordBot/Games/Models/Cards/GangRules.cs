@@ -37,7 +37,8 @@ namespace DiscordBot.Games.Models.Cards
         {
             string surname = Surname(card);
             if (surname == null || gang == null) return 1;
-            return Math.Max(1, gang.Count(c => string.Equals(Surname(c), surname, StringComparison.OrdinalIgnoreCase)));
+            //a copy first (as Ordered does): a claim, fuse or scrap on another thread can change the live list while it's counted
+            return Math.Max(1, new List<BattlePerson>(gang).Count(c => string.Equals(Surname(c), surname, StringComparison.OrdinalIgnoreCase)));
         }
 
         /// <summary>The power bonus a card gets from its relatives in the gang: 4% each, up to 5 relatives (+20%).</summary>
@@ -49,7 +50,7 @@ namespace DiscordBot.Games.Models.Cards
 
         /// <summary>The families in a gang (two or more cards with one surname), biggest first.</summary>
         public static List<(string Surname, int Size)> Families(IEnumerable<BattlePerson> gang) =>
-            (gang ?? Enumerable.Empty<BattlePerson>()).Where(c => Surname(c) != null)
+            new List<BattlePerson>(gang ?? Enumerable.Empty<BattlePerson>()).Where(c => Surname(c) != null)
                 .GroupBy(c => Surname(c), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() >= 2)
                 .Select(g => (g.First() is var first ? Surname(first) : g.Key, g.Count())).OrderByDescending(f => f.Item2).ThenBy(f => f.Item1).ToList();
         /// <summary>How many cards of one rarity fuse into one of the next.</summary>
