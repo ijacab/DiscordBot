@@ -287,7 +287,7 @@ namespace DiscordBot.Managers
 
                     //only commands that move money count towards the raffle
                     if (_moneyCommands.Contains(commandToExecute.Name) && message.Channel is SocketGuildChannel)
-                        _coinService.MarkActive(message.Author.Id, message.Channel.Id);
+                        _coinService.MarkActive(message.Author.Id, _coinService.ActivityChannel(message.Channel));
                 }
                 catch (Exception ex)
                 {

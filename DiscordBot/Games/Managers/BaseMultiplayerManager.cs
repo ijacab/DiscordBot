@@ -131,10 +131,22 @@ namespace DiscordBot.Games.Managers
             return context.SendEmbed($"{GameName} game {(created ? "created" : "joined")}", how, LobbyButtons());
         }
 
+        /// <summary>
+        /// Leaves out quiet channels (<see cref="AppSettings.QuietChannelIds"/>) from the channels a game posts new messages in on its own, as long
+        /// as some other channel is left: a lobby is global, so someone playing in a quiet channel shouldn't get the bot's posts there because
+        /// of a game started elsewhere. When every player is in quiet channels they're all kept, since they are playing there.
+        /// </summary>
+        protected List<T> NotQuiet<T>(IEnumerable<T> items, Func<T, ulong> channelOf)
+        {
+            var all = items.ToList();
+            var loud = all.Where(i => !_coinService.IsQuiet(channelOf(i))).ToList();
+            return loud.Count > 0 ? loud : all;
+        }
+
         /// <summary>The game started and is waiting on the players. By default the start message and how to play, in each channel.</summary>
         protected virtual async Task AnnounceStart(TGame game, IEnumerable<TPlayer> players, TPlayer starter)
         {
-            var channels = players.Select(p => new Tuple<ulong, ulong>(p.ServerId, p.ChannelId)).Distinct().ToList();
+            var channels = NotQuiet(players.Select(p => new Tuple<ulong, ulong>(p.ServerId, p.ChannelId)).Distinct(), c => c.Item2);
             string startMsg = GetStartMessage(starter);
             if (!string.IsNullOrWhiteSpace(startMsg))
                 await channels.SendMessageToEachChannel($"{GameName} game started", startMsg, _client);
@@ -164,7 +176,7 @@ namespace DiscordBot.Games.Managers
                 output += GetEndMessage(player, networthLine);
             }
 
-            var channels = results.Select(r => new Tuple<ulong, ulong>(r.Player.ServerId, r.Player.ChannelId)).Distinct();
+            var channels = NotQuiet(results.Select(r => new Tuple<ulong, ulong>(r.Player.ServerId, r.Player.ChannelId)).Distinct(), c => c.Item2);
             await channels.SendMessageToEachChannel($"{GameName} game results:", output, _client, ResultButtons);
         }
 

@@ -44,7 +44,7 @@ namespace DiscordBot.Games.Managers
         protected override async Task AnimateGame(DuckRace game, IEnumerable<DuckRacePlayer> players)
         {
             var messages = new List<IUserMessage>();
-            foreach (ulong channelId in players.Select(p => p.ChannelId).Distinct())
+            foreach (ulong channelId in NotQuiet(players.Select(p => p.ChannelId).Distinct(), id => id))
             {
                 if (_client.GetChannel(channelId) is IMessageChannel channel)
                     messages.Add(await channel.SendMessageAsync(embed: BuildRaceEmbed(game, 0)));

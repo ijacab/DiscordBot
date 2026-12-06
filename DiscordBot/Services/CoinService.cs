@@ -102,6 +102,10 @@ namespace DiscordBot.Services
         /// <summary>A channel the bot never posts in on its own (<see cref="AppSettings.QuietChannelIds"/>): news, drops and the like go elsewhere.</summary>
         public bool IsQuiet(ulong channelId) => _appSettings?.QuietChannelIds?.Contains(channelId) == true;
 
+        /// <summary>The channel to record money activity in: a thread inside a quiet channel counts as that channel.</summary>
+        public ulong ActivityChannel(Discord.IChannel channel) =>
+            channel is Discord.WebSocket.SocketThreadChannel thread && IsQuiet(thread.ParentChannel.Id) ? thread.ParentChannel.Id : channel.Id;
+
         /// <summary>Notes that the player just did something with money, and where (a quiet channel still counts as activity, but is never remembered as somewhere to post). Saved with the next Update.</summary>
         public void MarkActive(ulong userId, ulong channelId)
         {
