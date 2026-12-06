@@ -74,8 +74,6 @@ namespace DiscordBot.Games.Models.Cards
             return (used, made);
         }
 
-        /// <summary>Other players' votes a card needs to become Glitched, one of them from a bot admin.</summary>
-        public const int GlitchVotesNeeded = 3;
         /// <summary>Glitch votes one player can cast a day.</summary>
         public const int GlitchVotesPerDay = 5;
         /// <summary>Only players who used money this recently can vote, so a fresh alt can't.</summary>
@@ -83,9 +81,9 @@ namespace DiscordBot.Games.Models.Cards
 
         /// <summary>
         /// One vote that <paramref name="card"/>'s face is glitched. Refused (<see cref="BadInputException"/>) for the owner (unless they're a bot admin), a repeat vote,
-        /// a voter who hasn't used money in <see cref="GlitchVoterActive"/>, or one over <see cref="GlitchVotesPerDay"/> today. The card
-        /// becomes <see cref="CardRarity.Glitched"/> once it has <see cref="GlitchVotesNeeded"/> votes with at least one from a bot admin
-        /// (<paramref name="isAdmin"/>). Returns true when this vote made it Glitched.
+        /// a voter who hasn't used money in <see cref="GlitchVoterActive"/>, or one over <see cref="GlitchVotesPerDay"/> today. A vote from a bot admin
+        /// (<paramref name="isAdmin"/>) makes the card <see cref="CardRarity.Glitched"/> on its own; other players' votes are only counted, as a flag for an admin
+        /// (so friends and alts can't glitch a card). Returns true when this vote made it Glitched.
         /// </summary>
         public static bool VoteGlitch(BattlePerson card, DiscordBot.Models.CoinAccounts.CoinAccount owner, DiscordBot.Models.CoinAccounts.CoinAccount voter, Func<ulong, bool> isAdmin, DateTime now)
         {
@@ -102,7 +100,7 @@ namespace DiscordBot.Games.Models.Cards
 
             voter.GlitchVotesToday++;
             card.GlitchVoterIds.Add(voter.UserId);
-            if (card.GlitchVoterIds.Count >= GlitchVotesNeeded && card.GlitchVoterIds.Any(isAdmin))
+            if (isAdmin(voter.UserId))
             {
                 card.Rarity = CardRarity.Glitched;
                 return true;
@@ -110,16 +108,12 @@ namespace DiscordBot.Games.Models.Cards
             return false;
         }
 
-        /// <summary>"2/3 votes", or "3/3, waiting for a bot admin to confirm".</summary>
+        /// <summary>"2 votes, waiting for a bot admin to confirm".</summary>
         public static string VoteCount(BattlePerson card, Func<ulong, bool> isAdmin)
         {
-            int votes = card.GlitchVoterIds.Count;
             if (card.Rarity == CardRarity.Glitched) return "Glitched";
-            int shown = Math.Min(votes, GlitchVotesNeeded);
-            if (card.GlitchVoterIds.Any(isAdmin)) return $"{shown}/{GlitchVotesNeeded} votes, a bot admin's among them";
-            return votes >= GlitchVotesNeeded
-                ? $"{shown}/{GlitchVotesNeeded}, waiting for a bot admin to confirm"
-                : $"{shown}/{GlitchVotesNeeded} votes, and it needs one from a bot admin";
+            int votes = card.GlitchVoterIds.Count;
+            return $"{votes} vote{(votes == 1 ? "" : "s")}, waiting for a bot admin to confirm";
         }
 
         /// <summary>Reads a rarity's name or its start ("common", "r", "epic", "glitched"); fusing refuses the ones it can't fuse.</summary>

@@ -65,6 +65,7 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-12", "🌀 A bot admin's Glitched? vote now makes a card Glitched on its own. Any card can be looked at after it's claimed: `.gang @someone 3` shows it with the vote button."),
             new PatchNote("2026-12-12", "💳 Debt stops growing while you have no cash and no assets (no stocks, shorts, open bets or property), so being broke can't lock you out of playing."),
             new PatchNote("2026-12-12", "🎟️ The raffle now draws every 6 hours (00:00, 06:00, 12:00, 18:00 UTC), and any money action enters you for the next 24 hours. Auto-sell for debt is now on by default (`.autosell off` to stop it)."),
             new PatchNote("2026-12-12", "🕵️ Heists: raise your stake up to 5x (`.raid @person 3x`, or the stake menu on the dashboard) for a bigger cut of the bag. Get caught and you lose the bigger stake."),

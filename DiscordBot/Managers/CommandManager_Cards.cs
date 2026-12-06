@@ -186,6 +186,13 @@ namespace DiscordBot.Managers
                 await ShowCard(message.Channel, account, GangRules.At(account.Cards, number), number);
                 return;
             }
+            if (args.Count == 2 && int.TryParse(args[1].TrimStart('#'), out int theirNumber))
+            {
+                //`.gang @someone 3`: look at one of their cards, claimed long ago or not, and vote it Glitched from there
+                CoinAccount theirs = FindRaidTarget(message, args[0]);
+                await ShowCard(message.Channel, theirs, GangRules.At(theirs.Cards, theirNumber), theirNumber);
+                return;
+            }
             CoinAccount shown = account;
             if (args.Count >= 1)
                 shown = FindRaidTarget(message, args[0]);
@@ -268,7 +275,7 @@ namespace DiscordBot.Managers
         {
             string text = card.GetSummary() + (card.Level < CardLevels.MaxLevel ? $"\nTraining to level {card.Level + 1}: {RaidService.Money(CardLevels.TrainCost(card))} (`.train {number}`)" : "") +
                 $"\nScraps for {GangRules.ScrapXp(card)} XP." +
-                (card.Rarity == CardRarity.Glitched ? "" : $"\n🌀 Face messed up? Other players can vote it Glitched, the top rarity ({GangRules.VoteCount(card, IsBotAdmin)}).");
+                (card.Rarity == CardRarity.Glitched ? "" : $"\n🌀 Face messed up? Vote it Glitched and a bot admin confirms it, the top rarity ({GangRules.VoteCount(card, IsBotAdmin)}).");
             var vote = card.Rarity == CardRarity.Glitched ? null : new ComponentBuilder()
                 .WithButton("🌀 Glitched?", Id(MoneyComponents.Card, "glitch", owner.UserId.ToString(), card.Id), ButtonStyle.Secondary).Build();
             var embed = DiscordHelper.GetEmbedBuilder($"#{number} {card.Name} ({owner.Name})", text);

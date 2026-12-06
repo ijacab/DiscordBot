@@ -115,7 +115,7 @@ namespace Tests
         private static CoinAccount Player(ulong id) => new CoinAccount { UserId = id, Name = $"p{id}", LastActiveUtcTicks = Now.AddHours(-1).Ticks };
 
         [Fact]
-        public void GlitchVotes_NeedThreeOthers_OneOfThemABotAdmin()
+        public void GlitchVotes_FromPlayersOnlyCount_OneBotAdminVoteMakesItGlitched()
         {
             var owner = Player(1);
             var card = RaidTests.AverageCard(4);
@@ -130,39 +130,31 @@ namespace Tests
             var idle = Player(5);
             idle.LastActiveUtcTicks = Now.AddDays(-3).Ticks;
             Assert.Throws<BadInputException>(() => GangRules.VoteGlitch(card, owner, idle, IsAdmin, Now)); //not active
-            Assert.False(GangRules.VoteGlitch(card, owner, Player(4), IsAdmin, Now)); //3 votes, no admin yet
+            Assert.False(GangRules.VoteGlitch(card, owner, Player(4), IsAdmin, Now)); //any number of players, no admin: still not
             Assert.Contains("waiting for a bot admin", GangRules.VoteCount(card, IsAdmin));
             Assert.Equal(CardRarity.Common, card.Rarity);
 
-            Assert.True(GangRules.VoteGlitch(card, owner, Player(99), IsAdmin, Now)); //the admin confirms
+            Assert.True(GangRules.VoteGlitch(card, owner, Player(99), IsAdmin, Now)); //the admin alone confirms
             Assert.Equal(CardRarity.Glitched, card.Rarity);
             Assert.Equal(4, card.Level);
             Assert.Throws<BadInputException>(() => GangRules.VoteGlitch(card, owner, Player(6), IsAdmin, Now)); //already Glitched
         }
 
         [Fact]
-        public void AnAdmin_CanVoteTheirOwnCard()
+        public void AnAdmin_FirstVoteAloneMakesItGlitched_EvenOnTheirOwnCard()
         {
-            var admin = Player(99);
-            var card = RaidTests.AverageCard(0);
-            admin.Cards.Add(card);
             bool IsAdmin(ulong id) => id == 99;
-            Assert.False(GangRules.VoteGlitch(card, admin, admin, IsAdmin, Now));
-            Assert.False(GangRules.VoteGlitch(card, admin, Player(2), IsAdmin, Now));
-            Assert.True(GangRules.VoteGlitch(card, admin, Player(3), IsAdmin, Now));
-            Assert.Equal(CardRarity.Glitched, card.Rarity);
-        }
-
-        [Fact]
-        public void GlitchVotes_AdminFirst_UpgradesOnTheThirdVote()
-        {
             var owner = Player(1);
             var card = RaidTests.AverageCard(0);
             owner.Cards.Add(card);
-            bool IsAdmin(ulong id) => id == 99;
-            Assert.False(GangRules.VoteGlitch(card, owner, Player(99), IsAdmin, Now));
-            Assert.False(GangRules.VoteGlitch(card, owner, Player(2), IsAdmin, Now));
-            Assert.True(GangRules.VoteGlitch(card, owner, Player(3), IsAdmin, Now));
+            Assert.True(GangRules.VoteGlitch(card, owner, Player(99), IsAdmin, Now));
+            Assert.Equal(CardRarity.Glitched, card.Rarity);
+
+            var admin = Player(99);
+            var own = RaidTests.AverageCard(0);
+            admin.Cards.Add(own);
+            Assert.True(GangRules.VoteGlitch(own, admin, admin, IsAdmin, Now));
+            Assert.Equal(CardRarity.Glitched, own.Rarity);
         }
 
         [Fact]
