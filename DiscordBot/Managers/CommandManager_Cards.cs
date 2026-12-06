@@ -380,7 +380,11 @@ namespace DiscordBot.Managers
                 return own ? "No gang yet. A card drops in the active chats every hour or two: press **Claim** first to get it." : $"{account.Name} has no gang.";
 
             var crew = GangRules.Crew(account.Cards, now);
-            lines.Add($"**{ordered.Count}/{GangRules.MaxCards} cards** · heist crew power **{RaidRules.TotalPower(crew):0}** ({crew.Count} ready) · defence **{RaidRules.TotalPower(GangRules.Defenders(account.Cards)):0}** plus your places' security");
+            lines.Add($"**{ordered.Count}/{GangRules.MaxCards} cards** · heist crew power **{RaidRules.TotalPower(crew, account.Cards):0}** ({crew.Count} ready) · defence **{RaidRules.TotalPower(GangRules.Defenders(account.Cards), account.Cards):0}** plus your places' security");
+            var families = GangRules.Families(ordered);
+            if (families.Count > 0)
+                lines.Add($"👪 Family bonus ({GangRules.FamilyBonusPerRelative:0%} power per relative with the same surname, up to +{GangRules.FamilyMaxRelatives * GangRules.FamilyBonusPerRelative:0%}): " +
+                    string.Join(", ", families.Select(f => $"{f.Surname} x{f.Size} (+{Math.Min(GangRules.FamilyMaxRelatives, f.Size - 1) * GangRules.FamilyBonusPerRelative:0%})")));
             if (own)
             {
                 account.RecentRaidUtcTicks.RemoveAll(t => now.Ticks - t >= TimeSpan.TicksPerHour);
@@ -406,7 +410,8 @@ namespace DiscordBot.Managers
         {
             //training and scrapping are the viewer's own business: `.train N` acts on their own card #N, so someone else's card shows neither
             bool mine = viewerId == null || viewerId == owner.UserId;
-            string text = card.GetSummary() + (mine && card.Level < CardLevels.MaxLevel ? $"\nTraining to level {card.Level + 1}: {RaidService.Money(CardLevels.TrainCost(card))} (`.train {number}`)" : "") +
+            double family = GangRules.FamilyBonus(owner.Cards, card);
+            string text = card.GetSummary() + (family > 0 ? $"\n👪 +{family:0%} power in a heist: {GangRules.FamilySize(owner.Cards, card) - 1} relative(s) in the gang ({GangRules.Surname(card)})." : "") + (mine && card.Level < CardLevels.MaxLevel ? $"\nTraining to level {card.Level + 1}: {RaidService.Money(CardLevels.TrainCost(card))} (`.train {number}`)" : "") +
                 (mine ? $"\nScraps for {GangRules.ScrapXp(card)} XP." : "") +
                 (card.Rarity == CardRarity.Glitched ? "" : $"\n🌀 Face messed up? Vote it Glitched and a bot admin confirms it, the top rarity ({GangRules.VoteCount(card, IsBotAdmin)}).");
             var vote = card.Rarity == CardRarity.Glitched ? null : new ComponentBuilder()

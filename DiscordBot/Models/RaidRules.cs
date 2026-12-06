@@ -82,7 +82,12 @@ namespace DiscordBot.Models
         /// </summary>
         public static double WorstCaseDrainShare => LootHours / PropertyProtection.TotalHours;
 
-        public static double TotalPower(IEnumerable<BattlePerson> cards) => (cards ?? Enumerable.Empty<BattlePerson>()).Sum(c => c.Power);
+        /// <summary>
+        /// The cards' power added up. With the whole <paramref name="gang"/> they come from, each card also gets its family bonus
+        /// (<see cref="GangRules.FamilyBonus"/>: 4% for each other card in the gang with its surname); without it there's no bonus.
+        /// </summary>
+        public static double TotalPower(IEnumerable<BattlePerson> cards, IEnumerable<BattlePerson> gang = null) =>
+            (cards ?? Enumerable.Empty<BattlePerson>()).Sum(c => gang == null ? c.Power : GangRules.PowerIn(gang, c));
 
         /// <summary>The raiding crew's power: their cards added up, and revenge's bonus.</summary>
         public static double AttackPower(IEnumerable<BattlePerson> crew, bool revenge) => TotalPower(crew) * (revenge ? 1 + RevengeBonus : 1);

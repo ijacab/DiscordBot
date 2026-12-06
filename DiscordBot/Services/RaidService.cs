@@ -124,7 +124,7 @@ namespace DiscordBot.Services
                     TargetName = target.Name,
                     IsRevenge = revenge,
                     Solo = revenge,
-                    DefenderPower = RaidRules.TotalPower(GangRules.Defenders(target.Cards)),
+                    DefenderPower = RaidRules.TotalPower(GangRules.Defenders(target.Cards), target.Cards),
                     PunchDown = revenge ? 1 : RaidRules.PunchDownMultiplier(_totalWorth(leader), targetWorth),
                     BagCap = Math.Floor(Math.Max(0, targetWorth) * RaidRules.MaxLootShare),
                     Bounty = MostWantedBountyOn(target, now),
@@ -198,7 +198,7 @@ namespace DiscordBot.Services
             {
                 UserId = account.UserId,
                 Name = account.Name,
-                Power = RaidRules.TotalPower(crew),
+                Power = RaidRules.TotalPower(crew, account.Cards),
                 CrewCardIds = crew.Select(c => c.Id).ToList(),
                 LeadCardId = crew.FirstOrDefault()?.Id,
             };
@@ -591,7 +591,7 @@ namespace DiscordBot.Services
         {
             if (account.Cards.Count == 0) return "no gang";
             var crew = GangRules.Crew(account.Cards, now);
-            return crew.Count == 0 ? $"{account.Cards.Count} cards, all lying low" : $"a crew of {crew.Count} (power {RaidRules.TotalPower(crew):0})";
+            return crew.Count == 0 ? $"{account.Cards.Count} cards, all lying low" : $"a crew of {crew.Count} (power {RaidRules.TotalPower(crew, account.Cards):0})";
         }
 
         public static string Money(double amount) => "$" + FormatHelper.GetCommaNumber(Math.Round(amount, 2));

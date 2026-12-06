@@ -17,6 +17,41 @@ namespace DiscordBot.Games.Models.Cards
         public static readonly TimeSpan RestTime = TimeSpan.FromHours(1);
         /// <summary>A foil has this much more power.</summary>
         public const double FoilBonus = 0.15;
+
+        /// <summary>Family synergy: each other card in the gang with the same surname adds this much power to a card.</summary>
+        public const double FamilyBonusPerRelative = 0.04;
+        /// <summary>Relatives that count, so a family of <c>FamilyMaxRelatives + 1</c> gets the most: +20%.</summary>
+        public const int FamilyMaxRelatives = 5;
+
+        /// <summary>The last word of a gang name (`Gary "Knuckles" Pemberton` is a Pemberton), or null for a name that is a single word.</summary>
+        public static string Surname(BattlePerson card)
+        {
+            string name = card?.Name?.Trim();
+            if (string.IsNullOrEmpty(name)) return null;
+            int space = name.LastIndexOf(' ');
+            return space < 0 ? null : name.Substring(space + 1);
+        }
+
+        /// <summary>How many cards in <paramref name="gang"/> share <paramref name="card"/>'s surname, itself included (1 when it has no relatives).</summary>
+        public static int FamilySize(IEnumerable<BattlePerson> gang, BattlePerson card)
+        {
+            string surname = Surname(card);
+            if (surname == null || gang == null) return 1;
+            return Math.Max(1, gang.Count(c => string.Equals(Surname(c), surname, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        /// <summary>The power bonus a card gets from its relatives in the gang: 4% each, up to 5 relatives (+20%).</summary>
+        public static double FamilyBonus(IEnumerable<BattlePerson> gang, BattlePerson card) =>
+            Math.Min(FamilyMaxRelatives, FamilySize(gang, card) - 1) * FamilyBonusPerRelative;
+
+        /// <summary>A card's power with its family bonus from <paramref name="gang"/>.</summary>
+        public static double PowerIn(IEnumerable<BattlePerson> gang, BattlePerson card) => card.Power * (1 + FamilyBonus(gang, card));
+
+        /// <summary>The families in a gang (two or more cards with one surname), biggest first.</summary>
+        public static List<(string Surname, int Size)> Families(IEnumerable<BattlePerson> gang) =>
+            (gang ?? Enumerable.Empty<BattlePerson>()).Where(c => Surname(c) != null)
+                .GroupBy(c => Surname(c), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() >= 2)
+                .Select(g => (g.First() is var first ? Surname(first) : g.Key, g.Count())).OrderByDescending(f => f.Item2).ThenBy(f => f.Item1).ToList();
         /// <summary>How many cards of one rarity fuse into one of the next.</summary>
         public const int FuseCount = 3;
         /// <summary>Scrapping a card gives this much XP per level it had, on top of its rarity's (<see cref="ScrapXp"/>).</summary>

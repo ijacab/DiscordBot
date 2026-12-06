@@ -65,6 +65,7 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-12", "👪 Family synergy: every other card in your gang with the same surname adds 4% power to a card in heists (up to +20%). `.gang` lists your families."),
             new PatchNote("2026-12-12", "💂 Hiring guards is gone (`.guards` and its button). Your property's security and your best cards still defend it."),
             new PatchNote("2026-12-12", "🃏 Buy a single random card with `.buycard` or the Buy a card button on `.gang`: 5% of your total worth (min $5,000), into the jackpot. Card drops are a bit more likely to be rare."),
             new PatchNote("2026-12-12", "🌀 A bot admin's Glitched? vote now makes a card Glitched on its own. Any card can be looked at after it's claimed: `.gang @someone 3` shows it with the vote button."),

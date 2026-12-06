@@ -207,6 +207,45 @@ namespace Tests
             Assert.True(Share(true, r => r != CardRarity.Common) < Share(false, r => r != CardRarity.Common) + 0.07);
         }
 
+        private static BattlePerson Named(string name, int level = 0) { var c = RaidTests.AverageCard(level); c.Name = name; return c; }
+
+        [Fact]
+        public void FamilySynergy_FourPercentPerRelative_CappedAtFive_AndOnlyWithASurname()
+        {
+            var a = Named("Gary \"Knuckles\" Pemberton");
+            var gang = new List<BattlePerson> { a, Named("Brenda \"Tiny\" pemberton"), Named("Dave \"Sticky\" Okafor") };
+            Assert.Equal("Pemberton", GangRules.Surname(a));
+            Assert.Equal(2, GangRules.FamilySize(gang, a));
+            Assert.Equal(0.04, GangRules.FamilyBonus(gang, a), 6);
+            Assert.Equal(0, GangRules.FamilyBonus(gang, gang[2]), 6);
+            Assert.Equal(a.Power * 1.04, GangRules.PowerIn(gang, a), 6);
+
+            var big = Enumerable.Range(0, 9).Select(_ => Named("X \"Y\" Pickles")).ToList();
+            Assert.Equal(GangRules.FamilyMaxRelatives * GangRules.FamilyBonusPerRelative, GangRules.FamilyBonus(big, big[0]), 6);
+
+            //a one-word name has no surname, so cards named alike by tests or old saves aren't a family
+            var plain = new List<BattlePerson> { Named("card1"), Named("card1") };
+            Assert.Null(GangRules.Surname(plain[0]));
+            Assert.Equal(0, GangRules.FamilyBonus(plain, plain[0]));
+
+            var family = GangRules.Families(gang);
+            Assert.Single(family);
+            Assert.Equal(("Pemberton", 2), family[0]);
+        }
+
+        [Fact]
+        public void TotalPower_UsesTheFamilyBonusOnlyWhenGivenTheGang()
+        {
+            var a = Named("A \"B\" Hargreaves");
+            var b = Named("C \"D\" Hargreaves");
+            var c = Named("E \"F\" Hargreaves");
+            var gang = new List<BattlePerson> { a, b, c };
+            double plain = RaidRules.TotalPower(gang);
+            Assert.Equal(plain, a.Power + b.Power + c.Power, 6);
+            Assert.Equal(plain * 1.08, RaidRules.TotalPower(gang, gang), 6); //each has 2 relatives
+            Assert.Equal(a.Power * 1.08, RaidRules.TotalPower(new[] { a }, gang), 6); //a crew of one still gets the whole gang's family
+        }
+
         [Fact]
         public void GlitchVotes_AreCappedPerDay()
         {
