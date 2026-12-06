@@ -158,6 +158,20 @@ namespace Tests
         }
 
         [Fact]
+        public void AnAdmin_WhoVotedBeforeTheRuleChanged_CanPressAgainToConfirm()
+        {
+            bool IsAdmin(ulong id) => id == 99;
+            var owner = Player(1);
+            var card = RaidTests.AverageCard(0);
+            owner.Cards.Add(card);
+            card.GlitchVoterIds.Add(99); //an old vote that wasn't enough
+            var admin = Player(99);
+            Assert.True(GangRules.VoteGlitch(card, owner, admin, IsAdmin, Now));
+            Assert.Equal(CardRarity.Glitched, card.Rarity);
+            Assert.Equal(0, admin.GlitchVotesToday);
+        }
+
+        [Fact]
         public void GlitchVotes_AreCappedPerDay()
         {
             var voter = Player(2);

@@ -91,6 +91,13 @@ namespace DiscordBot.Games.Models.Cards
             if (card.Rarity == CardRarity.Glitched) throw new BadInputException($"{card.Name} is already Glitched.");
             if (voter == null) throw new BadInputException("Only players can vote. Use money once (any bet) and come back.");
             if (voter.UserId == owner.UserId && !isAdmin(voter.UserId)) throw new BadInputException("You can't vote your own card glitched. Get someone else to look at it.");
+            bool adminAgain = isAdmin(voter.UserId) && card.GlitchVoterIds.Contains(voter.UserId);
+            //an admin who voted back when a vote alone wasn't enough can press again to confirm it, with no new vote used
+            if (adminAgain)
+            {
+                card.Rarity = CardRarity.Glitched;
+                return true;
+            }
             if (card.GlitchVoterIds.Contains(voter.UserId)) throw new BadInputException($"You already voted {card.Name} glitched ({VoteCount(card, isAdmin)}).");
             if (now.Ticks - voter.LastActiveUtcTicks > GlitchVoterActive.Ticks)
                 throw new BadInputException("Only players who've used money in the last day can vote. Go gamble something first.");
