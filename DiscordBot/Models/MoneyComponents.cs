@@ -17,7 +17,7 @@
         public const string Roulette = "rlt";
         /// <summary>The page picker under `.stats`.</summary>
         public const string Stats = "stats";
-        /// <summary>Gang buttons under `.gang` and card drops: claim, train, guards (for the owner) and the card viewer (anyone).</summary>
+        /// <summary>Gang buttons under `.gang` and card drops: claim, train, buy (for the owner) and the card viewer (anyone).</summary>
         public const string Card = "card";
         /// <summary>The Revenge button under a heist result (for the robbed player). The heist dashboard itself uses <c>HeistView.Prefix</c>.</summary>
         public const string Raid = "raid";

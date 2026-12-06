@@ -299,7 +299,7 @@ namespace DiscordBot.Services
             else
                 page.Row("Raids won / lost", $"{N(s.RaidsWon)} / {N(s.RaidsLost)}").Row("Best raid win streak", N(s.BestRaidStreak)).Row("Defences won / lost", $"{N(s.DefencesWon)} / {N(s.DefencesLost)}")
                     .Row("Net from raids", Signed(s.RaidMoneyWon + s.BountiesCollected - s.RaidMoneyLost)).Row("Bounties collected", M(s.BountiesCollected))
-                    .Row("Spent on training", M(s.CardTrainingSpent)).Row("Spent on guards", M(s.GuardsSpent));
+                    .Row("Spent on training", M(s.CardTrainingSpent));
             return page.ToString();
         }
 

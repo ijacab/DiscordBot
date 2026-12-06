@@ -18,7 +18,7 @@ namespace DiscordBot.Models
     /// <summary>
     /// The numbers behind heists (`.raid`, <see cref="Services.RaidService"/>, <see cref="Games.Models.Heist.HeistSession"/>). A crew (each
     /// member's best rested cards) robs a player's properties room by room. Each room's chance comes from the crew's total power against the
-    /// property's security plus the target's best cards (more with guards, and more when the crew's richest member is richer than the target). A room's loot is a few hours of
+    /// property's security plus the target's best cards (more when the crew's richest member is richer than the target). A room's loot is a few hours of
     /// that property's profit, so property earns less only as much as it gets robbed, and stocks and cash can't be robbed at all. Every member
     /// stakes half a room's loot: the stakes go to the target if the crew is caught.
     /// </summary>
@@ -29,7 +29,6 @@ namespace DiscordBot.Models
         public const double MinChance = 0.05;
         public const double MaxChance = 0.95;
 
-        public const double GuardsMultiplier = 1.5;
         public const double RevengeBonus = 0.25;
         /// <summary>The defence rises this much for each doubling of how much richer the raider is than the target...</summary>
         public const double PunchDownPerDoubling = 0.20;
@@ -76,11 +75,6 @@ namespace DiscordBot.Models
         public static double MostWantedBounty(double hoursAtTop, double worth) =>
             Math.Floor(Math.Max(0, worth) * Math.Min(MostWantedMaxBounty, MostWantedBountyPerHour * Math.Floor(Math.Max(0, hoursAtTop))));
         public static readonly TimeSpan RevengeWindow = TimeSpan.FromHours(24);
-        public static readonly TimeSpan GuardsDuration = TimeSpan.FromHours(6);
-        /// <summary>Guards can be hired ahead up to this far.</summary>
-        public static readonly TimeSpan MaxGuardsAhead = TimeSpan.FromHours(24);
-        /// <summary>Hiring guards costs this share of your worth, into the jackpot.</summary>
-        public const double GuardsCostShare = 0.02;
 
         /// <summary>
         /// The most of a property's profit heists can take: one full loot every protection window (the target is protected after any heist
@@ -93,9 +87,9 @@ namespace DiscordBot.Models
         /// <summary>The raiding crew's power: their cards added up, and revenge's bonus.</summary>
         public static double AttackPower(IEnumerable<BattlePerson> crew, bool revenge) => TotalPower(crew) * (revenge ? 1 + RevengeBonus : 1);
 
-        /// <summary>A defence: a place's security plus the owner's best cards, then guards and the punching-down bonus.</summary>
-        public static double DefencePower(IEnumerable<BattlePerson> defenders, double security, bool guarded, double punchDown) =>
-            (TotalPower(defenders) + security) * (guarded ? GuardsMultiplier : 1) * punchDown;
+        /// <summary>A defence: a place's security plus the owner's best cards, then the punching-down bonus.</summary>
+        public static double DefencePower(IEnumerable<BattlePerson> defenders, double security, double punchDown) =>
+            (TotalPower(defenders) + security) * punchDown;
 
         /// <summary>How much harder the defence is because the raider is richer than the target. 1 when they aren't.</summary>
         public static double PunchDownMultiplier(double attackerWorth, double targetWorth)

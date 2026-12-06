@@ -16,7 +16,7 @@ namespace DiscordBot.Managers
     public partial class CommandManager
     {
         /// <summary>The money commands the hub covers: hidden from `.help` (they still work typed) and listed by `.help money`.</summary>
-        private static readonly HashSet<string> HubCommands = new HashSet<string> { "stats", "stocks", "buy", "sell", "short", "cover", "portfolio", "networth", "daily", "news", "property", "powerup", "autosell", "jackpot", "gang", "fuse", "scrap", "raid", "attacks", "train", "guards" };
+        private static readonly HashSet<string> HubCommands = new HashSet<string> { "stats", "stocks", "buy", "sell", "short", "cover", "portfolio", "networth", "daily", "news", "property", "powerup", "autosell", "jackpot", "gang", "fuse", "scrap", "raid", "attacks", "train" };
 
         private List<Command> _commands;
         private readonly ILogger<CommandManager> _logger;
@@ -56,7 +56,7 @@ namespace DiscordBot.Managers
         private static readonly HashSet<string> _moneyCommands = new HashSet<string>
         {
             "roulette", "r", "blackjack", "bj", "duckrace", "duck", "slots", "slot", "crash",
-            "buy", "sell", "short", "cover", "donate", "buyproperty", "sellproperty", "raid", "train", "guards", "buycard"
+            "buy", "sell", "short", "cover", "donate", "buyproperty", "sellproperty", "raid", "train", "buycard"
         };
 
         private bool _patchNotesChecked;
@@ -153,7 +153,7 @@ namespace DiscordBot.Managers
                 new Command("buycard", BuyCardCommand) { Hidden = true, Description = $"Buys one random card for your gang. It costs {CardShop.PriceShare:0%} of your total worth (at least {Money.Format(CardShop.MinPrice)}), paid in cash into the jackpot. Cards that drop in chat are a bit more likely to be rare (Rare {CardTraits.DropRareChance:0%}, Epic {CardTraits.DropEpicChance:0%}, Legendary {CardTraits.DropLegendaryChance:0%}) than bought ones (Rare {CardTraits.RareChance:0%}, Epic {CardTraits.EpicChance:0%}, Legendary {CardTraits.LegendaryChance:0%}). `.buy card` does the same.", Syntax = "`.buycard`" },
                 new Command("pack", OpenPackCommand) { Hidden = true, Syntax = "`.pack`" },
                 new Command("cardpull", CardPull) { Hidden = true, Syntax = "`.pack`" },
-                new Command("gang", GangView) { Hidden = true, Description = $"Shows your gang (up to {GangRules.MaxCards} cards) as one picture and a list: every card strongest first, numbered, with its power and level, your raiding crew (the best {GangRules.CrewSize} not lying low) and defence, and buttons to train and hire guards. New cards come from drops posted in the chats every {CardDrops.MinGap.TotalMinutes:0} to {CardDrops.MaxGap.TotalMinutes:0} minutes: first to press Claim gets it. `.gang N` shows one card, `.gang @someone` someone else's gang and `.gang @someone N` one of their cards, which has a 🌀 vote button for a messed-up face (a bot admin's vote makes it Glitched).", Syntax = "`.gang`, `.gang 3`, `.gang @someone` or `.gang @someone 3`" },
+                new Command("gang", GangView) { Hidden = true, Description = $"Shows your gang (up to {GangRules.MaxCards} cards) as one picture and a list: every card strongest first, numbered, with its power and level, your raiding crew (the best {GangRules.CrewSize} not lying low) and defence, and buttons to train and buy a card. New cards come from drops posted in the chats every {CardDrops.MinGap.TotalMinutes:0} to {CardDrops.MaxGap.TotalMinutes:0} minutes: first to press Claim gets it. `.gang N` shows one card, `.gang @someone` someone else's gang and `.gang @someone N` one of their cards, which has a 🌀 vote button for a messed-up face (a bot admin's vote makes it Glitched).", Syntax = "`.gang`, `.gang 3`, `.gang @someone` or `.gang @someone 3`" },
                 new Command("card", GangView) { Hidden = true, Syntax = "`.gang`" },
                 new Command("cards", GangView) { Hidden = true, Syntax = "`.gang`" },
                 new Command("crew", GangView) { Hidden = true, Syntax = "`.gang`" },
@@ -164,8 +164,8 @@ namespace DiscordBot.Managers
                 new Command("attacks", Attacks) { Hidden = true, Description = $"Recaps the latest attacks on you: who hit you, with what (a power-up, a raid or the daily roll steal), what it cost you and when. Shows the last {AttackHistory.DefaultShown} by default and keeps {AttackHistory.MaxKept}. Only the attacks on you, not the ones you made.", Syntax = "`.attacks` or `.attacks 10`" },
                 new Command("hits", Attacks) { Hidden = true, Syntax = "`.attacks`" },
                 new Command("train", Train) { Hidden = true, Description = $"Trains one of your cards a level for cash (into the jackpot), your strongest unless you give its number from `.gang`. The first level costs {Money.Format(CardLevels.TrainBaseCost)} and each one costs {CardLevels.TrainGrowth - 1:0%} more than the last, less the XP it already has. Max level is {CardLevels.MaxLevel}.", Syntax = "`.train`, `.train 3`, `.train max` or `.train 3 max`" },
-                new Command("stance", StanceGone) { Hidden = true, Syntax = "`.guards`" },
-                new Command("guards", Guards) { Hidden = true, Description = $"Hires guards for {RaidRules.GuardsDuration.TotalHours:0} hours: your place defends {RaidRules.GuardsMultiplier - 1:0%} harder against heists. Costs {RaidRules.GuardsCostShare:0%} of your worth, into the jackpot.", Syntax = "`.guards`" },
+                new Command("stance", StanceGone) { Hidden = true, Syntax = "`.gang`" },
+                new Command("guards", Guards) { Hidden = true, Syntax = "`.gang`" },
                 new Command("add", Add) { Description = "Adds (or overwrites if exists) a custom command. When 'key' is typed, 'value' will be displayed.", Syntax = "`.add \"key\" \"value\"`" },
                 new Command("remove", Remove) { Description = "Removes a custom command that has been added using .add command.", Syntax = "`.remove \"key\"`" },
                 new Command("clear", Clear, hidden: true, requiresAdmin: true),

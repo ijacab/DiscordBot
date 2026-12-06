@@ -17,7 +17,7 @@ using static DiscordBot.Models.CoinAccounts;
 namespace DiscordBot.Managers
 {
     /// <summary>
-    /// Heists: `.raid` (your status, revenge and the Most Wanted), `.raid @person` (plan a heist on them), `.guards`, and the heist buttons.
+    /// Heists: `.raid` (your status, revenge and the Most Wanted), `.raid @person` (plan a heist on them), and the heist buttons.
     /// The job itself runs in <see cref="Games.Managers.HeistManager"/>; the rules are in <see cref="Games.Models.Heist.HeistSession"/>,
     /// <see cref="RaidService"/> and <see cref="RaidRules"/>.
     /// </summary>
@@ -57,11 +57,9 @@ namespace DiscordBot.Managers
             });
         }
 
-        private async Task Guards(DiscordSocketClient client, SocketMessage message, List<string> args)
-        {
-            CoinAccount account = await _coinService.Get(message.Author.Id, message.Author.Username);
-            await message.Channel.SendMessageAsync(await GuardsText(account, DateTime.UtcNow));
-        }
+        /// <summary>The old `.guards`: hiring guards was removed.</summary>
+        private Task Guards(DiscordSocketClient client, SocketMessage message, List<string> args) =>
+            message.Channel.SendMessageAsync("Guards are gone. Your property's security and your best cards defend it.");
 
         /// <summary>
         /// The stake in `.raid @person 3x` (a multiple of the job's stake, 1 to <see cref="RaidRules.MaxStakeMultiple"/>) or `.raid @person 5000`
@@ -133,15 +131,8 @@ namespace DiscordBot.Managers
                 lines.Add($"🚓 The cops are watching your place for {RaidService.Wait(new DateTime(account.HeistProtectedUntilUtcTicks) - now)} after a robbery.");
             lines.Add($"\n`.raid @person` plans a heist on their properties. Anyone can join the crew (up to {Games.Models.Heist.HeistSession.MaxCrew}); each room you get through adds its loot " +
                 $"to the bag, and every room deeper is harder. Grab the bag and run, or push your luck. Caught: you lose your stakes. Got away: you each choose in private to split or betray. " +
-                "Stocks and cash can't be robbed. `.gang` for your cards, `.guards` to protect your place.");
+                "Stocks and cash can't be robbed. `.gang` for your cards.");
             return string.Join("\n", lines);
-        }
-
-        private async Task<string> GuardsText(CoinAccount account, DateTime now)
-        {
-            double cost = _raidService.HireGuards(account, now);
-            await _coinService.Update();
-            return $"💂 {account.Name} hired guards for {RaidService.Money(cost)}, into the jackpot. On duty for {RaidService.Wait(new DateTime(account.GuardsUntilUtcTicks) - now)}: your property defends {RaidRules.GuardsMultiplier - 1:0%} harder against raids.";
         }
 
         // ---- clicks

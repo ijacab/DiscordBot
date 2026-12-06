@@ -56,7 +56,6 @@ namespace DiscordBot.Games
             else
             {
             lines.Add($"**{s.TargetName}**: {s.Rooms.Count} room{(s.Rooms.Count == 1 ? "" : "s")} to rob · gang {s.DefenderPower:0}" +
-                (s.Guarded ? $" · 💂 guards x{RaidRules.GuardsMultiplier:0.#}" : "") +
                 (s.PunchDown > 1 ? $" · {RaidService.Pct(s.PunchDown - 1)} harder (the crew is richer)" : "") +
                 (s.Bounty > 0 ? $" · 🎯 Most Wanted: **{M(s.Bounty)}** bounty on top if you rob half their rooms or more" : ""));
             lines.Add($"Rooms: " + string.Join(" → ", s.Rooms.Select((r, i) => $"{i + 1}. {r.Label} +{M(r.Loot)}")));

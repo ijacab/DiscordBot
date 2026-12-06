@@ -13,7 +13,7 @@ namespace DiscordBot.Services
     /// <summary>
     /// Heists (`.raid`): a crew of players robs another player's properties room by room (<see cref="HeistSession"/>); this service checks
     /// who can go, plans the rooms, breaks in and moves the money when it ends. Rules and numbers are in <see cref="RaidRules"/>, gangs in
-    /// <see cref="GangRules"/>, levels in <see cref="CardLevels"/>. Also the Most Wanted bounty, guards and training. Changes accounts in
+    /// <see cref="GangRules"/>, levels in <see cref="CardLevels"/>. Also the Most Wanted bounty and training. Changes accounts in
     /// memory; the caller saves with <see cref="CoinService.Update()"/>.
     /// </summary>
     public class RaidService
@@ -124,7 +124,6 @@ namespace DiscordBot.Services
                     TargetName = target.Name,
                     IsRevenge = revenge,
                     Solo = revenge,
-                    Guarded = target.GuardsUntilUtcTicks > now.Ticks,
                     DefenderPower = RaidRules.TotalPower(GangRules.Defenders(target.Cards)),
                     PunchDown = revenge ? 1 : RaidRules.PunchDownMultiplier(_totalWorth(leader), targetWorth),
                     BagCap = Math.Floor(Math.Max(0, targetWorth) * RaidRules.MaxLootShare),
@@ -560,29 +559,6 @@ namespace DiscordBot.Services
         /// <summary>Takes up to <paramref name="amount"/> from the account: cash first, the rest on their debt, but only as much debt as their other assets back. Returns (taken, debt part).</summary>
         private (double Taken, double ToDebt) Take(CoinAccount account, double amount) =>
             DiscordBot.Models.Money.Seize(account, null, amount, DiscordBot.Models.Money.DebtRoom(account, _totalWorth(account)));
-
-        /// <summary>Hires guards for <see cref="RaidRules.GuardsDuration"/> more, paid from cash into the jackpot. Returns the cost.</summary>
-        public double HireGuards(CoinAccount account, DateTime now)
-        {
-            lock (_lock)
-            {
-                double worth = _totalWorth(account);
-                if (worth < 1) throw new BadInputException("You have nothing worth guarding.");
-                long from = Math.Max(now.Ticks, account.GuardsUntilUtcTicks);
-                if (from + RaidRules.GuardsDuration.Ticks - now.Ticks > RaidRules.MaxGuardsAhead.Ticks)
-                    throw new BadInputException($"Your guards are already booked for {Wait(new DateTime(account.GuardsUntilUtcTicks) - now)}. You can book them up to {RaidRules.MaxGuardsAhead.TotalHours:0} hours ahead.");
-                double cost = GuardsCost(account);
-                if (account.NetWorth < cost)
-                    throw new BadInputException($"Guards cost {Money(cost)} ({RaidRules.GuardsCostShare:0%} of your worth) and you have {Money(Math.Max(0, account.NetWorth))} in cash.");
-                DiscordBot.Models.Money.Debit(account, cost);
-                account.GuardsUntilUtcTicks = from + RaidRules.GuardsDuration.Ticks;
-                account.Stats.GuardsSpent += cost;
-                _coinService.AddToJackpot(cost, account);
-                return cost;
-            }
-        }
-
-        public double GuardsCost(CoinAccount account) => Math.Max(1, Math.Ceiling(_totalWorth(account) * RaidRules.GuardsCostShare));
 
         /// <summary>Trains one of the player's cards up to <paramref name="maxLevels"/> levels with their cash, into the jackpot.</summary>
         public (int Levels, double Cost) Train(CoinAccount account, BattlePerson card, int maxLevels)

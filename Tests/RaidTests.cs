@@ -63,19 +63,17 @@ namespace Tests
         public void Odds_ComeFromTheCrewAgainstSecurityPlusTheGang()
         {
             var crew = Gang(3, 10);
-            double even = RaidRules.WinChance(RaidRules.AttackPower(crew, false), RaidRules.DefencePower(Gang(3, 10), 0, false, 1));
+            double even = RaidRules.WinChance(RaidRules.AttackPower(crew, false), RaidRules.DefencePower(Gang(3, 10), 0, 1));
             Assert.Equal(0.5, even, 6);
 
-            double house = RaidRules.WinChance(RaidRules.AttackPower(crew, false), RaidRules.DefencePower(Gang(3, 10), PropertyCatalog.TypeOf(PropertyKind.House).Security, false, 1));
-            double penthouse = RaidRules.WinChance(RaidRules.AttackPower(crew, false), RaidRules.DefencePower(Gang(3, 10), PropertyCatalog.TypeOf(PropertyKind.Penthouse).Security, false, 1));
-            double guarded = RaidRules.WinChance(RaidRules.AttackPower(crew, false), RaidRules.DefencePower(Gang(3, 10), PropertyCatalog.TypeOf(PropertyKind.House).Security, true, 1));
+            double house = RaidRules.WinChance(RaidRules.AttackPower(crew, false), RaidRules.DefencePower(Gang(3, 10), PropertyCatalog.TypeOf(PropertyKind.House).Security, 1));
+            double penthouse = RaidRules.WinChance(RaidRules.AttackPower(crew, false), RaidRules.DefencePower(Gang(3, 10), PropertyCatalog.TypeOf(PropertyKind.Penthouse).Security, 1));
             Assert.True(house < even);
             Assert.True(penthouse < house);
-            Assert.True(guarded < house);
 
             //a bigger, stronger crew does better, and an undefended food truck is easy
-            Assert.True(RaidRules.WinChance(RaidRules.AttackPower(Gang(3, 30), false), RaidRules.DefencePower(Gang(3, 0), 60, false, 1)) > 0.6);
-            Assert.InRange(RaidRules.WinChance(RaidRules.AttackPower(Gang(1, 0), false), RaidRules.DefencePower(new List<BattlePerson>(), PropertyCatalog.TypeOf(PropertyKind.FoodTruck).Security, false, 1)), 0.6, 0.8);
+            Assert.True(RaidRules.WinChance(RaidRules.AttackPower(Gang(3, 30), false), RaidRules.DefencePower(Gang(3, 0), 60, 1)) > 0.6);
+            Assert.InRange(RaidRules.WinChance(RaidRules.AttackPower(Gang(1, 0), false), RaidRules.DefencePower(new List<BattlePerson>(), PropertyCatalog.TypeOf(PropertyKind.FoodTruck).Security, 1)), 0.6, 0.8);
             Assert.Equal(RaidRules.MaxChance, RaidRules.WinChance(10_000, 1));
             Assert.Equal(RaidRules.MinChance, RaidRules.WinChance(1, 10_000));
         }
@@ -124,20 +122,5 @@ namespace Tests
         /// <summary>All the XP a card has earned, counting its levels.</summary>
         private static int TotalXp(BattlePerson card) => Enumerable.Range(0, card.Level).Sum(CardLevels.XpToNext) + card.Xp;
 
-        [Fact]
-        public void Guards_CostTwoPercentIntoTheJackpot_AndBookUpTo24HoursAhead()
-        {
-            var (coins, raids, a, _, _) = Setup(100_000, 100_000);
-            double jackpot = coins.JackpotPool;
-            Assert.Equal(2_000, raids.HireGuards(a, Now));
-            Assert.Equal(98_000, a.NetWorth);
-            Assert.Equal(jackpot + 2_000, coins.JackpotPool, 6);
-            Assert.Equal(Now.AddHours(6).Ticks, a.GuardsUntilUtcTicks);
-            raids.HireGuards(a, Now);
-            raids.HireGuards(a, Now);
-            raids.HireGuards(a, Now);
-            Assert.Equal(Now.AddHours(24).Ticks, a.GuardsUntilUtcTicks);
-            Assert.Throws<BadInputException>(() => raids.HireGuards(a, Now));
-        }
     }
 }

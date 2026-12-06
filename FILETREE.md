@@ -41,7 +41,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CommandManager_MoneyButtons.cs  money buttons/menus: stocks, power-ups, property, auto-sell, blackjack, duck race
     CommandManager_Slots.cs    .slots and the slot machine's buttons / bet form
     CommandManager_Roulette.cs .roulette and its buttons / bets form (anyone can press them, each plays their own last bets)
-    CommandManager_Raids.cs    .raid (plan a heist on a person, status, Most Wanted), .guards, heist and revenge buttons
+    CommandManager_Raids.cs    .raid (plan a heist on a person, status, Most Wanted), heist and revenge buttons
     BetManager.cs              bet init/resolve, bonuses, stats updates
   Games/
     BaseMultiplayerGame.cs     game base class
@@ -71,7 +71,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     RaffleService.cs           hourly rubber-banded raffle; the power-up won goes off straight away (kept for `.pu use` if it can't)
     PropertyService.cs         houses: buy/sell with cash, rent, daily market step; buys back old apartments
     DebtService.cs             `.autosell`: sells stocks, covers shorts, then sells property, every minute to pay off debt
-    RaidService.cs             heists: who can go, planning rooms, break in, settling the money (split/betray), revenge, Most Wanted, guards and card training
+    RaidService.cs             heists: who can go, planning rooms, break in, settling the money (split/betray), revenge, Most Wanted and card training
     WorthService.cs            the one total-worth formula (cash + stocks/bets + property - debt) and leaderboard order
     SuggestionList.cs          the `.sug` master suggestions file (`suggestions.txt`, gitignored)
     AnnouncementQueue.cs       raffle messages that couldn't be sent, retried every minute for 30 minutes
@@ -103,7 +103,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     AttackHistory.cs           the per-player attack log (`.attacks`): records and how they read
     SyncSet.cs                 small thread-safe set (open bets)
     MoneyComponents.cs         money button prefixes (stk/pu/prop/debt/card/raid) and ButtonOwner (owner-only buttons)
-    RaidRules.cs               heist numbers: crew vs security + gang, guards, punching down, loot (hours of profit), stake, protection, Most Wanted bounty
+    RaidRules.cs               heist numbers: crew vs security + gang, punching down, loot (hours of profit), stake, protection, Most Wanted bounty
     StockThread.cs             saved `.stocksthread` state: thread and board message ids per server
     MarketCycle.cs             rare market-wide crashes: phases, per-tick drift for stocks, property moves
     Challenges.cs              daily challenges: dealing a set on the player's own clock, Note from hooks, rewards and streak

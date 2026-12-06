@@ -256,8 +256,6 @@ namespace DiscordBot.Models
             //raids (`.raid`, Services/RaidService.cs)
             /// <summary>Raids won in a row. A lost raid resets it.</summary>
             public int RaidStreak { get; set; }
-            /// <summary>Hired guards (`.guards`) defend until then (UTC ticks).</summary>
-            public long GuardsUntilUtcTicks { get; set; }
             /// <summary>When the player's own raids happened (UTC ticks), for the hourly limit.</summary>
             public List<long> RecentRaidUtcTicks { get; set; } = new List<long>();
             /// <summary>The last time this player raided each target (UTC ticks), for the once-per-6-hours rule.</summary>

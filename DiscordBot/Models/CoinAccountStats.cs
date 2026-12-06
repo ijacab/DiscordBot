@@ -123,7 +123,6 @@ namespace DiscordBot.Models
         public double RaidMoneyLost { get; set; }
         public double BountiesCollected { get; set; }
         public double CardTrainingSpent { get; set; }
-        public double GuardsSpent { get; set; }
     }
 
     /// <summary>One game's results for one player.</summary>

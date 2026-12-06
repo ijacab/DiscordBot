@@ -233,7 +233,6 @@ namespace DiscordBot.Managers
             var strongest = GangRules.Ordered(account.Cards).FirstOrDefault();
             if (strongest != null && strongest.Level < CardLevels.MaxLevel)
                 builder.WithButton(Trim($"Train #1 · {RaidService.Money(CardLevels.TrainCost(strongest))}", 80), Id(MoneyComponents.Card, "train", owner), ButtonStyle.Success, row: 1);
-            builder.WithButton(Trim($"Hire guards · {RaidService.Money(_raidService.GuardsCost(account))}", 80), Id(MoneyComponents.Card, "guards", owner), ButtonStyle.Primary, row: 1);
             var picker = CardPickerMenu(account);
             if (picker != null) builder.WithSelectMenu(picker, 2);
             return builder.Build();

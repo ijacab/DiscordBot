@@ -361,7 +361,6 @@ namespace DiscordBot.Managers
                 account.RecentRaidUtcTicks.RemoveAll(t => now.Ticks - t >= TimeSpan.TicksPerHour);
                 account.RevengeTokens.RemoveAll(t => t.ExpiresUtcTicks <= now.Ticks);
                 lines.Add($"Heists left this hour: {Math.Max(0, RaidRules.RaidsPerHour - account.RecentRaidUtcTicks.Count)} of {RaidRules.RaidsPerHour}" +
-                    (account.GuardsUntilUtcTicks > now.Ticks ? $" · 💂 guards for {RaidService.Wait(new DateTime(account.GuardsUntilUtcTicks) - now)}" : "") +
                     (account.RevengeTokens.Count > 0 ? " · 🔥 revenge on " + string.Join(", ", account.RevengeTokens.Select(r => r.Name)) : ""));
             }
             lines.Add("");
@@ -478,7 +477,7 @@ namespace DiscordBot.Managers
 
         /// <summary>The old `.stance`: stances are gone.</summary>
         private Task StanceGone(DiscordSocketClient client, SocketMessage message, List<string> args) =>
-            message.Channel.SendMessageAsync($"Stances are gone. Heists rob your property now: each place's security and your best cards defend it, and `.guards` makes them {RaidRules.GuardsMultiplier - 1:0%} tougher.");
+            message.Channel.SendMessageAsync("Stances are gone. Heists rob your property now: each place's security and your best cards defend it.");
 
         // ---- buttons
 
@@ -526,7 +525,6 @@ namespace DiscordBot.Managers
                 builder.WithButton(Trim(max ? "#1 is max level" : $"Train #1 · {RaidService.Money(CardLevels.TrainCost(strongest))}", 80), Id(MoneyComponents.Card, "train", owner), ButtonStyle.Success, disabled: max, row: 1);
                 builder.WithButton("Train #1 max", Id(MoneyComponents.Card, "trainmax", owner), ButtonStyle.Success, disabled: max, row: 1);
             }
-            builder.WithButton(Trim($"Hire guards · {RaidService.Money(_raidService.GuardsCost(account))}", 80), Id(MoneyComponents.Card, "guards", owner), ButtonStyle.Primary, row: 1);
             if (account.Cards.Count < GangRules.MaxCards)
             {
                 double price = CardShop.Price(_worth.TotalWorth(account));
@@ -611,9 +609,7 @@ namespace DiscordBot.Managers
                     _ = Task.Run(() => BuyCardAndPost(component.User, component.Channel, component, shown));
                     return;
                 case "guards":
-                    await component.DeferAsync();
-                    await component.FollowupAsync(await GuardsText(account, DateTime.UtcNow), allowedMentions: AllowedMentions.None);
-                    MarkActiveFromInteraction(component);
+                    await ReplyPrivately(component, "Guards are gone. Your property's security and your best cards defend it.");
                     return;
             }
             await ReplyPrivately(component, "That button doesn't do anything any more.");

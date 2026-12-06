@@ -97,7 +97,6 @@ namespace DiscordBot.Games.Models.Heist
         public double Stake { get; set; }
         /// <summary>The target's best cards' power, which every room adds to its security.</summary>
         public double DefenderPower { get; set; }
-        public bool Guarded { get; set; }
         /// <summary>How much harder it is because the richest member is richer than the target (1 when they aren't).</summary>
         public double PunchDown { get; set; } = 1;
         /// <summary>The leader is taking revenge: the crew is stronger and the target's protection doesn't count.</summary>
@@ -132,7 +131,7 @@ namespace DiscordBot.Games.Models.Heist
 
         public double DefenceFor(int room) =>
             room < 0 || room >= Rooms.Count ? 0
-                : (Rooms[room].Security * (1 + DepthStep * room) + DefenderPower) * (Guarded ? RaidRules.GuardsMultiplier : 1) * PunchDown;
+                : (Rooms[room].Security * (1 + DepthStep * room) + DefenderPower) * PunchDown;
 
         public double ChanceFor(int room) => RaidRules.WinChance(AttackPower, DefenceFor(room));
 
