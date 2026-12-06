@@ -99,12 +99,16 @@ namespace DiscordBot.Services
             return amount;
         }
 
-        /// <summary>Notes that the player just did something with money, and where. Saved with the next Update.</summary>
+        /// <summary>A channel the bot never posts in on its own (<see cref="AppSettings.QuietChannelIds"/>): news, drops and the like go elsewhere.</summary>
+        public bool IsQuiet(ulong channelId) => _appSettings?.QuietChannelIds?.Contains(channelId) == true;
+
+        /// <summary>Notes that the player just did something with money, and where (a quiet channel still counts as activity, but is never remembered as somewhere to post). Saved with the next Update.</summary>
         public void MarkActive(ulong userId, ulong channelId)
         {
             var account = _coinAccounts.Accounts.Find(a => a.UserId == userId);
             if (account == null) return;
             account.LastActiveUtcTicks = DateTime.UtcNow.Ticks;
+            if (IsQuiet(channelId)) return;
             account.LastChannelId = channelId;
             _coinAccounts.LastActiveChannelId = channelId;
 
@@ -127,9 +131,9 @@ namespace DiscordBot.Services
         /// <summary>The last few channels money was used in, newest first. Before any are recorded, the last active channel alone.</summary>
         public IReadOnlyList<ulong> RecentChannels()
         {
-            if (_coinAccounts.RecentActiveChannelIds.Count > 0)
-                return _coinAccounts.RecentActiveChannelIds.ToList();
-            return _coinAccounts.LastActiveChannelId != 0 ? new List<ulong> { _coinAccounts.LastActiveChannelId } : new List<ulong>();
+            var recent = _coinAccounts.RecentActiveChannelIds.Where(id => !IsQuiet(id)).ToList();
+            if (recent.Count > 0) return recent;
+            return _coinAccounts.LastActiveChannelId != 0 && !IsQuiet(_coinAccounts.LastActiveChannelId) ? new List<ulong> { _coinAccounts.LastActiveChannelId } : new List<ulong>();
         }
 
         /// <summary>
@@ -141,7 +145,7 @@ namespace DiscordBot.Services
             long since = nowUtc.Ticks - window.Ticks;
             List<ulong> fresh;
             lock (_coinAccounts.ChannelLastActiveUtcTicks)
-                fresh = _coinAccounts.ChannelLastActiveUtcTicks.Where(p => p.Value >= since).OrderByDescending(p => p.Value).Select(p => p.Key).ToList();
+                fresh = _coinAccounts.ChannelLastActiveUtcTicks.Where(p => p.Value >= since && !IsQuiet(p.Key)).OrderByDescending(p => p.Value).Select(p => p.Key).ToList();
             foreach (ulong id in RecentChannels())
                 if (!fresh.Contains(id))
                     fresh.Add(id);

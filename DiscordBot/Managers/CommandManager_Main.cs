@@ -369,7 +369,7 @@ namespace DiscordBot.Managers
                 await _coinService.RepayDebtsFromCash(_betManager.InitiatedBetUserIds);
                 foreach (var line in await _debtService.AutoSellForDebts(_betManager.InitiatedBetUserIds))
                 {
-                    if (client.GetChannel(_coinService.GetAll().LastActiveChannelId) is IMessageChannel debtChannel)
+                    if (client.GetChannel(_coinService.RecentChannels().FirstOrDefault()) is IMessageChannel debtChannel)
                         await debtChannel.SendMessageAsync(line);
                 }
             });

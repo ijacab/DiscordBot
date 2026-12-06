@@ -49,7 +49,7 @@ namespace DiscordBot.Managers
             {
                 var paid = Challenges.PayDone(data, account, _worth.TotalWorth(account), now);
                 if (paid.Count == 0) continue;
-                ulong channelId = account.LastChannelId != 0 ? account.LastChannelId : fallback;
+                ulong channelId = account.LastChannelId != 0 && !_coinService.IsQuiet(account.LastChannelId) ? account.LastChannelId : fallback;
                 if (!byChannel.TryGetValue(channelId, out var lines)) byChannel[channelId] = lines = new List<string>();
                 lines.AddRange(paid);
             }

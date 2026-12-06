@@ -11,7 +11,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
   ChatWorker.cs                BackgroundService: Ollama install + start MessageHandler
   MessageHandler.cs            Discord event hooks → CommandManager (messages, buttons, select menus, modals); background tasks
   WebAlerterWorker.cs          worker for WebAlerter (disabled in Startup)
-  AppSettings.cs               blacklist config + PrestigeDisabled feature flag
+  AppSettings.cs               blacklist config + PrestigeDisabled feature flag + QuietChannelIds (channels the bot never posts in by itself)
   Constants.cs                 shared constants
   appsettings.json             logging + AppSettings (blacklists)
   mappings.json                custom `.add` commands data
