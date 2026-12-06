@@ -60,31 +60,37 @@ namespace Tests
         }
 
         [Fact]
-        public void MoneyUsedInAChannelTheBotCantPostIn_StillCountsAsActivity_ButIsNeverSomewhereToPost()
+        public void MoneyUsedInAChannelTheBotCantPostIn_IsRememberedAsTheServersNamedChannel_NotTheChannelItself()
         {
             var coins = Service(out var player);
 
-            coins.MarkActive(player.UserId, OtherChannelSameServer, canPost: false);
+            ulong remembered = coins.PostChannelFor(Channel(RestrictedServer, OtherChannelSameServer), OtherChannelSameServer, null);
+            Assert.Equal(OnlyChannel, remembered);
+            coins.MarkActive(player.UserId, remembered);
 
             Assert.True(player.LastActiveUtcTicks > 0);
-            Assert.Equal(0UL, player.LastChannelId);
-            Assert.DoesNotContain(OtherChannelSameServer, coins.RecentChannels());
+            Assert.Equal(OnlyChannel, player.LastChannelId);
+            Assert.Equal(new[] { OnlyChannel }, coins.RecentChannels());
             Assert.DoesNotContain(OtherChannelSameServer, coins.ActiveChannels(TimeSpan.FromDays(1), DateTime.UtcNow));
 
-            coins.MarkActive(player.UserId, OtherServerChannel);
-            Assert.Equal(OtherServerChannel, player.LastChannelId);
-            Assert.Contains(OtherServerChannel, coins.ActiveChannels(TimeSpan.FromDays(1), DateTime.UtcNow));
+            //an uncached channel is placed by its server alone
+            Assert.Equal(OnlyChannel, coins.PostChannelFor(null, OtherChannelSameServer, RestrictedServer));
+            Assert.Equal(OnlyChannel, coins.PostChannelFor(null, OnlyChannel, RestrictedServer));
+            Assert.Equal(OtherServerChannel, coins.PostChannelFor(null, OtherServerChannel, OtherServer));
+            Assert.Equal(OtherServerChannel, coins.PostChannelFor(Channel(OtherServer, OtherServerChannel), OtherServerChannel, null));
         }
 
         [Fact]
-        public void TheNamedChannel_IsAlwaysAPlaceToPost_EvenWhenNobodyUsedMoneyThere()
+        public void TheNamedChannel_IsOnlyAPlaceToPost_OnceSomeoneUsedMoneyInThatServer()
         {
             var coins = Service(out var player);
             coins.MarkActive(player.UserId, OtherServerChannel);
 
-            Assert.Contains(OnlyChannel, coins.RecentChannels());
-            Assert.Contains(OnlyChannel, coins.ActiveChannels(TimeSpan.FromDays(1), DateTime.UtcNow));
-            Assert.Equal(OtherServerChannel, coins.RecentChannels().First()); //real activity still comes first
+            Assert.DoesNotContain(OnlyChannel, coins.RecentChannels());
+            Assert.DoesNotContain(OnlyChannel, coins.ActiveChannels(TimeSpan.FromDays(1), DateTime.UtcNow));
+
+            coins.MarkActive(player.UserId, coins.PostChannelFor(Channel(RestrictedServer, OtherChannelSameServer), OtherChannelSameServer, null));
+            Assert.Equal(new[] { OnlyChannel, OtherServerChannel }, coins.RecentChannels());
         }
     }
 }

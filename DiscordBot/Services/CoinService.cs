@@ -112,19 +112,27 @@ namespace DiscordBot.Services
             return (channel as Discord.WebSocket.SocketThreadChannel)?.ParentChannel?.Id != allowed;
         }
 
-        /// <summary>The channels the bot is told to use for its own posts in servers that name one.</summary>
-        private IEnumerable<ulong> AnnounceOnlyChannels => _appSettings?.OnlyAnnounceChannels?.Values ?? Enumerable.Empty<ulong>();
-
         /// <summary>
-        /// Notes that the player just did something with money, and where. <paramref name="canPost"/> is false for a channel the bot isn't
-        /// allowed to post in on its own: it still counts as activity (the raffle) but isn't remembered as somewhere to post. Saved with the next Update.
+        /// The channel to remember when someone uses money in <paramref name="channel"/>: itself, or, in a server that names one channel for the bot's
+        /// own posts, that channel (so activity anywhere in the server makes it a place to post, and only then). <paramref name="channel"/> may be null
+        /// when it isn't cached; the server is then taken from <paramref name="guildId"/>.
         /// </summary>
-        public void MarkActive(ulong userId, ulong channelId, bool canPost = true)
+        public ulong PostChannelFor(Discord.IChannel channel, ulong channelId, ulong? guildId)
+        {
+            if (channel != null)
+            {
+                if (!IsQuietChannel(channel)) return channel.Id;
+                guildId = (channel as Discord.IGuildChannel)?.GuildId;
+            }
+            return guildId.HasValue && _appSettings?.OnlyAnnounceChannels != null && _appSettings.OnlyAnnounceChannels.TryGetValue(guildId.Value, out ulong allowed) ? allowed : channelId;
+        }
+
+        /// <summary>Notes that the player just did something with money, and where to post about it (see <see cref="PostChannelFor"/>). Saved with the next Update.</summary>
+        public void MarkActive(ulong userId, ulong channelId)
         {
             var account = _coinAccounts.Accounts.Find(a => a.UserId == userId);
             if (account == null) return;
             account.LastActiveUtcTicks = DateTime.UtcNow.Ticks;
-            if (!canPost) return;
             account.LastChannelId = channelId;
             _coinAccounts.LastActiveChannelId = channelId;
 
@@ -145,17 +153,14 @@ namespace DiscordBot.Services
         }
 
         /// <summary>
-        /// The last few channels money was used in, newest first (before any are recorded, the last active channel alone), then the channel a
-        /// restricted server names for the bot's own posts, so it gets them even when money is used elsewhere in that server.
-        /// Callers skip a channel that <see cref="IsQuietChannel"/> says no to.
+        /// The last few channels money was used in, newest first. Before any are recorded, the last active channel alone.
+        /// Callers skip a channel that <see cref="IsQuietChannel"/> says no to (an old save can still hold one).
         /// </summary>
         public IReadOnlyList<ulong> RecentChannels()
         {
-            var recent = _coinAccounts.RecentActiveChannelIds.ToList();
-            if (recent.Count == 0 && _coinAccounts.LastActiveChannelId != 0) recent.Add(_coinAccounts.LastActiveChannelId);
-            foreach (ulong id in AnnounceOnlyChannels)
-                if (!recent.Contains(id)) recent.Add(id);
-            return recent;
+            if (_coinAccounts.RecentActiveChannelIds.Count > 0)
+                return _coinAccounts.RecentActiveChannelIds.ToList();
+            return _coinAccounts.LastActiveChannelId != 0 ? new List<ulong> { _coinAccounts.LastActiveChannelId } : new List<ulong>();
         }
 
         /// <summary>
@@ -171,10 +176,7 @@ namespace DiscordBot.Services
             foreach (ulong id in RecentChannels())
                 if (!fresh.Contains(id))
                     fresh.Add(id);
-            var result = fresh.Take(CoinAccounts.MaxAnnounceChannels).ToList();
-            foreach (ulong id in AnnounceOnlyChannels)
-                if (!result.Contains(id)) result.Add(id);
-            return result;
+            return fresh.Take(CoinAccounts.MaxAnnounceChannels).ToList();
         }
 
         /// <summary>What the player's houses would sell for right now, after selling costs.</summary>

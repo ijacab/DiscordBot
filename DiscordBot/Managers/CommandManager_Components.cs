@@ -160,7 +160,7 @@ namespace DiscordBot.Managers
         private void MarkActiveFromInteraction(SocketInteraction interaction)
         {
             if (interaction.GuildId.HasValue && interaction.ChannelId.HasValue)
-                _coinService.MarkActive(interaction.User.Id, interaction.ChannelId.Value, !_coinService.IsQuietChannel(interaction.Channel));
+                _coinService.MarkActive(interaction.User.Id, _coinService.PostChannelFor(interaction.Channel, interaction.ChannelId.Value, interaction.GuildId));
         }
 
         private async Task ReportInteractionError(SocketInteraction interaction, Exception ex)
