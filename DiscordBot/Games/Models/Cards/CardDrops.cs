@@ -13,7 +13,7 @@ namespace DiscordBot.Games.Models.Cards
     {
         public static readonly TimeSpan MinGap = TimeSpan.FromMinutes(60);
         public static readonly TimeSpan MaxGap = TimeSpan.FromMinutes(120);
-        public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
+        public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(90);
         public static readonly TimeSpan ClaimCooldown = TimeSpan.FromHours(2);
         public static readonly TimeSpan ActiveWindow = TimeSpan.FromHours(24);
         public const int MaxChannels = 20;
