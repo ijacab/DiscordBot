@@ -33,7 +33,7 @@ namespace DiscordBot.Games.Models.Cards
         /// <summary>How long an offer can be accepted.</summary>
         public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
         /// <summary>Share of the cash in a trade that goes into the jackpot (the same as the donation tax); the other side gets the rest.</summary>
-        public const double CashTaxRate = 0.20;
+        public const double CashTaxRate = DiscordBot.Managers.CommandManager.DonationTax;
 
         /// <summary>The tax on a trade's cash, to the cent.</summary>
         public static double TaxOn(double cash) => Math.Round(Math.Abs(cash) * CashTaxRate, 2);
@@ -55,7 +55,7 @@ namespace DiscordBot.Games.Models.Cards
         public static BattlePerson Wants(CoinAccount target, CardTradeOffer offer) => target.Cards.FirstOrDefault(c => c.Id == offer.WantCardId);
 
         /// <summary>Whether the trade can happen right now. Call it under the card lock, with up to date accounts.</summary>
-        public static Check Verify(CoinAccount proposer, CoinAccount target, CardTradeOffer offer, DateTime now)
+        public static Check Verify(CoinAccount proposer, CoinAccount target, CardTradeOffer offer, DateTime now, bool askedByProposer = false)
         {
             if (offer.Done) return new Check("That offer is gone.", true);
             if (now >= offer.ExpiresUtc) return new Check("That offer ran out. Ask again with `.trade`.", true);
@@ -65,7 +65,7 @@ namespace DiscordBot.Games.Models.Cards
             if (offer.Cash > 0 && proposer.NetWorth < offer.Cash)
                 return new Check($"{proposer.Name} doesn't have {Money.Format(offer.Cash)} any more.", false);
             if (offer.Cash < 0 && target.NetWorth < -offer.Cash)
-                return new Check($"You need {Money.Format(-offer.Cash)} in cash for this one.", false);
+                return new Check(askedByProposer ? $"{target.Name} doesn't have {Money.Format(-offer.Cash)}." : $"You need {Money.Format(-offer.Cash)} in cash for this one.", false);
             return new Check(null, false);
         }
 

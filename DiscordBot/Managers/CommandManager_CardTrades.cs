@@ -23,9 +23,9 @@ namespace DiscordBot.Managers
     {
         private readonly ConcurrentDictionary<string, CardTradeOffer> _tradeOffers = new ConcurrentDictionary<string, CardTradeOffer>();
 
-        private const string TradeUsage = "🔁 **Card trade**: `.trade @person 3 for 5` swaps your card #3 for their card #5 if they press Accept (`.gang @person` shows their numbers). "
+        private static readonly string TradeUsage = "🔁 **Card trade**: `.trade @person 3 for 5` swaps your card #3 for their card #5 if they press Accept (`.gang @person` shows their numbers). "
             + "Add cash from your side with `offer 10k` or ask for some with `ask 10k`. "
-            + "Cash in a trade is taxed like a donation (20% into the jackpot). Offers last 10 minutes and you can have one open at a time.";
+            + $"Cash in a trade is taxed like a donation ({CardTrade.CashTaxRate:P0} into the jackpot). Offers last {CardTrade.Lifetime.TotalMinutes:0} minutes and you can have one open at a time.";
 
         public async Task TradeCommand(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
@@ -35,7 +35,7 @@ namespace DiscordBot.Managers
                 return;
             }
             var words = args.Where(a => !a.Equals("for", StringComparison.OrdinalIgnoreCase) && a != "<->" && a != "=>").ToList();
-            if (words.Count < 3 || words.Count == 4 || words.Count > 5
+            if (words.Count < 3 || words.Count > 5
                 || !int.TryParse(words[1].TrimStart('#'), out int myNumber) || !int.TryParse(words[2].TrimStart('#'), out int theirNumber))
                 throw new BadSyntaxException();
 
@@ -51,6 +51,7 @@ namespace DiscordBot.Managers
                 string first = words[3].ToLowerInvariant();
                 bool adds;
                 string amountText;
+                if (words.Count == 4 && !(first.Length > 1 && (first[0] == '+' || first[0] == '-'))) throw new BadSyntaxException();
                 if (words.Count == 5)
                 {
                     if (first is "offer" or "give" or "pay" or "add") adds = true;
@@ -91,7 +92,7 @@ namespace DiscordBot.Managers
                     Cash = cash,
                     ExpiresUtc = DateTime.UtcNow + CardTrade.Lifetime,
                 };
-                var check = CardTrade.Verify(proposer, target, offer, DateTime.UtcNow);
+                var check = CardTrade.Verify(proposer, target, offer, DateTime.UtcNow, askedByProposer: true);
                 if (!check.Ok) throw new BadInputException(check.Problem);
                 //one open offer each: a new one replaces the old
                 foreach (var old in _tradeOffers.Values.Where(o => o.ProposerId == proposer.UserId || o.ExpiresUtc <= DateTime.UtcNow).ToList())
@@ -155,7 +156,8 @@ namespace DiscordBot.Managers
             try
             {
                 EnsureNotBetting(offer.TargetId, "trading cards");
-                EnsureNotBetting(offer.ProposerId, "trading cards");
+                if (_betManager.InitiatedBetUserIds.Contains(offer.ProposerId))
+                    throw new BadInputException($"{offer.ProposerName} has a bet open. Try again when it's done.");
                 CoinAccount target = await _coinService.Get(component.User.Id, component.User.Username);
                 CoinAccount proposer = _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == offer.ProposerId);
                 string result;
@@ -177,7 +179,7 @@ namespace DiscordBot.Managers
                         + (offer.Cash != 0 ? $"\n{CardTrade.CashLine(offer)} ({Money.Format(CardTrade.TaxOn(offer.Cash))} to the jackpot)." : "");
                 }
                 await _coinService.Update();
-                MarkActiveFromInteraction(component);
+                if (offer.Cash != 0) MarkActiveFromInteraction(component); //only trades that move money count for the raffle
                 try
                 {
                     await component.ModifyOriginalResponseAsync(m => { m.Content = result; m.Embed = null; m.Components = new ComponentBuilder().Build(); m.AllowedMentions = AllowedMentions.None; });

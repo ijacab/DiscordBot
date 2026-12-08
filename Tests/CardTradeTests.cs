@@ -1,4 +1,4 @@
-using DiscordBot.Games.Models.Cards;
+﻿using DiscordBot.Games.Models.Cards;
 using DiscordBot.Models;
 using System;
 using System.Linq;

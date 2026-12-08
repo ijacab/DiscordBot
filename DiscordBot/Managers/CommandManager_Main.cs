@@ -56,7 +56,7 @@ namespace DiscordBot.Managers
         private static readonly HashSet<string> _moneyCommands = new HashSet<string>
         {
             "roulette", "r", "blackjack", "bj", "duckrace", "duck", "slots", "slot", "crash",
-            "buy", "sell", "short", "cover", "donate", "buyproperty", "sellproperty", "raid", "train", "buycard", "trade"
+            "buy", "sell", "short", "cover", "donate", "buyproperty", "sellproperty", "raid", "train", "buycard"
         };
 
         private bool _patchNotesChecked;
@@ -112,7 +112,7 @@ namespace DiscordBot.Managers
                 new Command("duck", GameDuckRace) { Hidden = true, Syntax = "`.duckrace betAmount` to start where betAmount is the amount you want to bet. For example `.duckrace 1000`" },
                 new Command("dungeon", GameDungeon) { Hidden = true },
                 new Command("dng", GameDungeon) { Hidden = true },
-                new Command("slots", GameSlots) { Description = "A slot machine with buttons. Pull the lever with Spin, change the bet with Bet ½, Bet x2, Max or Bet…, and cash out when you're done. Match symbols on the middle line: three 7️⃣ pay x250, and three 💎 win the jackpot pool (at least x100 your bet). 25% of every lost bet goes into the jackpot. Shorthand: `.slot`", Syntax = "`.slots` (bets 1% of your cash), `.slots 1000`, `.slots 10%` or `.slots max`" },
+                new Command("slots", GameSlots) { Description = $"A slot machine with buttons. Pull the lever with Spin, change the bet with Bet ½, Bet x2, Max or Bet…, and cash out when you're done. Match symbols on the middle line: three 7️⃣ pay x250, and three 💎 win the jackpot pool (at least x100 your bet). {BetManager.JackpotLossShare:P0} of every lost bet goes into the jackpot. Shorthand: `.slot`", Syntax = "`.slots` (bets 1% of your cash), `.slots 1000`, `.slots 10%` or `.slots max`" },
                 new Command("crash", GameCrash) { Description = $"🚀 A rocket climbs from 1.00x and blows up at a random point. Hit Cash out before it does and you get your bet times the multiplier; too slow and it's gone. Add a target like `2x` to cash out by itself. Tops out at {Games.CrashGame.MaxMultiplier:0}x and pays back {1 - Games.CrashGame.HouseEdge:P0} on average whatever you do.", Syntax = "`.crash 1000`, `.crash 10% 2x`, `.crash max 1.5x`" },
                 new Command("slot", GameSlots) { Hidden = true, Syntax = "`.slots 1000`" },
                 new Command("leaderboard", LeaderboardWithHints) { Description = "Shows the money leaderboard. Shorthand: `.lb`. `.lb alltime` ranks the highest total worth anyone has ever reached, across seasons.", Syntax = "`.leaderboard` or `.leaderboard alltime`" },
@@ -146,7 +146,7 @@ namespace DiscordBot.Managers
                 new Command("autosell", AutoSell) { Hidden = true, Description = "When on, your assets are sold automatically to pay off any debt (debt grows 10% every hour, unless you have no cash or assets at all): stocks first, then shorts are covered, and then property.", Syntax = "`.autosell`, `.autosell on` or `.autosell off`" },
                 new Command("pu", PowerUp) { Description = "Shorthand for `.powerup`.", Syntax = "`.pu`, `.pu use 2` or `.pu list`", Hidden = true },
                 new Command("jp", Jackpot) { Hidden = true, Syntax = "`.jp`" },
-                new Command("jackpot", Jackpot) { Hidden = true, Description = "Shows the jackpot (shorthand `.jp`). 25% of every lost bet, sell tax, donation tax and debt repayments go in. A bet of all your cash (up to $10,000) or half your cash or more (above $10,000), with no stocks or property, can win the lot, with 3 rolls an hour each. Three 💎 on `.slots` win it too. The Jackpot Dip, Pot Share and Scratchie power-ups take shares of it, and the Vault crew robs it (a caught crew's stakes go in).",Syntax = "`.jackpot`" },
+                new Command("jackpot", Jackpot) { Hidden = true, Description = $"Shows the jackpot (shorthand `.jp`). {BetManager.JackpotLossShare:P0} of every lost bet, sell tax, donation tax and debt repayments go in. A bet of all your cash (up to $10,000) or half your cash or more (above $10,000), with no stocks or property, can win the lot, with 3 rolls an hour each. Three 💎 on `.slots` win it too. The Jackpot Dip, Pot Share and Scratchie power-ups take shares of it, and the Vault crew robs it (a caught crew's stakes go in).",Syntax = "`.jackpot`" },
                 new Command("face", FaceGenerate) { Syntax = "`.face`", Description = "Gets an AI generated face from thispersondoesnotexist.com and displays it." },
                 new Command("time", Time) { Syntax = "`.time utc`" },
                 new Command("img", ImageSearch) { Description = "Searches DuckDuckGo for a random image related to a given search query", Hidden = true },
