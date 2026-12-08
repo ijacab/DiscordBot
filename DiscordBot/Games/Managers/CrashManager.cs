@@ -87,14 +87,32 @@ namespace DiscordBot.Games.Managers
                         await Settle(round, clicked: false);
                         return;
                     }
-                    if (round.Message != null)
-                        await round.Message.ModifyAsync(m => m.Embed = Flying(round, now));
+                    await Tick(round, now);
                 }
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Crash round for {User} failed; settling", round.UserId);
                 await Settle(round, clicked: false);
+            }
+        }
+
+        /// <summary>
+        /// One climbing frame. It holds the round's gate and checks <see cref="CrashRound.Finished"/> first, so a frame that was
+        /// still being sent when the player cashed out can't land after the final screen and overwrite it.
+        /// </summary>
+        public static async Task Tick(CrashRound round, double now)
+        {
+            if (round.Message == null) return;
+            await round.Gate.WaitAsync();
+            try
+            {
+                if (round.Finished) return;
+                await round.Message.ModifyAsync(m => m.Embed = Flying(round, now));
+            }
+            finally
+            {
+                round.Gate.Release();
             }
         }
 

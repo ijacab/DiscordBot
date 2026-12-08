@@ -28,5 +28,28 @@ namespace Common.Helpers
             };
             return true;
         }
+
+        private static readonly Regex _ticks = new Regex(@"^(\d{1,5})\s*t$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        /// <summary>
+        /// A window in ticks like 5t (five ticks of <paramref name="tick"/> each), or any duration <see cref="TryParse"/> reads.
+        /// Used where a chart has one point per tick, as on <c>.stocks SYMBOL 5t</c>.
+        /// </summary>
+        public static bool TryParseWindow(string text, TimeSpan tick, out TimeSpan duration)
+        {
+            duration = TimeSpan.Zero;
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                var match = _ticks.Match(text.Trim());
+                if (match.Success)
+                {
+                    int amount = int.Parse(match.Groups[1].Value);
+                    if (amount < 1) return false;
+                    duration = TimeSpan.FromTicks(tick.Ticks * amount);
+                    return true;
+                }
+            }
+            return TryParse(text, out duration);
+        }
     }
 }

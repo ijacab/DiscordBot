@@ -1,13 +1,52 @@
+using Common.Helpers;
+using Discord;
 using DiscordBot.Games;
 using DiscordBot.Games.Managers;
 using System;
 using System.Linq;
+using System.Threading.Tasks;
+using Moq;
 using Xunit;
 
 namespace Tests
 {
     public class CrashGameTests
     {
+        [Fact]
+        public async Task ClimbingFrame_IsNotSentOnceTheRoundIsFinished()
+        {
+            var message = new Mock<IUserMessage>();
+            message.Setup(m => m.ModifyAsync(It.IsAny<Action<MessageProperties>>(), It.IsAny<RequestOptions>())).Returns(Task.CompletedTask);
+            var round = new CrashRound { UserId = 1, Name = "t", Bet = 100, CrashAt = 5, LaunchedAt = DateTime.UtcNow, Message = message.Object };
+
+            await CrashManager.Tick(round, 1.5);
+            message.Verify(m => m.ModifyAsync(It.IsAny<Action<MessageProperties>>(), It.IsAny<RequestOptions>()), Times.Once);
+
+            round.Finished = true; // the player cashed out: the final screen is up and must stay
+            await CrashManager.Tick(round, 1.6);
+            message.Verify(m => m.ModifyAsync(It.IsAny<Action<MessageProperties>>(), It.IsAny<RequestOptions>()), Times.Once);
+        }
+
+        [Theory]
+        [InlineData("5t", 25)]
+        [InlineData("1T", 5)]
+        [InlineData("2h", 120)]
+        public void StockWindow_ReadsTicksAndDurations(string text, int minutes)
+        {
+            Assert.True(DurationParser.TryParseWindow(text, TimeSpan.FromMinutes(5), out var span));
+            Assert.Equal(TimeSpan.FromMinutes(minutes), span);
+        }
+
+        [Theory]
+        [InlineData("0t")]
+        [InlineData("t")]
+        [InlineData("1.5t")]
+        [InlineData("5x")]
+        public void StockWindow_RejectsBadTicks(string text)
+        {
+            Assert.False(DurationParser.TryParseWindow(text, TimeSpan.FromMinutes(5), out _));
+        }
+
         [Theory]
         [InlineData(1.5)]
         [InlineData(2)]

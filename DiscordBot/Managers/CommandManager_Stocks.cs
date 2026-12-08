@@ -37,7 +37,7 @@ namespace DiscordBot.Managers
                 TimeSpan? window = null;
                 if (args.Count == 2)
                 {
-                    if (!DurationParser.TryParse(args[1], out TimeSpan parsed)) throw new BadSyntaxException();
+                    if (!DurationParser.TryParseWindow(args[1], StockTickerCard.Tick, out TimeSpan parsed)) throw new BadSyntaxException();
                     window = parsed;
                 }
                 await StockGraph(message, chosen, window);
@@ -66,7 +66,7 @@ namespace DiscordBot.Managers
                     output += StockRow(stock, stock.TypeEmoji);
                 output += "\n";
             }
-            output += "*Prices change every 5 minutes. Tiers 3 to 6 run from moderate to crypto and insane. Use `.stocks SYMBOL 48h` for a graph, `.buy`/`.sell` to bet it goes up, `.short`/`.cover` to bet it goes down.*";
+            output += "*Prices change every 5 minutes. Tiers 3 to 6 run from moderate to crypto and insane. Use `.stocks SYMBOL 48h` (or `5t` for ticks) for a graph, `.buy`/`.sell` to bet it goes up, `.short`/`.cover` to bet it goes down.*";
 
             await message.Channel.SendMessageAsync(embed: DiscordHelper.GetEmbedBuilder("Stock Market", output).Build(),
                 components: StockPickMenu(StockTickerCard.Ordered(market.Stocks)));

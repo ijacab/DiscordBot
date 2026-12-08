@@ -16,7 +16,7 @@ namespace DiscordBot.Services
         /// <summary>Time between price points: one per stock tick.</summary>
         public static readonly TimeSpan Tick = TimeSpan.FromMinutes(5);
 
-        public const string StocksFooter = "*Each point is one 5 minute price tick, newest on the right. Add a time like `48h` to change the window.*";
+        public const string StocksFooter = "*Each point is one 5 minute price tick, newest on the right. Add a time like `48h` or a number of ticks like `5t` to change the window.*";
 
         public sealed class Card
         {

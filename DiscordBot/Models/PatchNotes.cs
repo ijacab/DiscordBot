@@ -65,6 +65,7 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-12", "🚀 `.crash` no longer lets a late rocket frame cover your cash-out screen, so you see the win. 📈 `.stocks SYMBOL 5t` graphs the last 5 ticks."),
             new PatchNote("2026-12-12", "🃏 Card drops now stay up for 90 minutes (was 30) before they get away."),
             new PatchNote("2026-12-12", "💰 `.portfolio` now shows what each stock really sells for after price impact, spread and tax, and the total for selling everything, not just price x shares."),
             new PatchNote("2026-12-12", "🕵️ Heist rooms now pay 6 hours of a property's profit (was 3), and a robbed player is protected for 16 hours (was 8)."),
