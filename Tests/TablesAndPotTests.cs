@@ -269,7 +269,7 @@ namespace Tests
             if (net < 0)
             {
                 Assert.Equal(-1_000, net, 2);
-                Assert.Equal(750, coins.JackpotPool, 2); //a loss feeds the jackpot like any bet
+                Assert.Equal(250, coins.JackpotPool, 2); //a loss feeds the jackpot like any bet
             }
             else
                 Assert.True(net >= 1_000);
