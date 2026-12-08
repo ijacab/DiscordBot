@@ -15,8 +15,9 @@ namespace DiscordBot.Games.Models.Cards
         public string TargetName { get; init; }
         /// <summary>The proposer's card, by id: numbers move when a gang changes.</summary>
         public string GiveCardId { get; init; }
-        /// <summary>The target's card, by id.</summary>
+        /// <summary>The target's card, by id. Null for a gift: the target gives nothing back.</summary>
         public string WantCardId { get; init; }
+        public bool IsGift => WantCardId == null;
         /// <summary>Cash on top. Positive: the proposer pays it. Negative: the target pays it (the proposer asks for it). Zero: a plain swap.</summary>
         public double Cash { get; init; }
         public DateTime ExpiresUtc { get; init; }
@@ -25,7 +26,7 @@ namespace DiscordBot.Games.Models.Cards
     }
 
     /// <summary>
-    /// Card trading rules: a one for one swap, with cash from one side if they like. Gangs keep their size, so there is no room check.
+    /// Card trading rules: a one for one swap or a gift of one card, with cash from one side if they like. A swap keeps both gangs' sizes; a gift needs room in the receiver's gang.
     /// Cash is taxed like a donation (<see cref="CashTaxRate"/> into the jackpot), so a trade can't move money around tax free.
     /// </summary>
     public static class CardTrade
@@ -51,8 +52,8 @@ namespace DiscordBot.Games.Models.Cards
         /// <summary>The proposer's card the offer names, or null when it isn't in their gang (any more).</summary>
         public static BattlePerson Gives(CoinAccount proposer, CardTradeOffer offer) => proposer.Cards.FirstOrDefault(c => c.Id == offer.GiveCardId);
 
-        /// <summary>The target's card the offer names, or null.</summary>
-        public static BattlePerson Wants(CoinAccount target, CardTradeOffer offer) => target.Cards.FirstOrDefault(c => c.Id == offer.WantCardId);
+        /// <summary>The target's card the offer names, or null (also null for a gift, which names none).</summary>
+        public static BattlePerson Wants(CoinAccount target, CardTradeOffer offer) => offer.IsGift ? null : target.Cards.FirstOrDefault(c => c.Id == offer.WantCardId);
 
         /// <summary>Whether the trade can happen right now. Call it under the card lock, with up to date accounts.</summary>
         public static Check Verify(CoinAccount proposer, CoinAccount target, CardTradeOffer offer, DateTime now, bool askedByProposer = false)
@@ -61,7 +62,10 @@ namespace DiscordBot.Games.Models.Cards
             if (now >= offer.ExpiresUtc) return new Check("That offer ran out. Ask again with `.trade`.", true);
             if (proposer.UserId == target.UserId) return new Check("You can't trade with yourself.", true);
             if (Gives(proposer, offer) == null) return new Check($"{proposer.Name} doesn't have that card any more.", true);
-            if (Wants(target, offer) == null) return new Check($"{target.Name} doesn't have that card any more.", true);
+            if (!offer.IsGift && Wants(target, offer) == null) return new Check($"{target.Name} doesn't have that card any more.", true);
+            //a gift adds a card to their gang, so it needs room (a swap keeps both sizes)
+            if (offer.IsGift && target.Cards.Count >= GangRules.MaxCards)
+                return new Check($"{target.Name}'s gang is full ({GangRules.MaxCards} cards). They need to fuse or scrap first.", false);
             if (offer.Cash > 0 && proposer.NetWorth < offer.Cash)
                 return new Check($"{proposer.Name} doesn't have {Money.Format(offer.Cash)} any more.", false);
             if (offer.Cash < 0 && target.NetWorth < -offer.Cash)
@@ -77,7 +81,8 @@ namespace DiscordBot.Games.Models.Cards
         {
             var give = Gives(proposer, offer);
             var want = Wants(target, offer);
-            if (give == null || want == null) throw new DiscordBot.Exceptions.BadInputException("A card in this trade is gone.");
+            if (give == null || (!offer.IsGift && want == null)) throw new DiscordBot.Exceptions.BadInputException("A card in this trade is gone.");
+            if (offer.IsGift && target.Cards.Count >= GangRules.MaxCards) throw new DiscordBot.Exceptions.BadInputException($"{target.Name}'s gang is full.");
 
             if (offer.Cash != 0)
             {
@@ -94,9 +99,12 @@ namespace DiscordBot.Games.Models.Cards
             }
 
             proposer.Cards.Remove(give);
-            target.Cards.Remove(want);
-            proposer.Cards.Add(want);
             target.Cards.Add(give);
+            if (want != null)
+            {
+                target.Cards.Remove(want);
+                proposer.Cards.Add(want);
+            }
         }
 
         /// <summary>Who adds cash, for the offer message and the result. Empty for a plain swap.</summary>

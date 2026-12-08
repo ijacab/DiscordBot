@@ -46,6 +46,71 @@ namespace Tests
             Assert.Equal(10_000, b.NetWorth);
         }
 
+        private static CardTradeOffer Gift(CoinAccount a, CoinAccount b, BattlePerson give, double cash = 0) => new CardTradeOffer
+        {
+            ProposerId = a.UserId, ProposerName = a.Name, TargetId = b.UserId, TargetName = b.Name,
+            GiveCardId = give.Id, WantCardId = null, Cash = cash, ExpiresUtc = DateTime.UtcNow + CardTrade.Lifetime,
+        };
+
+        [Fact]
+        public void AGift_MovesOneCard_AndAsksNothingBack()
+        {
+            var (data, a, b, ca, cb) = Setup();
+            var offer = Gift(a, b, ca);
+
+            Assert.True(offer.IsGift);
+            Assert.True(CardTrade.Verify(a, b, offer, DateTime.UtcNow).Ok);
+            CardTrade.Execute(data, a, b, offer);
+
+            Assert.Empty(a.Cards);
+            Assert.Equal(2, b.Cards.Count);
+            Assert.Contains(ca, b.Cards);
+            Assert.Contains(cb, b.Cards);
+            Assert.Equal(10_000, a.NetWorth);
+            Assert.Equal(10_000, b.NetWorth);
+        }
+
+        [Fact]
+        public void AGiftToAFullGang_IsRefusedAndNotFatal()
+        {
+            var (data, a, b, ca, _) = Setup();
+            while (b.Cards.Count < GangRules.MaxCards) b.Cards.Add(RaidTests.AverageCard(1));
+            var offer = Gift(a, b, ca);
+
+            var check = CardTrade.Verify(a, b, offer, DateTime.UtcNow);
+            Assert.False(check.Ok);
+            Assert.False(check.Fatal); //they can fuse or scrap and accept
+            Assert.Throws<DiscordBot.Exceptions.BadInputException>(() => CardTrade.Execute(data, a, b, offer));
+            Assert.Contains(ca, a.Cards);
+            Assert.Equal(GangRules.MaxCards, b.Cards.Count);
+        }
+
+        [Fact]
+        public void ASwapIntoAFullGang_IsFine_BecauseSizesDontChange()
+        {
+            var (data, a, b, ca, cb) = Setup();
+            while (b.Cards.Count < GangRules.MaxCards) b.Cards.Add(RaidTests.AverageCard(1));
+            var offer = Offer(a, b, ca, cb);
+
+            Assert.True(CardTrade.Verify(a, b, offer, DateTime.UtcNow).Ok);
+            CardTrade.Execute(data, a, b, offer);
+            Assert.Equal(GangRules.MaxCards, b.Cards.Count);
+            Assert.Contains(ca, b.Cards);
+            Assert.DoesNotContain(cb, b.Cards);
+        }
+
+        [Fact]
+        public void SellingACard_IsAGiftWithCashAsked()
+        {
+            var (data, a, b, ca, _) = Setup();
+            CardTrade.Execute(data, a, b, Gift(a, b, ca, cash: -1_000)); //negative: the target pays
+
+            Assert.Contains(ca, b.Cards);
+            Assert.Equal(10_000 + 800, a.NetWorth, 2);
+            Assert.Equal(9_000, b.NetWorth, 2);
+            Assert.Equal(200, data.JackpotPool, 2);
+        }
+
         [Fact]
         public void CashFromTheProposer_IsTaxedIntoTheJackpot()
         {

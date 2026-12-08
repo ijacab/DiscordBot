@@ -24,6 +24,7 @@ namespace DiscordBot.Managers
         private readonly ConcurrentDictionary<string, CardTradeOffer> _tradeOffers = new ConcurrentDictionary<string, CardTradeOffer>();
 
         private static readonly string TradeUsage = "🔁 **Card trade**: `.trade @person 3 for 5` swaps your card #3 for their card #5 if they press Accept (`.gang @person` shows their numbers). "
+            + "`.trade @person 3` just gives them your card #3 (they still press Accept, and need room in their gang). "
             + "Add cash from your side with `offer 10k` or ask for some with `ask 10k`. "
             + $"Cash in a trade is taxed like a donation ({CardTrade.CashTaxRate:P0} into the jackpot). Offers last {CardTrade.Lifetime.TotalMinutes:0} minutes and you can have one open at a time.";
 
@@ -35,9 +36,18 @@ namespace DiscordBot.Managers
                 return;
             }
             var words = args.Where(a => !a.Equals("for", StringComparison.OrdinalIgnoreCase) && a != "<->" && a != "=>").ToList();
-            if (words.Count < 3 || words.Count > 5
-                || !int.TryParse(words[1].TrimStart('#'), out int myNumber) || !int.TryParse(words[2].TrimStart('#'), out int theirNumber))
+            //words: who, my card, [their card], [cash]. A word after my card that is a number is their card; with none it's a gift
+            if (words.Count < 2 || words.Count > 5 || !int.TryParse(words[1].TrimStart('#'), out int myNumber))
                 throw new BadSyntaxException();
+            int? theirNumber = null;
+            int cashAt = 2;
+            if (words.Count > 2 && int.TryParse(words[2].TrimStart('#'), out int theirs0))
+            {
+                theirNumber = theirs0;
+                cashAt = 3;
+            }
+            var cashWords = words.Skip(cashAt).ToList();
+            if (cashWords.Count > 2) throw new BadSyntaxException();
 
             CoinAccount proposer = await _coinService.Get(message.Author.Id, message.Author.Username);
             CoinAccount target = FindRaidTarget(message, words[0]);
@@ -45,24 +55,24 @@ namespace DiscordBot.Managers
             EnsureNotBetting(proposer.UserId, "trading cards");
 
             double cash = 0;
-            if (words.Count > 3)
+            if (cashWords.Count > 0)
             {
                 //"offer 10k" / "give 10k" / "+10k" adds cash from you; "ask 10k" / "want 10k" / "-10k" asks them for it
-                string first = words[3].ToLowerInvariant();
+                string first = cashWords[0].ToLowerInvariant();
                 bool adds;
                 string amountText;
-                if (words.Count == 4 && !(first.Length > 1 && (first[0] == '+' || first[0] == '-'))) throw new BadSyntaxException();
-                if (words.Count == 5)
+                if (cashWords.Count == 1 && !(first.Length > 1 && (first[0] == '+' || first[0] == '-'))) throw new BadSyntaxException();
+                if (cashWords.Count == 2)
                 {
                     if (first is "offer" or "give" or "pay" or "add") adds = true;
                     else if (first is "ask" or "want" or "take") adds = false;
                     else throw new BadSyntaxException();
-                    amountText = words[4];
+                    amountText = cashWords[1];
                 }
                 else if (first.Length > 1 && (first[0] == '+' || first[0] == '-'))
                 {
                     adds = first[0] == '+';
-                    amountText = words[3].Substring(1);
+                    amountText = cashWords[0].Substring(1);
                 }
                 else throw new BadSyntaxException();
                 var payer = adds ? proposer : target;
@@ -76,11 +86,15 @@ namespace DiscordBot.Managers
             lock (_packLock)
             {
                 give = GangRules.At(proposer.Cards, myNumber);
-                var theirs = GangRules.Ordered(target.Cards);
-                if (theirs.Count == 0) throw new BadInputException($"{target.Name} has no gang.");
-                if (theirNumber < 1 || theirNumber > theirs.Count)
-                    throw new BadInputException($"{target.Name} has no card #{theirNumber}; they have {theirs.Count}. `.gang @{target.Name}` numbers them.");
-                want = theirs[theirNumber - 1];
+                want = null;
+                if (theirNumber.HasValue)
+                {
+                    var theirs = GangRules.Ordered(target.Cards);
+                    if (theirs.Count == 0) throw new BadInputException($"{target.Name} has no gang. `.trade @{target.Name} {myNumber}` gives them the card.");
+                    if (theirNumber < 1 || theirNumber > theirs.Count)
+                        throw new BadInputException($"{target.Name} has no card #{theirNumber}; they have {theirs.Count}. `.gang @{target.Name}` numbers them.");
+                    want = theirs[theirNumber.Value - 1];
+                }
                 offer = new CardTradeOffer
                 {
                     ProposerId = proposer.UserId,
@@ -88,7 +102,7 @@ namespace DiscordBot.Managers
                     TargetId = target.UserId,
                     TargetName = target.Name,
                     GiveCardId = give.Id,
-                    WantCardId = want.Id,
+                    WantCardId = want?.Id,
                     Cash = cash,
                     ExpiresUtc = DateTime.UtcNow + CardTrade.Lifetime,
                 };
@@ -104,10 +118,11 @@ namespace DiscordBot.Managers
             }
 
             var embed = DiscordHelper.GetEmbedBuilder("🔁 Card trade",
-                $"**{offer.ProposerName}** offers\n{give.Line()}\nfor **{offer.TargetName}**'s\n{want.Line()}"
+                (want != null ? $"**{offer.ProposerName}** offers\n{give.Line()}\nfor **{offer.TargetName}**'s\n{want.Line()}"
+                    : $"**{offer.ProposerName}** gives **{offer.TargetName}**\n{give.Line()}")
                 + (cash != 0 ? $"\n{CardTrade.CashLine(offer)} *({CardTrade.CashTaxRate:P0} of it goes into the jackpot)*" : "")
                 + $"\n\n{offer.TargetName}, press **Accept** within {CardTrade.Lifetime.TotalMinutes:0} minutes.").Build();
-            await message.Channel.SendMessageAsync($"🔁 <@{target.UserId}>, {offer.ProposerName} wants to trade cards with you.", embed: embed, components: TradeButtons(offer),
+            await message.Channel.SendMessageAsync($"🔁 <@{target.UserId}>, {offer.ProposerName} {(want != null ? "wants to trade cards with you" : "wants to give you a card")}.", embed: embed, components: TradeButtons(offer),
                 allowedMentions: new AllowedMentions { UserIds = new List<ulong> { target.UserId } });
         }
 
@@ -175,7 +190,8 @@ namespace DiscordBot.Managers
                     CardTrade.Execute(_coinService.GetAll(), proposer, target, offer);
                     offer.Done = true;
                     _tradeOffers.TryRemove(offer.Id, out _);
-                    result = $"🔁 **Trade done!** {offer.ProposerName} gave {give.Line()}\nand {offer.TargetName} gave {want.Line()}"
+                    result = (want != null ? $"🔁 **Trade done!** {offer.ProposerName} gave {give.Line()}\nand {offer.TargetName} gave {want.Line()}"
+                        : $"🎁 **Gift accepted!** {offer.ProposerName} gave {offer.TargetName} {give.Line()}")
                         + (offer.Cash != 0 ? $"\n{CardTrade.CashLine(offer)} ({Money.Format(CardTrade.TaxOn(offer.Cash))} to the jackpot)." : "");
                 }
                 await _coinService.Update();
