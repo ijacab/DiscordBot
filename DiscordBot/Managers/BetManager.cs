@@ -40,7 +40,7 @@ namespace DiscordBot.Managers
                 ? betAmount >= JackpotBigBetShare * cashBeforeBet - 1
                 : betAmount >= cashBeforeBet - 1;
         /// <summary>The share of money lost on a bet that goes into the jackpot.</summary>
-        public const double JackpotLossShare = 0.75;
+        public const double JackpotLossShare = 0.25;
         private static readonly Random _random = new Random();
         /// <summary>The random source for the jackpot roll (0 to 1). Settable so tests aren't random.</summary>
         public Func<double> NextJackpotRoll { get; set; } = () => _random.NextDouble();

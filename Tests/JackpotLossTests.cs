@@ -11,7 +11,7 @@ using static DiscordBot.Models.CoinAccounts;
 
 namespace Tests
 {
-    /// <summary>75% of lost bets go into the jackpot, and each player gets 3 jackpot rolls an hour.</summary>
+    /// <summary>25% of lost bets go into the jackpot, and each player gets 3 jackpot rolls an hour.</summary>
     public class JackpotLossTests
     {
         private static (CoinService Coins, BetManager Bets, CoinAccount Account) Setup(double cash = 10_000, double pool = 0)
@@ -33,11 +33,11 @@ namespace Tests
         }
 
         [Fact]
-        public async Task LostBet_PutsThreeQuartersInTheJackpot()
+        public async Task LostBet_PutsAQuarterInTheJackpot()
         {
             var (coins, bets, account) = Setup();
             await Play(bets, account, 1_000, 0);
-            Assert.Equal(750, coins.JackpotPool, 2);
+            Assert.Equal(250, coins.JackpotPool, 2);
         }
 
         [Fact]
@@ -45,7 +45,7 @@ namespace Tests
         {
             var (coins, bets, account) = Setup();
             await Play(bets, account, 1_000, 400);
-            Assert.Equal(450, coins.JackpotPool, 2); //600 lost
+            Assert.Equal(150, coins.JackpotPool, 2); //600 lost
         }
 
         [Fact]
@@ -71,15 +71,15 @@ namespace Tests
             var (coins, bets, account) = Setup();
             account.Start(PowerUpCatalog.Find(PowerUpIds.SafetyNet), DateTime.UtcNow);
             await Play(bets, account, 1_000, 0); //75% comes back, so 250 is lost
-            Assert.Equal(187.5, coins.JackpotPool, 2);
+            Assert.Equal(62.5, coins.JackpotPool, 2);
         }
 
         [Theory]
-        [InlineData(1_000, 750)]
-        [InlineData(0.99, 0.74)] //whole cents, rounded down
+        [InlineData(1_000, 250)]
+        [InlineData(0.99, 0.24)] //whole cents, rounded down
         [InlineData(0, 0)]
         [InlineData(-5, 0)]
-        public void ShareOfLoss_IsThreeQuartersInWholeCents(double lost, double expected)
+        public void ShareOfLoss_IsAQuarterInWholeCents(double lost, double expected)
         {
             Assert.Equal(expected, BetManager.JackpotShareOfLoss(lost), 4);
         }

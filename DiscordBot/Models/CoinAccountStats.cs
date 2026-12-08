@@ -59,7 +59,7 @@ namespace DiscordBot.Models
         public long JackpotsWon { get; set; }
         public double JackpotMoneyWon { get; set; }
         public long SlotJackpotsHit { get; set; }
-        /// <summary>The 75% of lost bets that went into the pool.</summary>
+        /// <summary>The 25% of lost bets that went into the pool.</summary>
         public double MoneyFedToJackpot { get; set; }
 
         //income

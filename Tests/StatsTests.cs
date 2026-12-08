@@ -111,7 +111,7 @@ namespace Tests
 
             Assert.Equal(1, account.Stats.Games["Roulette"].Lost);
             Assert.Equal(1, account.Stats.Games["Other"].Lost);
-            Assert.Equal(1_500, account.Stats.MoneyFedToJackpot, 2);
+            Assert.Equal(500, account.Stats.MoneyFedToJackpot, 2);
             Assert.Equal(1, account.Stats.DailyRolls); //the daily roll happened once, on the first bet
         }
 

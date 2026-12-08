@@ -334,14 +334,14 @@ namespace Tests
         }
 
         [Fact]
-        public void SellTax_IsTwoPercentOfTheGrossSale()
+        public void SellTax_IsOnePercentOfTheGrossSale()
         {
-            Assert.Equal(20, Stock.TaxOn(1000));
+            Assert.Equal(10, Stock.TaxOn(1000));
             Assert.Equal(0, Stock.TaxOn(0));
         }
 
         [Fact]
-        public void SellTax_MakesARoundTripCostAboutThreePercent()
+        public void SellTax_MakesARoundTripCostAboutOneAndAHalfPercent()
         {
             var stock = Tradable();
             double cost = Math.Round(1000 * stock.PreviewTrade(1000).Fill, 2);
@@ -349,9 +349,9 @@ namespace Tests
             double gross = Math.Round(1000 * stock.PreviewTrade(-1000).Fill, 2);
             double net = gross - Stock.TaxOn(gross);
 
-            //about 1% spread plus 2% tax, with the impact netting out
+            //about 0.5% spread plus 1% tax, with the impact netting out
             double loss = (cost - net) / cost;
-            Assert.InRange(loss, 0.025, 0.035);
+            Assert.InRange(loss, 0.012, 0.018);
         }
 
         [Fact]
@@ -360,7 +360,7 @@ namespace Tests
             var buy = Tradable().PreviewTrade(1);
             var sell = Tradable().PreviewTrade(-1);
 
-            Assert.InRange(buy.Fill - sell.Fill, 0.4, 0.7); //about 1% of a $50 share
+            Assert.InRange(buy.Fill - sell.Fill, 0.2, 0.35); //about 0.5% of a $50 share
         }
 
         [Fact]

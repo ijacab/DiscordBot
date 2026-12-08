@@ -136,7 +136,7 @@ namespace Tests
             SlotSpin spin = await slots.Spin(session, new FixedRandom(StopsFor(r => r.Multiple == 0)));
 
             Assert.Equal(9_000, account.NetWorth, 2);
-            Assert.Equal(750, coins.JackpotPool, 2);
+            Assert.Equal(250, coins.JackpotPool, 2);
             Assert.Equal(-1_000, session.SessionNet, 2);
             Assert.Equal(1, session.Spins);
             Assert.Equal(0, spin.TotalPaid);

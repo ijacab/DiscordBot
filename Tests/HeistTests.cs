@@ -480,7 +480,6 @@ namespace Tests
         private static (CoinService Coins, RaidService Raids, List<CoinAccount> Crew) VaultSetup(int robbers, double jackpot, params double[] rolls)
         {
             var (coins, raids, crew, _) = Setup(robbers, new PropertyKind[0], rolls);
-            coins.GetAll().JackpotCap = double.PositiveInfinity;
             coins.GetAll().JackpotPool = jackpot;
             foreach (var a in crew) a.PrizeMoney = 0;
             return (coins, raids, crew);

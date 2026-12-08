@@ -20,30 +20,8 @@ namespace DiscordBot.Models
         public string DateDailyIncrementPaidFor { get; set; }
         public List<string> TimesInterestPaidForList { get; set; } = new List<string>();//looks like e.g. "20210202", "20210203"
         public string LastNetWorthSampleHour { get; set; } //yyyyMMddHH (UTC) of the most recent net worth history sample
-        /// <summary>Every tax collected (sell tax, donation tax) and every debt repayment. An all-in bet has a small chance to win the whole pool.</summary>
-        public double JackpotPool
-        {
-            get => _jackpotPool;
-            set
-            {
-                //the pool can't pass its cap: whatever would go over is burned (a share of all player wealth or of the top player's, see CoinService.UpdateJackpotCap)
-                if (value > JackpotCap)
-                {
-                    JackpotBurned = Math.Round(JackpotBurned + (value - JackpotCap), 2);
-                    value = JackpotCap;
-                }
-                _jackpotPool = value;
-            }
-        }
-        private double _jackpotPool;
-
-        /// <summary>Trims the pool to the cap (after the cap fell), burning the excess.</summary>
-        public void ClampJackpotPool() => JackpotPool = _jackpotPool;
-
-        /// <summary>The most the pool may hold (<c>CoinService.JackpotWealthShareCap</c> of all player wealth or <c>JackpotTopPlayerShareCap</c> of the top player's, whichever is more), set every minute. Not saved; unlimited until first worked out.</summary>
-        [Newtonsoft.Json.JsonIgnore] public double JackpotCap { get; set; } = double.PositiveInfinity;
-        /// <summary>Everything that was sent to a full jackpot and burned, in total since the first cap.</summary>
-        public double JackpotBurned { get; set; }
+        /// <summary>Every tax collected (sell tax, donation tax) and every debt repayment. An all-in bet has a small chance to win the whole pool. There is no cap.</summary>
+        public double JackpotPool { get; set; }
 
         /// <summary>Sends incoming money to the account's debt first; what pays the debt goes into the jackpot. Returns what's left for cash.</summary>
         public double PayDebtFrom(CoinAccount account, double amount)
@@ -71,7 +49,7 @@ namespace DiscordBot.Models
         /// The one way money goes into the jackpot. <paramref name="payer"/> is the player it came out of. Money that a player won from the
         /// jackpot (<see cref="CoinAccount.PrizeMoney"/>) can't go back into it: it is treated as the first money they spend, and the part of
         /// this payment that comes out of it is burned instead of added. <paramref name="spent"/> is what the payer parted with in all, when
-        /// only a share of it goes to the jackpot (a lost bet: 75% of the loss), so the prize money is used up by the whole outlay. Returns
+        /// only a share of it goes to the jackpot (a lost bet: 25% of the loss), so the prize money is used up by the whole outlay. Returns
         /// what really went in.
         /// </summary>
         public double AddToJackpot(double amount, CoinAccount payer = null, double? spent = null)

@@ -30,7 +30,7 @@ namespace DiscordBot.Games.Managers
 
     /// <summary>
     /// Crash's money and flow. The bet goes through <see cref="BetManager"/> like every other game (daily roll, jackpot, stats,
-    /// 75% of losses into the jackpot), and the round's message is edited as the rocket climbs.
+    /// 25% of losses into the jackpot), and the round's message is edited as the rocket climbs.
     /// </summary>
     public class CrashManager
     {

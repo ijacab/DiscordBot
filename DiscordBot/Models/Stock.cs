@@ -89,9 +89,9 @@ namespace DiscordBot.Models
         /// <summary>Largest move trading can cause in either direction, as a fraction of the fair price.</summary>
         public const double MaxImpact = 0.5;
         /// <summary>Fixed bid-ask spread as a fraction of the price. Buys pay half of it above the mid, sells receive half below.</summary>
-        public const double Spread = 0.01;
+        public const double Spread = 0.005;
         /// <summary>Tax taken from the gross value of every sale. The money leaves the economy, so churning the same stock costs.</summary>
-        public const double SellTaxRate = 0.02;
+        public const double SellTaxRate = 0.01;
 
         /// <summary>The sell tax on a gross sale value, to the cent.</summary>
         public static double TaxOn(double grossSale) => Math.Round(grossSale * SellTaxRate, 2);

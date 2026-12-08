@@ -29,53 +29,21 @@ namespace DiscordBot.Services
         }
 
         public double JackpotPool => _coinAccounts.JackpotPool;
-        public double JackpotCap => _coinAccounts.JackpotCap;
-        public double JackpotBurned => _coinAccounts.JackpotBurned;
 
         /// <summary>
-        /// The jackpot can hold at most this share of all player wealth (the sum of every positive total worth), or
-        /// <see cref="JackpotTopPlayerShareCap"/> of the richest player's worth if that is more (a few big players hold most of the wealth,
-        /// and a pot smaller than the leader's net worth would never be worth chasing). It used to snowball without
-        /// limit: every lost bet, tax and debt repayment fed it, and a winner who re-bet the prize and lost fed it again. Money sent to a full
-        /// pool, and whatever a falling cap trims, is burned (<see cref="CoinAccounts.JackpotBurned"/>), which also takes money out of an economy
-        /// that pays every account $1,000 an hour.
+        /// The jackpot has no cap: every lost bet, tax and debt repayment feeds it. What this does every minute is keep prize money honest:
+        /// <see cref="CoinAccount.PrizeMoney"/> can't be more than what the player is worth, so what they lost some other way (a crash, a raid)
+        /// stops counting.
         /// </summary>
-        public const double JackpotWealthShareCap = 0.20;
-        /// <summary>The cap is never less than this share of the top player's total worth.</summary>
-        public const double JackpotTopPlayerShareCap = 1.50;
-
-        /// <summary>How many minute readings of the cap the pool looks back over: it follows the highest of the last hour, so a dip doesn't burn the pool.</summary>
-        public const int JackpotWealthReadings = 60;
-        private readonly System.Collections.Generic.Queue<double> _wealthReadings = new System.Collections.Generic.Queue<double>();
-
-        /// <summary>
-        /// Works the cap out from everyone's worth, the higher of <see cref="JackpotWealthShareCap"/> of all of it and
-        /// <see cref="JackpotTopPlayerShareCap"/> of the richest player's, and trims the pool to it. Returns what was burned by this call. The
-        /// cap used is the highest reading in the last <see cref="JackpotWealthReadings"/> calls (an hour of minute loops), so a passing dip (a big
-        /// sale's price impact, the daily property step) doesn't burn pool money that wouldn't come back; a lasting fall does lower the cap after the hour.
-        /// An unusable reading (no accounts, nothing positive) leaves the cap and the pool alone; an account whose worth isn't a number counts as 0.
-        /// </summary>
-        public double UpdateJackpotCap(Func<CoinAccount, double> totalWorthOf)
+        public void ClampPrizeMoney(Func<CoinAccount, double> totalWorthOf)
         {
-            var accounts = _coinAccounts.Accounts.ToList();
-            if (accounts.Count == 0) return 0;
-            //one account with a worth that isn't a number counts as nothing, rather than freezing the cap for everyone
-            var worths = accounts.Select(a => { double w = totalWorthOf(a); return double.IsFinite(w) ? Math.Max(0, w) : 0; }).ToList();
-            //prize money can't be more than what the player is worth: what they lost some other way (a crash, a raid) is no longer theirs to burn
-            for (int i = 0; i < accounts.Count; i++)
-                accounts[i].PrizeMoney = Math.Min(accounts[i].PrizeMoney, worths[i]);
-            double wealth = worths.Sum();
-            double top = worths.Max();
-            if (!double.IsFinite(wealth) || wealth <= 0) return 0;
-
-            _wealthReadings.Enqueue(Math.Max(wealth * JackpotWealthShareCap, top * JackpotTopPlayerShareCap));
-            while (_wealthReadings.Count > JackpotWealthReadings) _wealthReadings.Dequeue();
-            double cap = _wealthReadings.Max();
-
-            double before = _coinAccounts.JackpotBurned;
-            _coinAccounts.JackpotCap = Math.Floor(cap);
-            _coinAccounts.ClampJackpotPool();
-            return _coinAccounts.JackpotBurned - before;
+            foreach (var account in _coinAccounts.Accounts.ToList())
+            {
+                double worth = totalWorthOf(account);
+                //an account whose worth isn't a number counts as nothing, rather than freezing the rest
+                worth = double.IsFinite(worth) ? Math.Max(0, worth) : 0;
+                account.PrizeMoney = Math.Min(account.PrizeMoney, worth);
+            }
         }
 
         /// <summary>Adds a tax to the jackpot. It is saved with the next Update, which every tax-paying command already does.</summary>
@@ -328,7 +296,6 @@ namespace DiscordBot.Services
                 var best = new Dictionary<ulong, WorthRecord>(_coinAccounts.AllTimeBest); //records survive a new season
                 bool faces = _coinAccounts.CardFaceRepairDone; //a one-off fix, not part of a season
                 _coinAccounts = new CoinAccounts { AllTimeBest = best, CardFaceRepairDone = faces };
-                _wealthReadings.Clear(); //the new season's wealth starts fresh
             }
             await _fileService.UpdateContent(_fileName, Serialize());
             _ = Task.Run(async () =>

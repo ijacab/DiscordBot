@@ -17,8 +17,6 @@ namespace Tests
             var settings = new AppSettings { PrestigeDisabled = true };
             var coins = new CoinService(new LocalFileService(), settings);
             coins.GetAll().Accounts.Clear();
-            coins.GetAll().JackpotCap = double.PositiveInfinity;
-            coins.GetAll().JackpotBurned = 0;
             coins.GetAll().JackpotPool = 0;
             var account = new CoinAccount { UserId = 88, Name = "winner", NetWorth = cash };
             coins.GetAll().Accounts.Add(account);
@@ -49,7 +47,7 @@ namespace Tests
 
             await Play(bets, account, 10_000, 0);
 
-            Assert.Equal(0, coins.JackpotPool, 2); //75% of the loss would be 7,500: it's burned instead
+            Assert.Equal(0, coins.JackpotPool, 2); //25% of the loss would be 2,500: it's burned instead
             Assert.Equal(0, account.PrizeMoney, 2);
         }
 
@@ -61,7 +59,7 @@ namespace Tests
 
             await Play(bets, account, 20_000, 0);
 
-            Assert.Equal(7_500, coins.JackpotPool, 2); //75% of 20,000 is 15,000, half of it was the pool's own money
+            Assert.Equal(2_500, coins.JackpotPool, 2); //25% of 20,000 is 5,000, half of it was the pool's own money
             Assert.Equal(0, account.PrizeMoney, 2);
         }
 
@@ -70,7 +68,7 @@ namespace Tests
         {
             var (coins, bets, account) = Setup(10_000);
             await Play(bets, account, 1_000, 0);
-            Assert.Equal(750, coins.JackpotPool, 2);
+            Assert.Equal(250, coins.JackpotPool, 2);
         }
 
         [Fact]
@@ -150,7 +148,7 @@ namespace Tests
 
             await Play(bets, account, 10_000, 0); //all in, lost, and the jackpot is won on the same bet
 
-            Assert.Equal(7_500, coins.JackpotPool, 2); //the lost stake was clean money: 75% of it refills the emptied pool
+            Assert.Equal(2_500, coins.JackpotPool, 2); //the lost stake was clean money: 25% of it refills the emptied pool
             Assert.Equal(500_000, account.NetWorth, 2);
             Assert.Equal(500_000, account.PrizeMoney, 2); //the whole prize, and none of the clean stake, is tagged
             Assert.Contains("JACKPOT", bets.TakeJackpotWin(account.UserId));
@@ -162,7 +160,7 @@ namespace Tests
             var (coins, _, account) = Setup(10_000);
             account.PrizeMoney = 1_000_000; //they won it, then lost almost all of it to a crash, a raid...
 
-            coins.UpdateJackpotCap(a => a.NetWorth);
+            coins.ClampPrizeMoney(a => a.NetWorth);
 
             Assert.Equal(10_000, account.PrizeMoney, 2);
         }
