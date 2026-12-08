@@ -400,7 +400,7 @@ namespace DiscordBot.Managers
                 lines.Add($"`{i + 1,2}` {card.Line()}{rest}");
             }
             if (own)
-                lines.Add($"\n`.gang N` shows a card · `.train N` / `.train N max` · `.fuse common` ({GangRules.FuseCount} into one better) · `.scrap N into M` (XP) · `.raid @someone`");
+                lines.Add($"\n`.gang N` shows a card · `.train N` / `.train N max` · `.fuse common` ({GangRules.FuseCount} into one better) · `.scrap N into M` (XP) · `.trade @someone N for M` · `.raid @someone`");
             var s = account.Stats;
             lines.Add($"Raids won {s.RaidsWon} / lost {s.RaidsLost} · defences won {s.DefencesWon} / lost {s.DefencesLost}" + (account.RaidStreak >= 2 ? $" · 🔥 {account.RaidStreak} jobs in a row" : ""));
             return string.Join("\n", lines);
@@ -608,6 +608,11 @@ namespace DiscordBot.Managers
             if (action == "glitch")
             {
                 await GlitchVote(component, args);
+                return;
+            }
+            if (action == "tradeyes" || action == "tradeno" || action == "tradecancel")
+            {
+                await TradeComponent(component, action, args);
                 return;
             }
             if (action == "keep" || action == "stance")

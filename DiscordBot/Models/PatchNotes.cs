@@ -65,6 +65,7 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-12", "🔁 Card trading: `.trade @person 3 for 5` swaps your card #3 for their #5 when they press Accept. Add cash with `offer 10k` or `ask 10k` (20% tax into the jackpot)."),
             new PatchNote("2026-12-12", "💸 Selling stocks costs less: the sell tax is 1% (was 2%) and the buy/sell spread 0.5% (was 1%)."),
             new PatchNote("2026-12-12", "🎰 The jackpot has no cap any more, and 25% of every lost bet goes in (was 75%)."),
             new PatchNote("2026-12-12", "🚀 `.crash` no longer lets a late rocket frame cover your cash-out screen, so you see the win. 📈 `.stocks SYMBOL 5t` graphs the last 5 ticks."),

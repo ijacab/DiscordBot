@@ -28,6 +28,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CommandManager_Cards.cs    gangs: .gang (.card), .train, .fuse, .scrap and their buttons
     CommandManager_Challenges.cs  .daily (challenges) and paying finished ones every minute
     CommandManager_Hub.cs      .money (.m): the money hub, a summary with Invest / Casino / Gang / Me panels (hub buttons and the crash form)
+    CommandManager_CardTrades.cs  `.trade`: one for one card swaps with optional cash, and their Accept/Decline/Cancel buttons
     CommandManager_CardDrops.cs  card drops in the active chats (first to Claim gets it) and the Vault timer
     CommandManager_Attacks.cs  .attacks: recap of the latest attacks on you
     CommandManager_Suggest.cs  .sug/.suggest: master suggestions list
@@ -64,7 +65,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
       GameContext.cs             who acts and where (from a typed command or a button click)
       Card.cs CardDeck.cs DiceRoller.cs RouletteBet.cs
       Heist/HeistSession.cs    heist rules (pure): crew, rooms, depth, bag, caught/escaped, split or betray
-      Cards/                   BattlePerson (rarity + level, foil bonus = Power), GangRules (crew, fuse, scrap, battle cries), CardDrops (drop timing and claim rules), CardShop (price of buying a card), CardNamer, CardTraits (rarity/foil rolls), CardLevels (power, XP, training)
+      Cards/                   BattlePerson (rarity + level, foil bonus = Power), GangRules (crew, fuse, scrap, battle cries), CardDrops (drop timing and claim rules), CardShop (price of buying a card), CardTrade (swap and cash rules), CardNamer, CardTraits (rarity/foil rolls), CardLevels (power, XP, training)
   Services/
     SeasonArchive.cs           reads and writes the leaderboard_season<N>.json archives (worth, ranking, summaries)
     CoinService.cs             accounts, interest, leaderboard, top account
