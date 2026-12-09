@@ -102,7 +102,7 @@ namespace DiscordBot.Games.Models.Heist
         public double PunchDown { get; set; } = 1;
         /// <summary>The leader is taking revenge: the crew is stronger and the target's protection doesn't count.</summary>
         public bool IsRevenge { get; set; }
-        /// <summary>The bag can't pass this (a share of the target's worth), before the stakes scale it (<see cref="EffectiveBagCap"/>).</summary>
+        /// <summary>The bag can't pass this (a share of the target's worth). The stakes scale each room's loot instead (<see cref="LootOf"/>).</summary>
         public double BagCap { get; set; } = double.MaxValue;
         /// <summary>A heist on the Most Wanted player also takes this bounty from them if the crew gets away.</summary>
         public double Bounty { get; set; }
@@ -120,8 +120,14 @@ namespace DiscordBot.Games.Models.Heist
         /// <summary>How much of the <see cref="FullHaul"/> this crew can carry: their stakes added up as a share of the usual stake, at most 1 (always 1 in the Vault).</summary>
         public double StakeScale => IsVault || Stake <= 0 ? 1 : Math.Min(1, Members.Sum(StakeOf) / Stake);
 
-        /// <summary>The bag can't pass this: the whole <see cref="BagCap"/> in the Vault, otherwise the <see cref="FullHaul"/> scaled by the stakes.</summary>
-        public double EffectiveBagCap => IsVault ? BagCap : StakeScale >= 1 ? FullHaul : Math.Floor(FullHaul * StakeScale);
+        /// <summary>What clearing <paramref name="room"/> adds to the bag: its loot scaled by the stakes (<see cref="StakeScale"/>), so every dollar staked earns the same whatever the stake and a small stake can't fill the bag in one room.</summary>
+        public double LootOf(HeistRoom room) => StakeScale >= 1 ? room.Loot : Math.Floor(room.Loot * StakeScale);
+
+        /// <summary>The most this crew can carry out of all the rooms: <see cref="FullHaul"/> scaled by the stakes (for the dashboard).</summary>
+        public double ScaledHaul => IsVault || StakeScale >= 1 ? FullHaul : Math.Floor(FullHaul * StakeScale);
+
+        /// <summary>A stake as a multiple of the usual stake, in whole dollars (any fraction). One rounding rule for the stake menu and the checks.</summary>
+        public double StakeAt(double multiple) => Math.Floor(Stake * multiple + 1e-9);
 
         /// <summary>What <paramref name="member"/> stands to lose if the crew is caught.</summary>
         public double StakeOf(HeistMember member) => member.Stake > 0 ? member.Stake : Stake;
@@ -169,7 +175,7 @@ namespace DiscordBot.Games.Models.Heist
             if (result.Won)
             {
                 double before = Bag;
-                Bag = Math.Min(EffectiveBagCap, Bag + Rooms[room].Loot);
+                Bag = Math.Min(BagCap, Bag + LootOf(Rooms[room]));
                 result.Loot = Bag - before;
                 RoomsCleared++;
                 Stage = HeistStage.Deciding;

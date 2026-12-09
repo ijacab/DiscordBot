@@ -184,7 +184,7 @@ namespace DiscordBot.Services
         {
             if (!double.IsFinite(multiple) || multiple > RaidRules.MaxStakeMultiple + 1e-9)
                 throw new BadInputException($"You can stake up to {RaidRules.MaxStakeMultiple}x the job's usual stake ({Money(session.Stake * RaidRules.MaxStakeMultiple)}).");
-            double amount = Math.Floor(session.Stake * multiple + 1e-9);
+            double amount = session.StakeAt(multiple);
             if (amount < RaidRules.MinStake) throw new BadInputException($"The smallest stake is {Money(RaidRules.MinStake)}.");
             return amount;
         }
@@ -399,18 +399,20 @@ namespace DiscordBot.Services
                 {
                     //a real job gets the target watched by the cops and pays the Most Wanted bounty; robbing one cheap room doesn't, so a friend
                     //can't buy someone protection or wipe their bounty for next to nothing: half the rooms or more, and for an owner at least one
-                    //property (the stash rooms come first), for someone with no property every stash room, and the crew's stakes add up to the
-                    //usual stake (a smaller stake carries a smaller bag, and takes no bounty or protection with it)
+                    //property (the stash rooms come first), for someone with no property every stash room. A crew whose stakes fall short of the
+                    //usual stake carries a smaller bag (each room's loot is scaled) and gets the bounty and the protection scaled the same way,
+                    //so a job's gain per dollar staked and per hour of protection never depends on the stake
                     int stashRooms = session.Rooms.Count(r => r.Kind == "STASH");
-                    bool realJob = session.StakeScale >= 1 && (stashRooms == session.Rooms.Count
+                    bool realJob = stashRooms == session.Rooms.Count
                         ? session.RoomsCleared >= session.Rooms.Count
-                        : session.RoomsCleared * 2 >= session.Rooms.Count && session.RoomsCleared > stashRooms);
-                    var (taken, toDebt) = Take(target, Math.Min(session.Bag, session.EffectiveBagCap));
+                        : session.RoomsCleared * 2 >= session.Rooms.Count && session.RoomsCleared > stashRooms;
+                    double scale = session.StakeScale;
+                    var (taken, toDebt) = Take(target, Math.Min(session.Bag, session.BagCap));
                     result.Taken = taken;
                     result.ToDebt = toDebt;
                     if (realJob && session.Bounty > 0 && data.MostWantedUserId == target.UserId)
                     {
-                        var (bounty, bountyDebt) = Take(target, session.Bounty);
+                        var (bounty, bountyDebt) = Take(target, Math.Floor(session.Bounty * scale));
                         result.BountyTaken = bounty;
                         result.ToDebt += bountyDebt;
                         if (bounty > 0) data.MostWantedSinceUtcTicks = now.Ticks; //paid: it starts growing again from nothing
@@ -431,7 +433,7 @@ namespace DiscordBot.Services
                         DiscordBot.Models.Money.Credit(data, payee, amount);
                         payee.Stats.RaidMoneyWon += amount;
                     }
-                    if (result.Protected) target.HeistProtectedUntilUtcTicks = (now + RaidRules.PropertyProtection).Ticks;
+                    if (result.Protected) target.HeistProtectedUntilUtcTicks = (now + TimeSpan.FromTicks((long)(RaidRules.PropertyProtection.Ticks * scale))).Ticks;
                     if (total > 0)
                     {
                         target.Stats.DefencesLost++;

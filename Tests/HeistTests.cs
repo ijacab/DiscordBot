@@ -455,17 +455,17 @@ namespace Tests
             var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House, PropertyKind.Shack }, 0.0);
             var full = raids.PlanHeist(crew[0], target, Now);
             Assert.Equal(1, full.StakeScale);
-            Assert.Equal(full.FullHaul, full.EffectiveBagCap);
+            Assert.Equal(full.FullHaul, full.ScaledHaul);
 
             crew[0].Cards.ForEach(c => c.RestedUntilUtcTicks = 0);
             var half = raids.PlanHeist(crew[0], target, Now.AddHours(1), stakeMultiple: 0.5);
             Assert.Equal(0.5, half.StakeScale, 2);
-            Assert.Equal(Math.Floor(half.FullHaul * half.StakeScale), half.EffectiveBagCap);
+            Assert.Equal(Math.Floor(half.FullHaul * half.StakeScale), half.ScaledHaul);
             Assert.Equal(Math.Floor(half.Stake * 0.5), half.StakeOf(half.Members[0]));
 
             var big = raids.PlanHeist(crew[0], target, Now.AddHours(2), stakeMultiple: 5);
             Assert.Equal(1, big.StakeScale); //more than the usual stake carries no more than all of it
-            Assert.Equal(big.FullHaul, big.EffectiveBagCap);
+            Assert.Equal(big.FullHaul, big.ScaledHaul);
         }
 
         [Fact]
@@ -476,11 +476,11 @@ namespace Tests
             Assert.Equal(0.5, s.StakeScale, 2);
             raids.JoinHeist(s, crew[1], target, Now); //the usual stake on top of half of it
             Assert.Equal(1, s.StakeScale);
-            Assert.Equal(s.FullHaul, s.EffectiveBagCap);
+            Assert.Equal(s.FullHaul, s.ScaledHaul);
         }
 
         [Fact]
-        public void AHalfStakeHeist_TakesHalfTheHaul_NoProtectionNoBounty_AndMoneyIsConserved()
+        public void AHalfStakeHeist_TakesHalfTheHaul_HalfTheBountyAndHalfTheProtection_AndMoneyIsConserved()
         {
             var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House, PropertyKind.Shack }, 0.0);
             crew[0].NetWorth = 10_000_000;
@@ -494,11 +494,42 @@ namespace Tests
             var settled = raids.SettleHeist(s, crew, target, Now);
 
             Assert.True(settled.Taken > 0);
-            Assert.True(settled.Taken <= Math.Floor(s.FullHaul * 0.5));
-            Assert.Equal(0, settled.BountyTaken);
-            Assert.False(settled.Protected);
-            Assert.Equal(0, target.HeistProtectedUntilUtcTicks);
+            Assert.True(settled.Taken <= Math.Floor(s.FullHaul * 0.5) + 1);
+            Assert.Equal(Math.Floor(s.Bounty * 0.5), settled.BountyTaken, 0);
+            Assert.True(settled.Protected);
+            double protectedTicks = target.HeistProtectedUntilUtcTicks - Now.Ticks;
+            Assert.InRange(protectedTicks, RaidRules.PropertyProtection.Ticks * 0.45, RaidRules.PropertyProtection.Ticks * 0.55); //about half the usual protection
             Assert.Equal(before, Total(coins), 2);
+        }
+
+        [Fact]
+        public void EveryDollarStaked_EarnsTheSameAfterTheFirstRoom_WhateverTheStake()
+        {
+            double Ratio(double multiple)
+            {
+                var s = new HeistSession { TargetId = 99, TargetName = "t", Stake = 50 };
+                s.Members.Add(new HeistMember { UserId = 1, Name = "m", Power = 1e9, Stake = 50 * multiple });
+                for (int i = 0; i < 5; i++) s.Rooms.Add(new HeistRoom { Label = "r", Kind = "HOUSE", Security = 1, Loot = 100 });
+                s.Enter(() => 0.0);
+                return s.Bag / s.StakeOf(s.Members[0]);
+            }
+            Assert.Equal(Ratio(1), Ratio(0.5), 1);
+            Assert.Equal(Ratio(1), Ratio(0.2), 1);
+            Assert.Equal(2, Ratio(1), 6); //a usual stake is half a room's loot
+        }
+
+        [Fact]
+        public void AStakeADollarShort_ProtectsAlmostAsLong_AsAFullOne()
+        {
+            var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House, PropertyKind.Shack }, 0.0);
+            crew[0].NetWorth = 10_000_000;
+            double usual = raids.PlanHeist(crew[0], target, Now).Stake; //just planning, to read the usual stake
+            var near = raids.PlanHeist(crew[0], target, Now, stakeAmount: usual - 1);
+            BreakInAndClearAll(raids, near, crew, target, Now);
+            var settled = raids.SettleHeist(near, crew, target, Now);
+            Assert.True(settled.Protected);
+            double hours = (target.HeistProtectedUntilUtcTicks - Now.Ticks) / (double)TimeSpan.TicksPerHour;
+            Assert.True(hours > RaidRules.PropertyProtection.TotalHours * 0.9, $"protected {hours:0.0} h");
         }
 
         [Fact]

@@ -67,7 +67,7 @@ namespace DiscordBot.Models
         {
             new PatchNote("2026-12-12", "🎁 You can give a card away: `.trade @person 3` (leave out the `for 5`). They press Accept and need room in their gang. Add `ask 10k` to sell it."),
             new PatchNote("2026-12-12", "🔁 Card trading: `.trade @person 3 for 5` swaps your card #3 for their #5 when they press Accept. Add cash with `offer 10k` or `ask 10k` (20% tax into the jackpot)."),
-            new PatchNote("2026-12-12", "🕵️ Heists have no minimum stake: put up any amount from $1 (menu, or `.raid @person 0.5x`). The crew's stakes set how big a bag you can carry: the usual stake or more carries it all."),
+            new PatchNote("2026-12-12", "🕵️ Heists have no minimum stake: put up any amount from $1 (menu, or `.raid @person 0.5x`). The crew's stakes scale every room's loot: the usual stake or more pays in full."),
             new PatchNote("2026-12-12", "🔫 You can now raid anyone: everyone has two stash rooms of cash and stocks (2% of their worth each). Property adds rooms (7 hours of profit) and a bigger bag (up to 20% of worth, 8% with none)."),
             new PatchNote("2026-12-12", "💸 Selling stocks costs less: the sell tax is 1% (was 2%) and the buy/sell spread 0.5% (was 1%)."),
             new PatchNote("2026-12-12", "🎰 The jackpot has no cap any more, and 25% of every lost bet goes in (was 75%)."),

@@ -57,11 +57,11 @@ namespace DiscordBot.Games
             {
             lines.Add($"**{s.TargetName}**: {s.Rooms.Count} room{(s.Rooms.Count == 1 ? "" : "s")} to rob · gang {s.DefenderPower:0}" +
                 (s.PunchDown > 1 ? $" · {RaidService.Pct(s.PunchDown - 1)} harder (the crew is richer)" : "") +
-                (s.Bounty > 0 ? $" · 🎯 Most Wanted: **{M(s.Bounty)}** bounty on top if you rob half their rooms or more" : ""));
+                (s.Bounty > 0 ? $" · 🎯 Most Wanted: **{M(s.Bounty)}** bounty on top (scaled by your stakes) if you rob half their rooms or more" : ""));
             lines.Add($"Rooms: " + string.Join(" → ", s.Rooms.Select((r, i) => $"{i + 1}. {r.Label} +{M(r.Loot)}")));
             lines.Add($"The usual stake is **{M(s.Stake)}**, paid to {s.TargetName} if you're caught (what you can't cover goes on your debt), but there's no minimum: stake any amount from {M(RaidRules.MinStake)} up to {RaidRules.MaxStakeMultiple}x. " +
-                $"The crew's stakes set how much of the haul you can carry: **{Pct(s.StakeScale)}** of it now, so the bag holds up to **{M(s.EffectiveBagCap)}** (of {M(s.FullHaul)}). " +
-                (s.StakeScale >= 1 ? "" : "A full haul, and the cops' attention (protection, the Most Wanted bounty), takes stakes that add up to the usual one. ") +
+                $"The crew's stakes set how much of the haul you can carry: **{Pct(s.StakeScale)}** of it now, so the bag holds up to **{M(s.ScaledHaul)}** (of {M(s.FullHaul)}). " +
+                (s.StakeScale >= 1 ? "" : "Every room's loot, the Most Wanted bounty and the target's protection afterwards are scaled the same way; stakes that add up to the usual one carry it all. ") +
                 (s.Solo ? "" : "The bag is shared by stake, so a bigger stake is a bigger cut once others are in (and a bigger loss if caught)."));
             if (!s.Solo && s.Members.Count > 1 && s.Members.Any(m => Math.Abs(s.StakeMultiple(m) - 1) > 0.01))
             {
@@ -96,14 +96,14 @@ namespace DiscordBot.Games
                           $"Room 1 is a **{Pct(s.ChanceFor(0))}** chance with this crew. A room's security goes up {HeistSession.DepthStep:0%} for every room deeper, and the loot gets bigger.");
                     break;
                 case HeistStage.Deciding:
-                    double next = Math.Max(0, Math.Min(s.BagCap, s.Bag + s.Rooms[s.RoomsCleared].Loot) - s.Bag);
+                    double next = Math.Max(0, Math.Min(s.BagCap, s.Bag + s.LootOf(s.Rooms[s.RoomsCleared])) - s.Bag);
                     lines.Add($"👑 {s.LeaderName}: **grab the bag and run**, or **go deeper** into room {s.RoomsCleared + 1} of {s.Rooms.Count} " +
                         $"(**{Pct(s.NextChance)}** for +{M(next)}, caught means the whole bag is dropped)" +
                         (next < 1 ? ". ⚠️ The bag is full: going deeper can only lose it" : "") + $". Grabs by itself in {Wait(timeLeft)}.");
                     break;
                 case HeistStage.Getaway:
                     int chose = s.Members.Count(m => m.Betrays.HasValue);
-                    lines.Add($"🚐 Out with **{M(s.Bag)}**{(s.Bounty > 0 ? $" (+ the {M(s.Bounty)} bounty if they're still Most Wanted and you robbed half their rooms or more)" : "")}. Each of you chooses in private: **🤝 split** or **🔪 betray**. " +
+                    lines.Add($"🚐 Out with **{M(s.Bag)}**{(s.Bounty > 0 ? $" (+ the {M(Math.Floor(s.Bounty * s.StakeScale))} bounty, scaled by your stakes, if they're still Most Wanted and you robbed half their rooms or more)" : "")}. Each of you chooses in private: **🤝 split** or **🔪 betray**. " +
                         $"Nobody betrays: {(s.IsVault ? "even shares" : "shared by stake")}. One betrays: they take it all. Two or more: you fight and drop it. " +
                         $"{chose}/{s.Members.Count} chosen · {Wait(timeLeft)} left (no choice = split).");
                     break;
@@ -168,7 +168,7 @@ namespace DiscordBot.Games
                         var stakes = new SelectMenuBuilder().WithCustomId(Id("stake", s)).WithPlaceholder("Your stake… (any amount: more carries more, and a bigger cut)");
                         foreach (double k in StakeChoices)
                         {
-                            double amount = Math.Floor(s.Stake * k);
+                            double amount = s.StakeAt(k);
                             if (amount < RaidRules.MinStake) continue;
                             stakes.AddOption($"{(k == 1 ? "1x (usual)" : k < 1 ? $"{k:P0}" : $"{k:0}x")} · {M(amount)}", k.ToString(System.Globalization.CultureInfo.InvariantCulture),
                                 k == 1 ? "The usual stake: a full haul on your own" : k < 1 ? "A smaller stake: a smaller bag" : $"{k:0} times the usual stake: a bigger cut");
