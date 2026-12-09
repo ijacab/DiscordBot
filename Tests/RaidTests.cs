@@ -108,6 +108,17 @@ namespace Tests
         }
 
         [Fact]
+        public void Stashes_AreAShareOfWorth_AndTheBagCapsArePropertyFriendly()
+        {
+            Assert.Equal(2_000, RaidRules.StashLoot(100_000));
+            Assert.Equal(0, RaidRules.StashLoot(-5));
+            Assert.True(RaidRules.StashSecurity < PropertyCatalog.Types.Min(t => t.Security)); //easier than any property
+            Assert.True(RaidRules.StashMaxLootShare < RaidRules.MaxLootShare); //property is the juicier target
+            Assert.True(RaidRules.StashRoomsNoProperty * RaidRules.StashShare <= RaidRules.StashMaxLootShare);
+            Assert.Equal(7, RaidRules.LootHours);
+        }
+
+        [Fact]
         public void EveryKind_StillBeatsABond_EvenRobbedAsOftenAsPossible()
         {
             //the worst case: one loot every protection window, every raid getting through and no failed stakes coming back

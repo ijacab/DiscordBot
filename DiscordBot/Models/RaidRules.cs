@@ -11,16 +11,18 @@ namespace DiscordBot.Models
         public ulong UserId { get; set; }
         public string Name { get; set; }
         public long ExpiresUtcTicks { get; set; }
-        /// <summary>Half of what they took (their stake share of it): a revenge heist on someone with no property robs their stash of up to twice this.</summary>
+        /// <summary>Half of what they took (their stake share of it). Only kept for old saves: revenge on someone with no property uses the normal stash rooms.</summary>
         public double Stake { get; set; }
     }
 
     /// <summary>
     /// The numbers behind heists (`.raid`, <see cref="Services.RaidService"/>, <see cref="Games.Models.Heist.HeistSession"/>). A crew (each
-    /// member's best rested cards) robs a player's properties room by room. Each room's chance comes from the crew's total power against the
-    /// property's security plus the target's best cards (more when the crew's richest member is richer than the target). A room's loot is a few hours of
-    /// that property's profit, so property earns less only as much as it gets robbed, and stocks and cash can't be robbed at all. Every member
-    /// stakes half a room's loot: the stakes go to the target if the crew is caught.
+    /// member's best rested cards) robs a player room by room. The rooms are a stash of cash and stocks plus the target's properties (at most
+    /// five in all) or, with no property, two stash rooms. Each room's chance comes from the crew's total power against the room's security
+    /// plus the target's best cards (more when the crew's richest member is richer than the target). A property room's loot is
+    /// <see cref="LootHours"/> of that property's profit and the bag can hold <see cref="MaxLootShare"/> of the owner's worth; a stash room is
+    /// <see cref="StashShare"/> of the target's worth (two of them with no property, a bag of at most <see cref="StashMaxLootShare"/>), so property is
+    /// the juicier target but nobody is out of reach. Every member stakes half a room's loot: the stakes go to the target if the crew is caught.
     /// </summary>
     public static class RaidRules
     {
@@ -36,13 +38,22 @@ namespace DiscordBot.Models
         public const double MaxPunchDown = 1.0;
 
         /// <summary>Each room a crew gets through takes this many hours of that property's profit (rent or takings after the agency and upkeep).</summary>
-        public const double LootHours = 6;
+        public const double LootHours = 7;
         /// <summary>Each member puts up this share of an average room's loot as a stake, which the owner keeps if the crew is caught.</summary>
         public const double StakeShare = 0.5;
         /// <summary>A heist member can raise their own stake up to this many times the heist's stake, for a bigger cut of the bag (shared by stake).</summary>
         public const int MaxStakeMultiple = 5;
         /// <summary>A heist's bag never holds more than this share of the target's worth.</summary>
         public const double MaxLootShare = 0.20;
+
+        /// <summary>One stash room (cash and stocks) holds this share of the target's total worth.</summary>
+        public const double StashShare = 0.02;
+        /// <summary>A stash room's security: weaker than any property (a Food truck is 20, a House 60), so it's easy but small. The target's best cards still add to it.</summary>
+        public const double StashSecurity = 15;
+        /// <summary>How many stash rooms a target with no property has (a cash stash and a stock account). A property owner has one.</summary>
+        public const int StashRoomsNoProperty = 2;
+        /// <summary>The most a heist on someone with no property can hold, as a share of their worth (<see cref="MaxLootShare"/> when they own some). Two stash rooms hold half of it; it is the safety limit if their worth falls after planning.</summary>
+        public const double StashMaxLootShare = 0.08;
 
         /// <summary>Heists a player can lead or join an hour.</summary>
         public const int RaidsPerHour = 3;
@@ -117,6 +128,9 @@ namespace DiscordBot.Models
         /// <summary>What robbing this property takes: <see cref="LootHours"/> of its profit at today's prices, at most a fifth of the owner's worth.</summary>
         public static double Loot(PropertyKind kind, double index, double targetWorth) =>
             Math.Floor(Math.Max(0, Math.Min(PropertyCatalog.ProfitPerHour(kind, index) * LootHours, Math.Max(0, targetWorth) * MaxLootShare)));
+
+        /// <summary>What one stash room holds: <see cref="StashShare"/> of the target's total worth.</summary>
+        public static double StashLoot(double targetWorth) => Math.Floor(Math.Max(0, targetWorth) * StashShare);
 
         /// <summary>The stake for a heist whose rooms average this much loot: half of it, at least $1.</summary>
         public static double Stake(double loot) => Math.Max(1, Math.Ceiling(loot * StakeShare));

@@ -129,9 +129,9 @@ namespace DiscordBot.Managers
                 lines.Add("🔥 **Revenge ready on:** " + string.Join(", ", account.RevengeTokens.Select(r => $"{r.Name} ({RaidService.Wait(new DateTime(r.ExpiresUtcTicks) - now)} left)")));
             if (account.HeistProtectedUntilUtcTicks > now.Ticks)
                 lines.Add($"🚓 The cops are watching your place for {RaidService.Wait(new DateTime(account.HeistProtectedUntilUtcTicks) - now)} after a robbery.");
-            lines.Add($"\n`.raid @person` plans a heist on their properties. Anyone can join the crew (up to {Games.Models.Heist.HeistSession.MaxCrew}); each room you get through adds its loot " +
+            lines.Add($"\n`.raid @person` plans a heist on anyone: the rooms are their properties (they pay the most, and the bag can hold up to {RaidRules.MaxLootShare:0%} of their worth) and a stash of cash and stocks ({RaidRules.StashShare:0%} of their worth a room, two of them if they own no property). Anyone can join the crew (up to {Games.Models.Heist.HeistSession.MaxCrew}); each room you get through adds its loot " +
                 $"to the bag, and every room deeper is harder. Grab the bag and run, or push your luck. Caught: you lose your stakes. Got away: you each choose in private to split or betray. " +
-                "Stocks and cash can't be robbed. `.gang` for your cards.");
+                "`.gang` for your cards.");
             return string.Join("\n", lines);
         }
 
