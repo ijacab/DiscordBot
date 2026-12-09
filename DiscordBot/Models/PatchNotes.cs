@@ -67,7 +67,7 @@ namespace DiscordBot.Models
         {
             new PatchNote("2026-12-12", "🎁 You can give a card away: `.trade @person 3` (leave out the `for 5`). They press Accept and need room in their gang. Add `ask 10k` to sell it."),
             new PatchNote("2026-12-12", "🔁 Card trading: `.trade @person 3 for 5` swaps your card #3 for their #5 when they press Accept. Add cash with `offer 10k` or `ask 10k` (20% tax into the jackpot)."),
-            new PatchNote("2026-12-12", "🔫 You can now raid anyone: with no property they have two stash rooms of cash and stocks, 2% of their worth each. Property rooms pay more (7 hours of profit, bag up to 20% of worth)."),
+            new PatchNote("2026-12-12", "🔫 You can now raid anyone: everyone has two stash rooms of cash and stocks (2% of their worth each). Property adds rooms (7 hours of profit) and a bigger bag (up to 20% of worth, 8% with none)."),
             new PatchNote("2026-12-12", "💸 Selling stocks costs less: the sell tax is 1% (was 2%) and the buy/sell spread 0.5% (was 1%)."),
             new PatchNote("2026-12-12", "🎰 The jackpot has no cap any more, and 25% of every lost bet goes in (was 75%)."),
             new PatchNote("2026-12-12", "🚀 `.crash` no longer lets a late rocket frame cover your cash-out screen, so you see the win. 📈 `.stocks SYMBOL 5t` graphs the last 5 ticks."),

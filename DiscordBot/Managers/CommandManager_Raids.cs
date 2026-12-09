@@ -59,7 +59,7 @@ namespace DiscordBot.Managers
 
         /// <summary>The old `.guards`: hiring guards was removed.</summary>
         private Task Guards(DiscordSocketClient client, SocketMessage message, List<string> args) =>
-            message.Channel.SendMessageAsync("Guards are gone. Your property's security and your best cards defend it.");
+            message.Channel.SendMessageAsync("Guards are gone. Your best cards and your property's security defend you.");
 
         /// <summary>
         /// The stake in `.raid @person 3x` (a multiple of the job's stake, 1 to <see cref="RaidRules.MaxStakeMultiple"/>) or `.raid @person 5000`
@@ -129,7 +129,7 @@ namespace DiscordBot.Managers
                 lines.Add("🔥 **Revenge ready on:** " + string.Join(", ", account.RevengeTokens.Select(r => $"{r.Name} ({RaidService.Wait(new DateTime(r.ExpiresUtcTicks) - now)} left)")));
             if (account.HeistProtectedUntilUtcTicks > now.Ticks)
                 lines.Add($"🚓 The cops are watching your place for {RaidService.Wait(new DateTime(account.HeistProtectedUntilUtcTicks) - now)} after a robbery.");
-            lines.Add($"\n`.raid @person` plans a heist on anyone: the rooms are their properties (they pay the most, and the bag can hold up to {RaidRules.MaxLootShare:0%} of their worth) and a stash of cash and stocks ({RaidRules.StashShare:0%} of their worth a room, two of them if they own no property). Anyone can join the crew (up to {Games.Models.Heist.HeistSession.MaxCrew}); each room you get through adds its loot " +
+            lines.Add($"\n`.raid @person` plans a heist on anyone: every player has two stash rooms of cash and stocks ({RaidRules.StashShare:0%} of their worth each, easy to crack), and their properties are extra rooms ({RaidRules.LootHours:0} hours of profit each) that also let the bag hold up to {RaidRules.MaxLootShare:0%} of their worth ({RaidRules.StashMaxLootShare:0%} with no property). Anyone can join the crew (up to {Games.Models.Heist.HeistSession.MaxCrew}); each room you get through adds its loot " +
                 $"to the bag, and every room deeper is harder. Grab the bag and run, or push your luck. Caught: you lose your stakes. Got away: you each choose in private to split or betray. " +
                 "`.gang` for your cards.");
             return string.Join("\n", lines);

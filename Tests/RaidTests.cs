@@ -114,7 +114,7 @@ namespace Tests
             Assert.Equal(0, RaidRules.StashLoot(-5));
             Assert.True(RaidRules.StashSecurity < PropertyCatalog.Types.Min(t => t.Security)); //easier than any property
             Assert.True(RaidRules.StashMaxLootShare < RaidRules.MaxLootShare); //property is the juicier target
-            Assert.True(RaidRules.StashRoomsNoProperty * RaidRules.StashShare <= RaidRules.StashMaxLootShare);
+            Assert.True(RaidRules.StashRooms * RaidRules.StashShare <= RaidRules.StashMaxLootShare);
             Assert.Equal(7, RaidRules.LootHours);
         }
 

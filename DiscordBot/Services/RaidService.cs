@@ -102,10 +102,10 @@ namespace DiscordBot.Services
         }
 
         /// <summary>
-        /// Plans a heist by <paramref name="leader"/> on <paramref name="target"/>: a stash room (cash and stocks, a share of their worth)
-        /// and their properties as rooms (at most <see cref="HeistSession.MaxRooms"/> in all, picked at random and cheapest first, so the
-        /// best loot is deepest in), the stake, the defence and any Most Wanted bounty. Someone with no property has
-        /// <see cref="RaidRules.StashRoomsNoProperty"/> stash rooms and a smaller bag cap. Throws when it can't happen.
+        /// Plans a heist by <paramref name="leader"/> on <paramref name="target"/>: <see cref="RaidRules.StashRooms"/> stash rooms (cash and
+        /// stocks, a share of their worth each) and then their properties as extra rooms (at most <see cref="HeistSession.MaxRooms"/> in all, picked at
+        /// random and cheapest first, so the best loot is deepest in), the stake, the defence and any Most Wanted bounty. Someone with no property has a
+        /// smaller bag cap, and a revenge job on a raider with no property can take at most twice the token's stake. Throws when it can't happen.
         /// </summary>
         /// <param name="stakeMultiple">The leader's stake as a multiple of the job's (<see cref="SetStake"/>).</param>
         /// <param name="stakeAmount">Or the leader's stake as an amount (above 0), turned into a multiple by <see cref="MultipleFor"/>.</param>
@@ -131,18 +131,13 @@ namespace DiscordBot.Services
 
                 double index = _coinService.GetAll().PropertyIndex;
                 double stash = RaidRules.StashLoot(targetWorth);
-                if (target.Properties.Count == 0)
+                //everyone has the stash rooms first (the easiest ones): a cash stash and a stock account, a small share of their worth each
+                for (int i = 0; i < RaidRules.StashRooms; i++)
+                    session.Rooms.Add(new HeistRoom { Label = i == 0 ? "💰 cash stash" : "📈 stock account", Kind = "STASH", Security = RaidRules.StashSecurity, Loot = stash });
+                if (target.Properties.Count > 0)
                 {
-                    //no property: a cash stash and a stock account, a small share of their worth each
-                    session.Rooms.Add(new HeistRoom { Label = "💰 cash stash", Kind = "STASH", Security = RaidRules.StashSecurity, Loot = stash });
-                    for (int i = 1; i < RaidRules.StashRoomsNoProperty; i++)
-                        session.Rooms.Add(new HeistRoom { Label = "📈 stock account", Kind = "STASH", Security = RaidRules.StashSecurity, Loot = stash });
-                }
-                else
-                {
-                    //an owner has one stash room first (the easiest and smallest), then their properties, so the best loot is deepest
-                    session.Rooms.Add(new HeistRoom { Label = "💰 cash stash", Kind = "STASH", Security = RaidRules.StashSecurity, Loot = stash });
-                    foreach (var place in target.Properties.OrderBy(_ => _random.Next()).Take(HeistSession.MaxRooms - 1)
+                    //an owner's properties come on top as extra rooms, cheapest first so the best loot is deepest
+                    foreach (var place in target.Properties.OrderBy(_ => _random.Next()).Take(HeistSession.MaxRooms - RaidRules.StashRooms)
                         .Select(p => p.Kind).OrderBy(k => PropertyCatalog.ProfitPerHour(k, index)))
                     {
                         session.Rooms.Add(new HeistRoom
@@ -154,6 +149,8 @@ namespace DiscordBot.Services
                         });
                     }
                 }
+                if (revenge && target.Properties.Count == 0)
+                    session.BagCap = Math.Min(session.BagCap, Math.Floor(token.Stake / RaidRules.StakeShare)); //hit back for about what they took, no more
                 double averageLoot = session.Rooms.Count == 0 ? 0 : session.Rooms.Average(r => r.Loot);
                 session.Stake = RaidRules.Stake(Math.Min(averageLoot, session.BagCap));
 
@@ -330,7 +327,7 @@ namespace DiscordBot.Services
         /// Moves the money once a heist is done. Caught: every member pays the stake in full (<see cref="PayStake"/>), and the target gets the
         /// part their assets back. Got away: the bag (and the Most Wanted bounty, after a real job on the Most Wanted) is taken from the target
         /// (cash, then only as much debt as their assets back) and paid by the shares (<see cref="HeistSession.Shares"/>) to members still here;
-        /// a real job (half the rooms or more) protects the target for <see cref="RaidRules.PropertyProtection"/>, and the target gets a revenge
+        /// a real job (see <c>realJob</c> in <see cref="SettleHeist"/>) protects the target for <see cref="RaidRules.PropertyProtection"/>, and the target gets a revenge
         /// token on each member who was paid. A fight over the bag, or a target with nothing to take, moves nothing. Also stats, streaks, XP and the attack log.
         /// </summary>
         public HeistSettlement SettleHeist(HeistSession session, IReadOnlyList<CoinAccount> members, CoinAccount target, DateTime now)
@@ -380,9 +377,13 @@ namespace DiscordBot.Services
                 var payees = session.Shares().Where(p => p.Value > 0 && members.Any(a => a.UserId == p.Key)).ToList();
                 if (session.GotAway && payees.Count > 0)
                 {
-                    //a real job (half the rooms or more) gets the target watched by the cops and pays the Most Wanted bounty; robbing one cheap
-                    //room doesn't, so a friend can't buy someone protection or wipe their bounty for next to nothing
-                    bool realJob = session.RoomsCleared * 2 >= session.Rooms.Count;
+                    //a real job gets the target watched by the cops and pays the Most Wanted bounty; robbing one cheap room doesn't, so a friend
+                    //can't buy someone protection or wipe their bounty for next to nothing: half the rooms or more, and for an owner at least one
+                    //property (the stash rooms come first), for someone with no property every stash room
+                    int stashRooms = session.Rooms.Count(r => r.Kind == "STASH");
+                    bool realJob = stashRooms == session.Rooms.Count
+                        ? session.RoomsCleared >= session.Rooms.Count
+                        : session.RoomsCleared * 2 >= session.Rooms.Count && session.RoomsCleared > stashRooms;
                     var (taken, toDebt) = Take(target, Math.Min(session.Bag, session.BagCap));
                     result.Taken = taken;
                     result.ToDebt = toDebt;

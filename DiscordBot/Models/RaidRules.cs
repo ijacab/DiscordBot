@@ -11,18 +11,17 @@ namespace DiscordBot.Models
         public ulong UserId { get; set; }
         public string Name { get; set; }
         public long ExpiresUtcTicks { get; set; }
-        /// <summary>Half of what they took (their stake share of it). Only kept for old saves: revenge on someone with no property uses the normal stash rooms.</summary>
+        /// <summary>Half of what they took (their stake share of it): a revenge heist on someone with no property can take at most twice this.</summary>
         public double Stake { get; set; }
     }
 
     /// <summary>
     /// The numbers behind heists (`.raid`, <see cref="Services.RaidService"/>, <see cref="Games.Models.Heist.HeistSession"/>). A crew (each
-    /// member's best rested cards) robs a player room by room. The rooms are a stash of cash and stocks plus the target's properties (at most
-    /// five in all) or, with no property, two stash rooms. Each room's chance comes from the crew's total power against the room's security
+    /// member's best rested cards) robs a player room by room. Every target has two stash rooms (cash and stocks) and owners add their properties as extra rooms (five rooms at most). Each room's chance comes from the crew's total power against the room's security
     /// plus the target's best cards (more when the crew's richest member is richer than the target). A property room's loot is
     /// <see cref="LootHours"/> of that property's profit and the bag can hold <see cref="MaxLootShare"/> of the owner's worth; a stash room is
-    /// <see cref="StashShare"/> of the target's worth (two of them with no property, a bag of at most <see cref="StashMaxLootShare"/>), so property is
-    /// the juicier target but nobody is out of reach. Every member stakes half a room's loot: the stakes go to the target if the crew is caught.
+    /// <see cref="StashShare"/> of the target's worth. With no property a bag holds at most <see cref="StashMaxLootShare"/>, so property adds rooms and
+    /// a bigger bag, which makes it the juicier target, but nobody is out of reach and owning a house never makes you safer. Every member stakes half a room's loot: the stakes go to the target if the crew is caught.
     /// </summary>
     public static class RaidRules
     {
@@ -50,8 +49,8 @@ namespace DiscordBot.Models
         public const double StashShare = 0.02;
         /// <summary>A stash room's security: weaker than any property (a Food truck is 20, a House 60), so it's easy but small. The target's best cards still add to it.</summary>
         public const double StashSecurity = 15;
-        /// <summary>How many stash rooms a target with no property has (a cash stash and a stock account). A property owner has one.</summary>
-        public const int StashRoomsNoProperty = 2;
+        /// <summary>How many stash rooms every target has (a cash stash and a stock account). A property owner has these too, plus properties as extra rooms, so owning property never makes you safer.</summary>
+        public const int StashRooms = 2;
         /// <summary>The most a heist on someone with no property can hold, as a share of their worth (<see cref="MaxLootShare"/> when they own some). Two stash rooms hold half of it; it is the safety limit if their worth falls after planning.</summary>
         public const double StashMaxLootShare = 0.08;
 
