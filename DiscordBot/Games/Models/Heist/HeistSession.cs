@@ -93,7 +93,8 @@ namespace DiscordBot.Games.Models.Heist
         public List<HeistMember> Members { get; } = new List<HeistMember>();
         public List<HeistRoom> Rooms { get; } = new List<HeistRoom>();
         public List<HeistRoll> Rolls { get; } = new List<HeistRoll>();
-        /// <summary>What each member puts up, paid to the target if the crew is caught.</summary>
+        /// <summary>The job's usual stake (<see cref="RaidRules.Stake"/>). Nobody has to put up this much: a member's own stake is <see cref="StakeOf"/>, and
+        /// the crew's stakes together against this one set how much of the haul they can carry (<see cref="StakeScale"/>).</summary>
         public double Stake { get; set; }
         /// <summary>The target's best cards' power, which every room adds to its security.</summary>
         public double DefenderPower { get; set; }
@@ -101,7 +102,7 @@ namespace DiscordBot.Games.Models.Heist
         public double PunchDown { get; set; } = 1;
         /// <summary>The leader is taking revenge: the crew is stronger and the target's protection doesn't count.</summary>
         public bool IsRevenge { get; set; }
-        /// <summary>The bag can't pass this (a share of the target's worth).</summary>
+        /// <summary>The bag can't pass this (a share of the target's worth), before the stakes scale it (<see cref="EffectiveBagCap"/>).</summary>
         public double BagCap { get; set; } = double.MaxValue;
         /// <summary>A heist on the Most Wanted player also takes this bounty from them if the crew gets away.</summary>
         public double Bounty { get; set; }
@@ -113,11 +114,20 @@ namespace DiscordBot.Games.Models.Heist
         public int Capacity { get; set; } = MaxCrew;
         public const int VaultCrew = 10;
 
+        /// <summary>The most the rooms can hold for this crew: their loot, up to the target's cap, whatever the stakes.</summary>
+        public double FullHaul => Math.Min(BagCap, Rooms.Sum(r => r.Loot));
+
+        /// <summary>How much of the <see cref="FullHaul"/> this crew can carry: their stakes added up as a share of the usual stake, at most 1 (always 1 in the Vault).</summary>
+        public double StakeScale => IsVault || Stake <= 0 ? 1 : Math.Min(1, Members.Sum(StakeOf) / Stake);
+
+        /// <summary>The bag can't pass this: the whole <see cref="BagCap"/> in the Vault, otherwise the <see cref="FullHaul"/> scaled by the stakes.</summary>
+        public double EffectiveBagCap => IsVault ? BagCap : StakeScale >= 1 ? FullHaul : Math.Floor(FullHaul * StakeScale);
+
         /// <summary>What <paramref name="member"/> stands to lose if the crew is caught.</summary>
         public double StakeOf(HeistMember member) => member.Stake > 0 ? member.Stake : Stake;
 
-        /// <summary>How many times the heist's stake this member put up (1 to <see cref="RaidRules.MaxStakeMultiple"/>).</summary>
-        public int StakeMultiple(HeistMember member) => Stake <= 0 ? 1 : Math.Max(1, (int)Math.Round(StakeOf(member) / Stake));
+        /// <summary>This member's stake as a multiple of the usual stake (0.25 for a quarter of it, up to <see cref="RaidRules.MaxStakeMultiple"/>).</summary>
+        public double StakeMultiple(HeistMember member) => Stake <= 0 ? 1 : StakeOf(member) / Stake;
 
         public HeistStage Stage { get; set; } = HeistStage.Planning;
         public HeistEnd End { get; set; } = HeistEnd.None;
@@ -159,7 +169,7 @@ namespace DiscordBot.Games.Models.Heist
             if (result.Won)
             {
                 double before = Bag;
-                Bag = Math.Min(BagCap, Bag + Rooms[room].Loot);
+                Bag = Math.Min(EffectiveBagCap, Bag + Rooms[room].Loot);
                 result.Loot = Bag - before;
                 RoomsCleared++;
                 Stage = HeistStage.Deciding;

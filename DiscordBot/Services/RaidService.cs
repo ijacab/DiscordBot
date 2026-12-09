@@ -54,8 +54,9 @@ namespace DiscordBot.Services
                 return $"You hit {target.Name} recently. Leave them alone for {Wait(new DateTime(last, DateTimeKind.Utc) + RaidRules.PairCooldown - now)}.";
             if (!revenge && target.HeistProtectedUntilUtcTicks > now.Ticks)
                 return $"The cops are watching {target.Name} after the last robbery. Try again in {Wait(new DateTime(target.HeistProtectedUntilUtcTicks, DateTimeKind.Utc) - now)}.";
-            if (member.NetWorth < stake)
-                return $"This job needs a {Money(stake)} stake in cash (lost to {target.Name} if you're caught), and you have {Money(Math.Max(0, member.NetWorth))}.";
+            double needed = Math.Max(RaidRules.MinStake, stake);
+            if (member.NetWorth < needed)
+                return $"Your stake is {Money(needed)} in cash (lost to {target.Name} if you're caught), and you have {Money(Math.Max(0, member.NetWorth))}. There's no minimum, but you need at least {Money(RaidRules.MinStake)}.";
             return null;
         }
 
@@ -107,9 +108,9 @@ namespace DiscordBot.Services
         /// random and cheapest first, so the best loot is deepest in), the stake, the defence and any Most Wanted bounty. Someone with no property has a
         /// smaller bag cap, and a revenge job on a raider with no property can take at most twice the token's stake. Throws when it can't happen.
         /// </summary>
-        /// <param name="stakeMultiple">The leader's stake as a multiple of the job's (<see cref="SetStake"/>).</param>
+        /// <param name="stakeMultiple">The leader's stake as a multiple of the job's usual stake (0.25 to 5). With neither this nor an amount it is the usual stake, or all their cash when that's less.</param>
         /// <param name="stakeAmount">Or the leader's stake as an amount (above 0), turned into a multiple by <see cref="MultipleFor"/>.</param>
-        public HeistSession PlanHeist(CoinAccount leader, CoinAccount target, DateTime now, int stakeMultiple = 1, double stakeAmount = 0)
+        public HeistSession PlanHeist(CoinAccount leader, CoinAccount target, DateTime now, double stakeMultiple = 1, double stakeAmount = 0)
         {
             lock (_lock)
             {
@@ -154,13 +155,18 @@ namespace DiscordBot.Services
                 double averageLoot = session.Rooms.Count == 0 ? 0 : session.Rooms.Average(r => r.Loot);
                 session.Stake = RaidRules.Stake(Math.Min(averageLoot, session.BagCap));
 
-                string refusal = HeistRefusal(leader, target, now, revenge, session.Stake);
+                //no minimum: the leader's stake is what they chose, or the usual one (all their cash when that's less)
+                double multiple = stakeAmount > 0 ? MultipleFor(stakeAmount, session.Stake) : stakeMultiple;
+                double leaderStake = stakeAmount > 0 || stakeMultiple != 1
+                    ? StakeFor(session, multiple)
+                    : Math.Min(session.Stake, Math.Floor(Math.Max(0, leader.NetWorth)));
+                string refusal = HeistRefusal(leader, target, now, revenge, leaderStake);
                 if (refusal != null) throw new BadInputException(refusal);
                 if (session.Rooms.Sum(r => r.Loot) < 1 || session.BagCap < 1)
                     throw new BadInputException($"{target.Name} has nothing worth taking.");
-                session.TryJoin(MemberFor(leader, now));
-                if (stakeAmount > 0) stakeMultiple = MultipleFor(stakeAmount, session.Stake);
-                if (stakeMultiple != 1 && !session.Solo) ApplyStake(session, leader, stakeMultiple);
+                var leading = MemberFor(leader, now);
+                session.TryJoin(leading);
+                leading.Stake = leaderStake == session.Stake ? 0 : leaderStake;
                 return session;
             }
         }
@@ -169,27 +175,36 @@ namespace DiscordBot.Services
         /// A heist member raises (or lowers) their own stake to <paramref name="multiple"/> times the heist's stake while it's planned, for a
         /// bigger cut of the bag at the getaway (it's shared by stake) and a bigger loss if caught. Throws with the reason when they can't.
         /// </summary>
-        /// <summary>An amount as a stake multiple: the whole number of job stakes it covers, at least 1x and at most <see cref="RaidRules.MaxStakeMultiple"/>.</summary>
-        public static int MultipleFor(double amount, double stake) =>
-            stake <= 0 || !double.IsFinite(amount) ? 1 : (int)Math.Clamp(Math.Floor(amount / stake), 1, RaidRules.MaxStakeMultiple);
+        /// <summary>An amount as a multiple of the job's usual stake: any fraction, at most <see cref="RaidRules.MaxStakeMultiple"/> (0 for nonsense, which <see cref="StakeFor"/> refuses).</summary>
+        public static double MultipleFor(double amount, double stake) =>
+            stake <= 0 || !double.IsFinite(amount) ? 1 : Math.Clamp(amount / stake, 0, RaidRules.MaxStakeMultiple);
 
-        public void SetStake(HeistSession session, CoinAccount member, int multiple)
+        /// <summary>The stake in whole dollars for a multiple of the job's usual stake. Throws when it comes to less than <see cref="RaidRules.MinStake"/> or more than the most.</summary>
+        private static double StakeFor(HeistSession session, double multiple)
+        {
+            if (!double.IsFinite(multiple) || multiple > RaidRules.MaxStakeMultiple + 1e-9)
+                throw new BadInputException($"You can stake up to {RaidRules.MaxStakeMultiple}x the job's usual stake ({Money(session.Stake * RaidRules.MaxStakeMultiple)}).");
+            double amount = Math.Floor(session.Stake * multiple + 1e-9);
+            if (amount < RaidRules.MinStake) throw new BadInputException($"The smallest stake is {Money(RaidRules.MinStake)}.");
+            return amount;
+        }
+
+        /// <summary>Sets a crew member's own stake to a multiple of the job's usual stake (any amount from $1), while it's planned. A smaller crew stake carries a smaller bag.</summary>
+        public void SetStake(HeistSession session, CoinAccount member, double multiple)
         {
             lock (_lock) ApplyStake(session, member, multiple);
         }
 
-        private static void ApplyStake(HeistSession session, CoinAccount account, int multiple)
+        private static void ApplyStake(HeistSession session, CoinAccount account, double multiple)
         {
             if (session.IsVault) throw new BadInputException("The Vault's stake is set by your worth.");
-            if (session.Solo) throw new BadInputException("It's your job alone: the whole bag is yours anyway.");
             if (session.Stage != HeistStage.Planning) throw new BadInputException("Too late, you're already inside.");
             var member = session.Members.FirstOrDefault(m => m.UserId == account.UserId);
             if (member == null) throw new BadInputException("Join the crew first.");
-            if (multiple < 1 || multiple > RaidRules.MaxStakeMultiple) throw new BadInputException($"You can stake 1x to {RaidRules.MaxStakeMultiple}x the job's stake.");
-            double stake = session.Stake * multiple;
+            double stake = StakeFor(session, multiple);
             if (account.NetWorth < stake)
-                throw new BadInputException($"A {multiple}x stake is {Money(stake)} in cash, and you have {Money(Math.Max(0, account.NetWorth))}.");
-            member.Stake = multiple == 1 ? 0 : stake;
+                throw new BadInputException($"A stake of {Money(stake)} is that much in cash, and you have {Money(Math.Max(0, account.NetWorth))}.");
+            member.Stake = stake == session.Stake ? 0 : stake;
         }
 
         private static HeistMember MemberFor(CoinAccount account, DateTime now)
@@ -227,10 +242,15 @@ namespace DiscordBot.Services
                 if (session.Stage != HeistStage.Planning) throw new BadInputException("Too late, they've already broken in.");
                 if (session.IsMember(member.UserId)) throw new BadInputException("You're already in this crew.");
                 if (session.Members.Count >= session.Capacity) throw new BadInputException($"The crew is full ({session.Capacity}).");
-                string refusal = HeistRefusal(member, target, now, false, session.Stake);
+                double joinStake = Math.Min(session.Stake, Math.Floor(Math.Max(0, member.NetWorth))); //the usual stake, or all their cash when that's less
+                string refusal = HeistRefusal(member, target, now, false, joinStake);
                 if (refusal != null) throw new BadInputException(refusal);
-                if (session.TryJoin(MemberFor(member, now)))
+                var joiner = MemberFor(member, now);
+                if (session.TryJoin(joiner))
+                {
+                    joiner.Stake = joinStake == session.Stake ? 0 : joinStake;
                     session.PunchDown = Math.Max(session.PunchDown, RaidRules.PunchDownMultiplier(_totalWorth(member), _totalWorth(target))); //by the richest member, so the rich can't hide behind a poor leader
+                }
             }
         }
 
@@ -264,7 +284,7 @@ namespace DiscordBot.Services
                     member.CrewCardIds = fresh.CrewCardIds;
                     member.LeadCardId = fresh.LeadCardId;
                     account.RecentRaidUtcTicks.Add(now.Ticks);
-                    Challenges.Note(account, ChallengeKind.JoinJob, now, size: session.IsVault ? session.StakeOf(member) : session.Stake); //the job's stake, not a raised one, so raising can't farm the reward
+                    Challenges.Note(account, ChallengeKind.JoinJob, now, size: session.IsVault ? session.StakeOf(member) : Math.Min(session.StakeOf(member), session.Stake)); //what they put in, never more than the usual stake, so raising can't farm the reward
                     if (target != null) account.LastRaidOnUtcTicks[target.UserId] = now.Ticks;
                     foreach (var card in account.Cards.Where(c => member.CrewCardIds.Contains(c.Id)))
                         card.RestedUntilUtcTicks = (now + GangRules.RestTime).Ticks;
@@ -379,12 +399,13 @@ namespace DiscordBot.Services
                 {
                     //a real job gets the target watched by the cops and pays the Most Wanted bounty; robbing one cheap room doesn't, so a friend
                     //can't buy someone protection or wipe their bounty for next to nothing: half the rooms or more, and for an owner at least one
-                    //property (the stash rooms come first), for someone with no property every stash room
+                    //property (the stash rooms come first), for someone with no property every stash room, and the crew's stakes add up to the
+                    //usual stake (a smaller stake carries a smaller bag, and takes no bounty or protection with it)
                     int stashRooms = session.Rooms.Count(r => r.Kind == "STASH");
-                    bool realJob = stashRooms == session.Rooms.Count
+                    bool realJob = session.StakeScale >= 1 && (stashRooms == session.Rooms.Count
                         ? session.RoomsCleared >= session.Rooms.Count
-                        : session.RoomsCleared * 2 >= session.Rooms.Count && session.RoomsCleared > stashRooms;
-                    var (taken, toDebt) = Take(target, Math.Min(session.Bag, session.BagCap));
+                        : session.RoomsCleared * 2 >= session.Rooms.Count && session.RoomsCleared > stashRooms);
+                    var (taken, toDebt) = Take(target, Math.Min(session.Bag, session.EffectiveBagCap));
                     result.Taken = taken;
                     result.ToDebt = toDebt;
                     if (realJob && session.Bounty > 0 && data.MostWantedUserId == target.UserId)

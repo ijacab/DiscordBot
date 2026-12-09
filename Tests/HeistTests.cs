@@ -386,6 +386,7 @@ namespace Tests
             raids.JoinHeist(s, crew[1], target, Now);
             Assert.Throws<BadInputException>(() => raids.SetStake(s, crew[0], RaidRules.MaxStakeMultiple + 1));
             Assert.Throws<BadInputException>(() => raids.SetStake(s, crew[0], 0));
+            Assert.Throws<BadInputException>(() => raids.SetStake(s, crew[0], 0.5 / s.Stake)); //half a dollar
             Assert.Throws<BadInputException>(() => raids.SetStake(s, crew[2], 2)); //not in the crew
             crew[1].NetWorth = s.Stake * 2;
             Assert.Throws<BadInputException>(() => raids.SetStake(s, crew[1], 3));
@@ -416,11 +417,116 @@ namespace Tests
         }
 
         [Fact]
-        public void AnAmountTyped_BecomesAWholeMultiple_BetweenOneAndTheMax()
+        public void AnAmountTyped_BecomesAMultiple_AnyFractionUpToTheMax()
         {
-            Assert.Equal(1, RaidService.MultipleFor(50, 100));
-            Assert.Equal(2, RaidService.MultipleFor(299, 100));
+            Assert.Equal(0.5, RaidService.MultipleFor(50, 100));
+            Assert.Equal(2.99, RaidService.MultipleFor(299, 100), 6);
             Assert.Equal(RaidRules.MaxStakeMultiple, RaidService.MultipleFor(1_000_000, 100));
+        }
+
+        // ---- no minimum stake: the bag scales with the stakes
+
+        [Fact]
+        public void ThereIsNoMinimumStake_ALeaderOrJoinerWithLessCashStakesWhatTheyHave_ButNeedsADollar()
+        {
+            var (coins, raids, crew, target) = Setup(2, new[] { PropertyKind.Mansion }, 0.0);
+            crew[0].NetWorth = 10_000_000; //the usual stake is what the rooms say, whatever the crew has
+            var usual = raids.PlanHeist(crew[0], target, Now);
+            crew[0].Cards.ForEach(c => c.RestedUntilUtcTicks = 0);
+
+            crew[1].NetWorth = 500.5;
+            Assert.True(crew[1].NetWorth < usual.Stake);
+            raids.JoinHeist(usual, crew[1], target, Now);
+            Assert.Equal(500, usual.StakeOf(usual.Members[1])); //all their cash in whole dollars, not the usual stake
+            Assert.True(usual.StakeScale < 1 || usual.Members.Sum(usual.StakeOf) >= usual.Stake);
+
+            var (_, raids2, crew2, target2) = Setup(2, new[] { PropertyKind.Mansion }, 0.0);
+            crew2[1].NetWorth = 0.5; //under a dollar
+            var plan = raids2.PlanHeist(crew2[0], target2, Now);
+            Assert.Throws<BadInputException>(() => raids2.JoinHeist(plan, crew2[1], target2, Now));
+            crew2[1].NetWorth = 1;
+            raids2.JoinHeist(plan, crew2[1], target2, Now);
+            Assert.Equal(1, plan.StakeOf(plan.Members[1]));
+        }
+
+        [Fact]
+        public void TheBag_ScalesWithTheCrewsStake_AFullStakeCarriesTheWholeHaul()
+        {
+            var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House, PropertyKind.Shack }, 0.0);
+            var full = raids.PlanHeist(crew[0], target, Now);
+            Assert.Equal(1, full.StakeScale);
+            Assert.Equal(full.FullHaul, full.EffectiveBagCap);
+
+            crew[0].Cards.ForEach(c => c.RestedUntilUtcTicks = 0);
+            var half = raids.PlanHeist(crew[0], target, Now.AddHours(1), stakeMultiple: 0.5);
+            Assert.Equal(0.5, half.StakeScale, 2);
+            Assert.Equal(Math.Floor(half.FullHaul * half.StakeScale), half.EffectiveBagCap);
+            Assert.Equal(Math.Floor(half.Stake * 0.5), half.StakeOf(half.Members[0]));
+
+            var big = raids.PlanHeist(crew[0], target, Now.AddHours(2), stakeMultiple: 5);
+            Assert.Equal(1, big.StakeScale); //more than the usual stake carries no more than all of it
+            Assert.Equal(big.FullHaul, big.EffectiveBagCap);
+        }
+
+        [Fact]
+        public void StakesPoolAcrossTheCrew()
+        {
+            var (coins, raids, crew, target) = Setup(2, new[] { PropertyKind.House }, 0.0);
+            var s = raids.PlanHeist(crew[0], target, Now, stakeMultiple: 0.5);
+            Assert.Equal(0.5, s.StakeScale, 2);
+            raids.JoinHeist(s, crew[1], target, Now); //the usual stake on top of half of it
+            Assert.Equal(1, s.StakeScale);
+            Assert.Equal(s.FullHaul, s.EffectiveBagCap);
+        }
+
+        [Fact]
+        public void AHalfStakeHeist_TakesHalfTheHaul_NoProtectionNoBounty_AndMoneyIsConserved()
+        {
+            var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House, PropertyKind.Shack }, 0.0);
+            crew[0].NetWorth = 10_000_000;
+            var data = coins.GetAll();
+            data.MostWantedUserId = target.UserId;
+            data.MostWantedSinceUtcTicks = Now.AddHours(-5).Ticks;
+            double before = Total(coins);
+            var s = raids.PlanHeist(crew[0], target, Now, stakeMultiple: 0.5);
+            Assert.True(s.Bounty > 0);
+            BreakInAndClearAll(raids, s, crew, target, Now);
+            var settled = raids.SettleHeist(s, crew, target, Now);
+
+            Assert.True(settled.Taken > 0);
+            Assert.True(settled.Taken <= Math.Floor(s.FullHaul * 0.5));
+            Assert.Equal(0, settled.BountyTaken);
+            Assert.False(settled.Protected);
+            Assert.Equal(0, target.HeistProtectedUntilUtcTicks);
+            Assert.Equal(before, Total(coins), 2);
+        }
+
+        [Fact]
+        public void ATinyStakeCaught_LosesOnlyThatStake()
+        {
+            var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House }, 0.99);
+            double r = crew[0].NetWorth, t = target.NetWorth, before = Total(coins);
+            var s = raids.PlanHeist(crew[0], target, Now, stakeAmount: 10);
+            Assert.Equal(10, s.StakeOf(s.Members[0]));
+            raids.BreakIn(s, crew, target, Now);
+            var settled = raids.SettleHeist(s, crew, target, Now);
+
+            Assert.Equal(HeistEnd.Caught, s.End);
+            Assert.Equal(10, r - crew[0].NetWorth, 2);
+            Assert.Equal(10, target.NetWorth - t, 2);
+            Assert.Equal(before, Total(coins), 2);
+        }
+
+        [Fact]
+        public void AStakeUnderADollar_OrPastTheMax_IsRefused_AndASoloRevengeCanSetOne()
+        {
+            var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House }, 0.0);
+            Assert.Throws<BadInputException>(() => raids.PlanHeist(crew[0], target, Now, stakeAmount: 0.4));
+            Assert.Throws<BadInputException>(() => raids.PlanHeist(crew[0], target, Now, stakeMultiple: RaidRules.MaxStakeMultiple + 1));
+            var s = raids.PlanHeist(crew[0], target, Now, stakeAmount: 5);
+            Assert.Equal(5, s.StakeOf(s.Members[0]));
+            raids.SetStake(s, crew[0], 0.25);
+            Assert.Equal(Math.Floor(s.Stake * 0.25), s.StakeOf(s.Members[0]));
         }
 
         [Fact]

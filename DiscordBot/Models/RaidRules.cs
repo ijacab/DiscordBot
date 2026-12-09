@@ -38,10 +38,12 @@ namespace DiscordBot.Models
 
         /// <summary>Each room a crew gets through takes this many hours of that property's profit (rent or takings after the agency and upkeep).</summary>
         public const double LootHours = 7;
-        /// <summary>Each member puts up this share of an average room's loot as a stake, which the owner keeps if the crew is caught.</summary>
+        /// <summary>The job's usual stake is this share of an average room's loot. Each member puts up any amount they like (their stake is what the owner keeps if the crew is caught); a crew whose stakes add up to the usual stake or more can carry the whole haul, less than that carries the same share of it.</summary>
         public const double StakeShare = 0.5;
         /// <summary>A heist member can raise their own stake up to this many times the heist's stake, for a bigger cut of the bag (shared by stake).</summary>
         public const int MaxStakeMultiple = 5;
+        /// <summary>The smallest stake: there is no other minimum, any amount from this up to <see cref="MaxStakeMultiple"/> times the job's usual stake will do. The bag a crew can carry scales with the stakes (<see cref="Games.Models.Heist.HeistSession.StakeScale"/>).</summary>
+        public const double MinStake = 1;
         /// <summary>A heist's bag never holds more than this share of the target's worth.</summary>
         public const double MaxLootShare = 0.20;
 

@@ -62,15 +62,15 @@ namespace DiscordBot.Managers
             message.Channel.SendMessageAsync("Guards are gone. Your best cards and your property's security defend you.");
 
         /// <summary>
-        /// The stake in `.raid @person 3x` (a multiple of the job's stake, 1 to <see cref="RaidRules.MaxStakeMultiple"/>) or `.raid @person 5000`
-        /// (an amount, turned into a multiple once the job's stake is known: <see cref="RaidService.MultipleFor"/>).
+        /// The stake in `.raid @person 3x` or `0.25x` (a multiple of the job's usual stake, up to <see cref="RaidRules.MaxStakeMultiple"/>) or
+        /// `.raid @person 5000` (an amount, turned into a multiple once the usual stake is known: <see cref="RaidService.MultipleFor"/>). No minimum.
         /// </summary>
-        private static (int Multiple, double Amount)? StakeFrom(string text, CoinAccount attacker)
+        private static (double Multiple, double Amount)? StakeFrom(string text, CoinAccount attacker)
         {
             text = (text ?? "").Trim().ToLowerInvariant();
-            if (text.EndsWith("x") && int.TryParse(text.TrimEnd('x'), out int multiple))
+            if (text.EndsWith("x") && double.TryParse(text.TrimEnd('x'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double multiple))
             {
-                if (multiple < 1 || multiple > RaidRules.MaxStakeMultiple) throw new BadInputException($"You can stake 1x to {RaidRules.MaxStakeMultiple}x the job's stake.");
+                if (!(multiple > 0) || multiple > RaidRules.MaxStakeMultiple) throw new BadInputException($"You can stake up to {RaidRules.MaxStakeMultiple}x the job's usual stake (`.raid @person 0.5x` is half of it).");
                 return (multiple, 0);
             }
             if (!Money.TryParse(text, attacker.NetWorth, out double amount)) return null; //not a stake: part of the name
@@ -130,7 +130,7 @@ namespace DiscordBot.Managers
             if (account.HeistProtectedUntilUtcTicks > now.Ticks)
                 lines.Add($"🚓 The cops are watching your place for {RaidService.Wait(new DateTime(account.HeistProtectedUntilUtcTicks) - now)} after a robbery.");
             lines.Add($"\n`.raid @person` plans a heist on anyone: every player has two stash rooms of cash and stocks ({RaidRules.StashShare:0%} of their worth each, easy to crack), and their properties are extra rooms ({RaidRules.LootHours:0} hours of profit each) that also let the bag hold up to {RaidRules.MaxLootShare:0%} of their worth ({RaidRules.StashMaxLootShare:0%} with no property). Anyone can join the crew (up to {Games.Models.Heist.HeistSession.MaxCrew}); each room you get through adds its loot " +
-                $"to the bag, and every room deeper is harder. Grab the bag and run, or push your luck. Caught: you lose your stakes. Got away: you each choose in private to split or betray. " +
+                $"to the bag, and every room deeper is harder. Grab the bag and run, or push your luck. Stake any amount (no minimum): the crew's stakes set how much of the haul you can carry, and you lose yours if you're caught. Got away: you each choose in private to split or betray. " +
                 "`.gang` for your cards.");
             return string.Join("\n", lines);
         }

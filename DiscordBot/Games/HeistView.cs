@@ -46,7 +46,7 @@ namespace DiscordBot.Games
         {
             var lines = new List<string>();
             lines.Add($"**Crew** ({s.Members.Count}/{(s.Solo ? 1 : s.Capacity)}): " + (s.Members.Count == 0 ? "nobody yet" : "") +
-                string.Join(", ", s.Members.Select((m, i) => $"{(i == 0 ? "👑 " : "")}{m.Name} ({m.Power:0}{(!s.IsVault && s.StakeMultiple(m) > 1 ? $", {s.StakeMultiple(m)}x stake" : "")})")) + $" · power **{s.AttackPower:0}**" +
+                string.Join(", ", s.Members.Select((m, i) => $"{(i == 0 ? "👑 " : "")}{m.Name} ({m.Power:0}{(!s.IsVault && Math.Abs(s.StakeMultiple(m) - 1) > 0.01 ? $", {M(s.StakeOf(m))} stake" : "")})")) + $" · power **{s.AttackPower:0}**" +
                 (s.IsRevenge ? $" (🔥 +{RaidRules.RevengeBonus:0%})" : ""));
             if (s.IsVault)
             {
@@ -59,9 +59,11 @@ namespace DiscordBot.Games
                 (s.PunchDown > 1 ? $" · {RaidService.Pct(s.PunchDown - 1)} harder (the crew is richer)" : "") +
                 (s.Bounty > 0 ? $" · 🎯 Most Wanted: **{M(s.Bounty)}** bounty on top if you rob half their rooms or more" : ""));
             lines.Add($"Rooms: " + string.Join(" → ", s.Rooms.Select((r, i) => $"{i + 1}. {r.Label} +{M(r.Loot)}")));
-            lines.Add($"Stake **{M(s.Stake)}** each, paid to {s.TargetName} if you're caught (what you can't cover goes on your debt). The bag can hold up to {M(s.BagCap)}." +
-                (s.Solo ? "" : $" Each of you can raise your own up to {RaidRules.MaxStakeMultiple}x: the bag is shared by stake, so a bigger stake is a bigger cut once others are in (and a bigger loss if caught)."));
-            if (!s.Solo && s.Members.Count > 1 && s.Members.Any(m => s.StakeMultiple(m) > 1))
+            lines.Add($"The usual stake is **{M(s.Stake)}**, paid to {s.TargetName} if you're caught (what you can't cover goes on your debt), but there's no minimum: stake any amount from {M(RaidRules.MinStake)} up to {RaidRules.MaxStakeMultiple}x. " +
+                $"The crew's stakes set how much of the haul you can carry: **{Pct(s.StakeScale)}** of it now, so the bag holds up to **{M(s.EffectiveBagCap)}** (of {M(s.FullHaul)}). " +
+                (s.StakeScale >= 1 ? "" : "A full haul, and the cops' attention (protection, the Most Wanted bounty), takes stakes that add up to the usual one. ") +
+                (s.Solo ? "" : "The bag is shared by stake, so a bigger stake is a bigger cut once others are in (and a bigger loss if caught)."));
+            if (!s.Solo && s.Members.Count > 1 && s.Members.Any(m => Math.Abs(s.StakeMultiple(m) - 1) > 0.01))
             {
                 double staked = s.Members.Sum(s.StakeOf);
                 lines.Add("Cut if you get away: " + string.Join(", ", s.Members.Select(m => $"{m.Name} {M(s.StakeOf(m))} ({Pct(s.StakeOf(m) / staked)})")));
@@ -147,6 +149,9 @@ namespace DiscordBot.Games
             }
         }
 
+        /// <summary>The stake menu's choices, as multiples of the job's usual stake (any amount can be typed with `.raid @person 5000`).</summary>
+        public static readonly double[] StakeChoices = { 0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5 };
+
         public static MessageComponent Buttons(HeistSession s)
         {
             var builder = new ComponentBuilder();
@@ -158,11 +163,16 @@ namespace DiscordBot.Games
                     if (!s.IsVault || s.Members.Count >= s.Capacity) //the Vault waits for everyone who wants in, unless it's full
                         builder.WithButton("Break in", Id("go", s), ButtonStyle.Danger);
                     if (!s.IsVault) builder.WithButton("Call off", Id("cancel", s), ButtonStyle.Secondary);
-                    if (!s.IsVault && !s.Solo)
+                    if (!s.IsVault)
                     {
-                        var stakes = new SelectMenuBuilder().WithCustomId(Id("stake", s)).WithPlaceholder("Your stake… (bigger stake, bigger cut)");
-                        for (int k = 1; k <= RaidRules.MaxStakeMultiple; k++)
-                            stakes.AddOption($"{k}x · {M(s.Stake * k)}", k.ToString(), k == 1 ? "The usual stake" : $"{k} times the stake: {k}x the cut of someone on 1x");
+                        var stakes = new SelectMenuBuilder().WithCustomId(Id("stake", s)).WithPlaceholder("Your stake… (any amount: more carries more, and a bigger cut)");
+                        foreach (double k in StakeChoices)
+                        {
+                            double amount = Math.Floor(s.Stake * k);
+                            if (amount < RaidRules.MinStake) continue;
+                            stakes.AddOption($"{(k == 1 ? "1x (usual)" : k < 1 ? $"{k:P0}" : $"{k:0}x")} · {M(amount)}", k.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                                k == 1 ? "The usual stake: a full haul on your own" : k < 1 ? "A smaller stake: a smaller bag" : $"{k:0} times the usual stake: a bigger cut");
+                        }
                         builder.WithSelectMenu(stakes, 1);
                     }
                     break;

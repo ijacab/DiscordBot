@@ -80,7 +80,7 @@ namespace DiscordBot.Games.Managers
         private bool BeingRobbed(ulong userId) => _heists.Values.Any(h => h.Session.TargetId == userId);
 
         /// <summary>Plans a heist on <paramref name="target"/> and posts its dashboard in <paramref name="channel"/>.</summary>
-        public async Task<string> Plan(CoinAccount leader, CoinAccount target, IMessageChannel channel, int stakeMultiple = 1, double stakeAmount = 0)
+        public async Task<string> Plan(CoinAccount leader, CoinAccount target, IMessageChannel channel, double stakeMultiple = 1, double stakeAmount = 0)
         {
             Live live;
             lock (_sync)
@@ -192,7 +192,7 @@ namespace DiscordBot.Games.Managers
                     }
                     case "stake":
                     {
-                        if (!int.TryParse(choice, out int multiple)) return "Pick a stake from the menu.";
+                        if (!double.TryParse(choice, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double multiple)) return "Pick a stake from the menu.";
                         var member = Account(userId);
                         if (member == null) return "Join the crew first.";
                         string refused = null;
