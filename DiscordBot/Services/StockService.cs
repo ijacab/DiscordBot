@@ -167,10 +167,11 @@ namespace DiscordBot.Services
                         var account = data.Accounts.FirstOrDefault(a => a.UserId == userId);
                         if (account == null || amount <= 0) continue;
                         DiscordBot.Models.Money.Credit(data, account, amount);
+                        account.Stats.ShortsCovered++;
                         paid = true;
                     }
                     var next = _market.SpawnCrypto(_random, coin.Symbol);
-                    _news.Add($"💀 **{coin.Symbol}** ({coin.Name}) has collapsed to nothing. Every share is worthless and shorts were paid out."
+                    _news.Add($"💀 **{coin.Symbol}** ({coin.Name}) has collapsed to nothing. Every share is worthless and shorts closed at the price it fell from."
                         + (next != null ? $" A new coin launches: **{next.Symbol}** ({next.Name}) at ${Stock.FormatPrice(next.Price)}." : ""));
                     continue;
                 }
@@ -361,6 +362,9 @@ namespace DiscordBot.Services
             {
                 var stock = _market.Find(symbol) ?? throw new BadInputException($"There's no stock called {symbol.ToUpper()}.");
                 var position = _market.GetShort(account.UserId, stock.Symbol) ?? throw new BadInputException($"You aren't short any {stock.Symbol}.");
+                //buying back on the way down would be a sure win, so a short on a collapsing coin just closes when it is gone
+                if (stock.IsCollapsing)
+                    throw new BadInputException($"{stock.Symbol} is collapsing. Your short will close at ${Stock.FormatPrice(stock.CollapseStartPrice)}, where it started falling, when the coin is gone.");
                 int shares = IsAllOrMax(amount) ? position.Shares : SharesFromAmount(amount, position.Shares);
                 if (shares < 1)
                     throw new BadInputException($"{amount} of your {position.Shares} shorted {stock.Symbol} is less than one share.");

@@ -396,9 +396,10 @@ namespace DiscordBot.Services
 
                 //they got out: the money moves unless they fought over the bag. Only members who are still here can be paid.
                 var payees = session.Shares().Where(p => p.Value > 0 && members.Any(a => a.UserId == p.Key)).ToList();
-                if (session.GotAway && payees.Count > 0 && target.AbsorbAttack(now))
+                if (session.GotAway && payees.Count > 0 && Math.Min(session.Bag, session.BagCap) >= 1 && target.AbsorbAttack(now))
                 {
-                    //a Shield soaks up a job that got away (not one that was caught): nothing is taken, nobody is paid or marked
+                    //a Shield soaks up a job that got away and would have taken something (not one that was caught): nothing is taken, nobody is
+                    //paid or marked. Even a cheap one-room job spends a charge, since taking is the attack
                     result.ShieldAbsorbed = true;
                     payees.Clear();
                     AttackHistory.Record(target, session.LeaderId, session.LeaderName, source, 0, $"a crew of {members.Count} got away, but your 🛡️ Shield soaked it up", now);

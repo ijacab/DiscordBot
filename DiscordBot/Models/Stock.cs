@@ -155,6 +155,8 @@ namespace DiscordBot.Models
         public int CollapseTicksLeft { get; set; }
         /// <summary>The log fall each tick of the final collapse.</summary>
         public double CollapseStep { get; set; }
+        /// <summary>The quote when the collapse began. Shorts close at this price when the coin goes (so a short can't profit from the fall: it is the same bet as before).</summary>
+        public double CollapseStartPrice { get; set; }
         /// <summary>The collapse has finished: this coin is worth nothing and is about to be taken off the market.</summary>
         public bool Collapsed { get; set; }
         /// <summary>The final collapse is under way.</summary>
@@ -169,6 +171,7 @@ namespace DiscordBot.Models
             MomentumTicks = 0;
             MegaTicks = 0;
             CrashRecoveryTicks = 0;
+            CollapseStartPrice = Price;
             CollapseTicksLeft = CryptoCollapseTicks;
             CollapseStep = Math.Max(0, Math.Log(Math.Max(FairPrice, FloorPrice) / FloorPrice)) / CryptoCollapseTicks;
         }

@@ -61,6 +61,7 @@ namespace Tests
             market.Stocks.Add(coin);
             market.RecordPurchase(1, "DEAD", 100, 50);
             market.AddShort(2, "DEAD", 10, 50, 500); //sold at 50 with a 500 margin
+            coin.BeginCollapse(); //it began falling at 50
             coin.FairPrice = coin.Price = Stock.CryptoMinPrice;
 
             var owed = market.CollapseCrypto(coin);
@@ -68,7 +69,7 @@ namespace Tests
             Assert.False(owed.ContainsKey(1)); //worthless: nothing paid
             Assert.Equal(0, market.GetShares(1, "DEAD"));
             Assert.Contains("worthless", market.RecentSettled[1][0]);
-            Assert.Equal(500 + (50 - Stock.CryptoMinPrice) * 10, owed[2], 2); //the margin plus almost all of the entry price
+            Assert.Equal(500, owed[2], 2); //closed at 50, where it started falling: the margin back, no windfall from the fall
             Assert.Null(market.GetShort(2, "DEAD"));
             Assert.Null(market.Find("DEAD"));
             Assert.Contains("DEAD", market.CollapsedCoins);
@@ -155,6 +156,28 @@ namespace Tests
         }
 
         [Fact]
+        public void AShortOnACollapsingCoin_CantBeCoveredOnTheWayDown_AndClosesWhereItStartedFalling()
+        {
+            var coins = new CoinService(new LocalFileService(), new AppSettings { PrestigeDisabled = true });
+            var stocks = new StockService(new LocalFileService(), coins);
+            stocks.ClearAll().Wait();
+            var account = new CoinAccount { UserId = 940_021, Name = "shorter", NetWorth = 1_000_000 };
+            coins.GetAll().Accounts.Add(account);
+            var coin = stocks.GetMarket().Stocks.Single(s => s.IsCrypto);
+            stocks.Short(account, coin.Symbol, "10");
+            var position = stocks.GetMarket().GetShort(account.UserId, coin.Symbol);
+
+            coin.BeginCollapse();
+            coin.FairPrice = coin.Price = coin.Price / 10; //well down the fall
+            Assert.Throws<BadInputException>(() => stocks.Cover(account, coin.Symbol, "all"));
+
+            coin.FairPrice = coin.Price = Stock.CryptoMinPrice;
+            double expected = position.EquityAt(coin.CollapseStartPrice);
+            var owed = stocks.GetMarket().CollapseCrypto(coin);
+            Assert.Equal(expected, owed[account.UserId], 2);
+        }
+
+        [Fact]
         public async Task ACoinThatReachesItsLifespan_CollapsesAndIsReplaced_WithTheNewsAndThePayouts()
         {
             var coins = new CoinService(new LocalFileService(), new AppSettings { PrestigeDisabled = true });
@@ -187,7 +210,7 @@ namespace Tests
             Assert.NotEqual(oldSymbol, next.Symbol);
             Assert.Equal(0, market.GetShares(holder.UserId, oldSymbol)); //worthless, and nothing paid
             Assert.Equal(holderCash, holder.NetWorth, 2); //nothing was paid back: what they paid for the shares is gone
-            Assert.True(shorter.NetWorth > shorterCash); //the short came back with its margin and gain
+            Assert.True(shorter.NetWorth > shorterCash); //the short came back with its margin
             Assert.Null(market.GetShort(shorter.UserId, oldSymbol));
             Assert.Contains(headlines, h => h.Contains("free fall") && h.Contains(oldSymbol));
             Assert.Contains(headlines, h => h.Contains("collapsed") && h.Contains(next.Symbol));

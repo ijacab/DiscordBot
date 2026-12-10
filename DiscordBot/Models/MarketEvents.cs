@@ -201,6 +201,7 @@ namespace DiscordBot.Models
         {
             foreach (var stock in stocks)
             {
+                if (stock.IsCollapsing) continue; //a coin on its way to zero isn't moved by news
                 var target = TargetOf(stock);
                 if (target == null) continue;
                 double log = TotalLog(ev, target.Value, size);

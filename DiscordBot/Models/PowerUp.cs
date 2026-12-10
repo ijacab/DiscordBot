@@ -305,7 +305,7 @@ namespace DiscordBot.Models
             {
                 if (existing != null)
                 {
-                    existing.ChargesLeft += power.Charges;
+                    existing.ChargesLeft = Math.Max(0, existing.ChargesLeft) + power.Charges; //an old Shield saved as unlimited (-1) counts as none
                     existing.ExpiresAtTicks = (now + power.Duration).Ticks;
                 }
                 else

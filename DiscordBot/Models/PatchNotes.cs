@@ -67,7 +67,7 @@ namespace DiscordBot.Models
         {
             new PatchNote("2026-12-12", "🛡️ Shield now soaks up the next 2 attacks on you (daily roll steal, shells, pickpocket, Musical Chairs, a heist that gets away) for up to 48 hours, instead of blocking everything for 12."),
             new PatchNote("2026-12-12", "🎰 Anyone can win the jackpot, stocks and property included: each property and stock position takes a share off the prize (none pays it all, 4 half). `.jackpot` has a new look and shows your cut."),
-            new PatchNote("2026-12-12", "💀 Every crypto collapses to nothing after 3 to 7 days (shares worthless, shorts paid) and a new coin launches. Crashes last 3x longer, and buying into a crashing coin is capped."),
+            new PatchNote("2026-12-12", "💀 Every crypto collapses to nothing after 3 to 7 days (shares worthless, shorts close where it started falling) and a new coin launches. Crashes last 3x longer; buying into one is capped."),
             new PatchNote("2026-12-12", "🚀 Crash cash-outs pay the multiplier on the frame you saw, not the one running behind it. A blow-up only shows on the next frame, so a click before it appears still pays what was on screen."),
             new PatchNote("2026-12-12", "🌀 You can flag your own card as Glitched too (a bot admin still confirms it)."),
             new PatchNote("2026-12-12", "🎁 You can give a card away: `.trade @person 3` (leave out the `for 5`). They press Accept and need room in their gang. Add `ask 10k` to sell it."),
