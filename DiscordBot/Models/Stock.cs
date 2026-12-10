@@ -42,12 +42,16 @@ namespace DiscordBot.Models
         /// money machine and calls on it could never compete.
         /// </summary>
         public const double CryptoCrashChance = 0.0225;
-        /// <summary>A streak lasts this many ticks (15 to 40 minutes).</summary>
-        public const int CryptoStreakMinTicks = 3, CryptoStreakMaxTicks = 8;
-        /// <summary>Each tick of a streak moves the price by this log amount (+5% to +16% up, or the same down in log terms).</summary>
-        public const double CryptoStepMin = 0.05, CryptoStepMax = 0.15;
-        /// <summary>Ticks (about 4 hours) of recovery after a crash streak ends: a short bottom, then a rebound.</summary>
-        public const int CryptoRecoveryTicks = 46;
+        /// <summary>How many times longer a crash or a moon runs than it used to (its steps are that much smaller, so it is the same size overall).</summary>
+        public const int CryptoStreakStretch = 3;
+        /// <summary>A streak lasts this many ticks (45 minutes to 2 hours).</summary>
+        public const int CryptoStreakMinTicks = 3 * CryptoStreakStretch, CryptoStreakMaxTicks = 8 * CryptoStreakStretch;
+        /// <summary>Each tick of a streak moves the price by this log amount (+1.7% to +5% up, or the same down in log terms).</summary>
+        public const double CryptoStepMin = 0.05 / CryptoStreakStretch, CryptoStepMax = 0.15 / CryptoStreakStretch;
+        /// <summary>Ticks (about 5 hours) of recovery after a crash streak ends: a long bottom, then a rebound.</summary>
+        public const int CryptoRecoveryTicks = CryptoBottomTicks + CryptoReboundTicks;
+        /// <summary>The first recovery ticks, before the rebound, when the price just sits near the bottom (it was 6; crashes ended too soon).</summary>
+        public const int CryptoBottomTicks = 6 * CryptoStreakStretch;
         /// <summary>The last this many recovery ticks are the rebound. The ticks before them are the bottom.</summary>
         public const int CryptoReboundTicks = 40;
         /// <summary>Largest log move per tick at the bottom, up or down.</summary>
@@ -58,19 +62,30 @@ namespace DiscordBot.Models
         public const double CryptoReboundReversion = 0.06;
         /// <summary>
         /// Mega events: a crypto can boom or crash by 10x up to 100,000x. Each is checked per idle tick, after the small streaks above,
-        /// and the two are equally likely. A coin is idle (not in a streak or a recovery) about 44% of the time, so a chance of 1 in 250
-        /// per idle tick comes to about one boom and one crash every 2 days, or about 10 of each in a 3 week season.
+        /// and the two are equally likely. A coin is idle (not in a streak or a recovery) about 32% of the time (streaks and bottoms run longer
+        /// than they used to), so a chance of 1 in 185 per idle tick comes to about one boom and one crash every 2 days, or about 10 of
+        /// each in a 3 week season.
         /// </summary>
-        public const double CryptoMegaChance = 1.0 / 250;
+        public const double CryptoMegaChance = 1.0 / 185;
         /// <summary>
         /// The size of a mega event is a log move of at least ln 10 plus an exponential extra, cut off at ln 100,000: every one is at
         /// least 10x, 1 in 10 reaches 100x, 1 in 100 reaches 1,000x, 1 in 1,000 reaches 10,000x, and none passes 100,000x.
         /// </summary>
         public const double CryptoMegaMinLog = 2.302585092994046, CryptoMegaMaxLog = 11.512925464970229;
         /// <summary>A mega move is spread over this many ticks, so the chart ramps. Afterwards it fades back at the normal pull.</summary>
-        public const int CryptoMegaMinTicks = 2, CryptoMegaMaxTicks = 6;
-        /// <summary>Selling can push a crypto's quote down at most this far (as a fraction of the fair price). Buying has no limit: the market is thin.</summary>
+        public const int CryptoMegaMinTicks = 2 * CryptoStreakStretch, CryptoMegaMaxTicks = 6 * CryptoStreakStretch;
+        /// <summary>Selling can push a crypto's quote down at most this far (as a fraction of the fair price). Buying has no limit when it isn't crashing: the market is thin.</summary>
         public const double CryptoMaxSellImpact = 0.95;
+        /// <summary>
+        /// While a crypto is crashing (a crash streak, a mega crash or the bottom after one), buying can push its quote up at most this far
+        /// above the fair price in total (see <see cref="MaxBuyShares"/>), so one big buyer can't prop it up and turn the crash round.
+        /// </summary>
+        public const double CryptoCrashBuyImpact = 0.10;
+
+        /// <summary>A coin lives this many ticks before it collapses: 3 to 7 days, picked at random when it launches.</summary>
+        public const int CryptoMinLifeTicks = 3 * TicksPerDay, CryptoMaxLifeTicks = 7 * TicksPerDay;
+        /// <summary>The final collapse takes this many ticks (an hour): the price falls in equal log steps to its floor, then the coin is gone.</summary>
+        public const int CryptoCollapseTicks = 12;
         /// <summary>Pull back to the base price on normal ticks, which bleeds off a moon over a few hours.</summary>
         public const double CryptoMeanReversionRate = 0.03;
         /// <summary>A rough per-tick volatility for crypto, covering the bursts as well as the noise.</summary>
@@ -132,6 +147,53 @@ namespace DiscordBot.Models
         public int MegaTicks { get; set; }
         /// <summary>The log move each tick of the running mega event (always positive; the sign is on <see cref="MegaTicks"/>).</summary>
         public double MegaStep { get; set; }
+        /// <summary>Ticks this crypto has been listed. Counted by <see cref="StockService"/> (a coin saved before lifespans starts at 0 and gets a full life).</summary>
+        public int AgeTicks { get; set; }
+        /// <summary>How many ticks this crypto lives before it collapses (<see cref="CryptoMinLifeTicks"/> to <see cref="CryptoMaxLifeTicks"/>). 0 until set.</summary>
+        public int LifespanTicks { get; set; }
+        /// <summary>Ticks left of the final collapse. 0 when it isn't collapsing.</summary>
+        public int CollapseTicksLeft { get; set; }
+        /// <summary>The log fall each tick of the final collapse.</summary>
+        public double CollapseStep { get; set; }
+        /// <summary>The collapse has finished: this coin is worth nothing and is about to be taken off the market.</summary>
+        public bool Collapsed { get; set; }
+        /// <summary>The final collapse is under way.</summary>
+        public bool IsCollapsing => CollapseTicksLeft > 0;
+
+        /// <summary>A lifespan in ticks for a uniform draw in [0, 1): 3 to 7 days.</summary>
+        public static int LifespanFor(double u) => CryptoMinLifeTicks + (int)Math.Min(CryptoMaxLifeTicks - CryptoMinLifeTicks, Math.Floor(u * (CryptoMaxLifeTicks - CryptoMinLifeTicks + 1)));
+
+        /// <summary>Starts the final collapse: every other move stops and the price falls to its floor over <see cref="CryptoCollapseTicks"/> ticks.</summary>
+        public void BeginCollapse()
+        {
+            MomentumTicks = 0;
+            MegaTicks = 0;
+            CrashRecoveryTicks = 0;
+            CollapseTicksLeft = CryptoCollapseTicks;
+            CollapseStep = Math.Max(0, Math.Log(Math.Max(FairPrice, FloorPrice) / FloorPrice)) / CryptoCollapseTicks;
+        }
+
+        /// <summary>
+        /// True while this crypto is crashing: a crash streak, a mega crash, the bottom after one, or its final collapse. Buying is limited
+        /// then (<see cref="MaxBuyShares"/>).
+        /// </summary>
+        public bool IsCrashing => IsCrypto && (MomentumTicks < 0 || MegaTicks < 0 || CrashRecoveryTicks > CryptoReboundTicks || IsCollapsing);
+
+        /// <summary>
+        /// The most shares that can be bought right now. Unlimited normally; while a crypto is crashing it is the number that would push the quote
+        /// to <see cref="CryptoCrashBuyImpact"/> above fair at most (none during the final collapse), so one big buyer can't reverse the crash.
+        /// </summary>
+        public int MaxBuyShares
+        {
+            get
+            {
+                if (!IsCrashing) return int.MaxValue;
+                if (IsCollapsing) return 0;
+                double headroom = CryptoCrashBuyImpact - Impact;
+                if (headroom <= 0) return 0;
+                return (int)Math.Min(int.MaxValue, Math.Floor(SharesOutstanding * Math.Pow(headroom / ImpactCoefficient, 2)));
+            }
+        }
         /// <summary>
         /// During a market crisis, the price an ordinary stock is pulled towards instead of <see cref="BasePrice"/>: where it was when
         /// the crisis began, moved by the crisis drift each tick. 0 outside a crisis (and on saves from before).
@@ -160,7 +222,7 @@ namespace DiscordBot.Models
         public StockRole Role { get; set; } = StockRole.Normal;
 
         /// <summary>Marks a safe haven or bond in listings. Null for an ordinary stock.</summary>
-        public string TypeEmoji => Role == StockRole.SafeHaven ? "🥇" : Role == StockRole.Bond ? "🏦" : null;
+        public string TypeEmoji => Role == StockRole.SafeHaven ? "🥇" : Role == StockRole.Bond ? "🏦" : IsCollapsing ? "💀" : null;
 
         /// <summary>What kind of listing this is, for headers: "safe haven", "bond", or the tier for ordinary stocks.</summary>
         public string KindLabel => Role == StockRole.SafeHaven ? "safe haven" : Role == StockRole.Bond ? "bond" : $"tier {RiskTier}";
@@ -181,6 +243,18 @@ namespace DiscordBot.Models
         public void ApplyTick(Func<double> random, MarketDrift drift)
         {
             double noise = random() * 2 - 1; //uniform in [-1, +1)
+
+            if (IsCrypto && CollapseTicksLeft > 0)
+            {
+                //the final collapse: equal log steps to the floor, ignoring everything else. The last step lands exactly on it
+                CollapseTicksLeft--;
+                PreviousPrice = Price;
+                FairPrice = CollapseTicksLeft == 0 ? FloorPrice : Math.Max(FloorPrice, Math.Round(FairPrice * Math.Exp(-CollapseStep), 4));
+                Impact *= ImpactDecayPerTick;
+                RefreshQuote();
+                if (CollapseTicksLeft == 0) Collapsed = true;
+                return;
+            }
 
             if (Role == StockRole.Bond)
             {

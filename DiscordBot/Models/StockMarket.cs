@@ -73,6 +73,8 @@ namespace DiscordBot.Models
         /// </summary>
         public int SchemaVersion { get; set; }
         public const int CurrentSchemaVersion = 3;
+        /// <summary>Crypto symbols that have collapsed this season, so a new coin isn't a name already seen (cleared by a new season, and when every coin has been used).</summary>
+        public List<string> CollapsedCoins { get; set; } = new List<string>();
 
         public Stock Find(string symbol)
         {
@@ -252,6 +254,20 @@ namespace DiscordBot.Models
             ("BTCX", "Bitcoinx", 6, 50.0),
             ("MOONX", "MoonCoin", 6, 20.0),
             ("HODL", "HODL Token", 6, 12.0),
+            //more coins to launch when one collapses (see CollapseCrypto): a season sees several, each a new name
+            ("ETHX", "Etherix", 6, 35.0),
+            ("DOGE2", "Doge 2.0", 6, 15.0),
+            ("PEPE", "Pepe Coin", 6, 9.0),
+            ("RUGZ", "RugPull Finance", 6, 10.0),
+            ("LAMBO", "Lambo Token", 6, 25.0),
+            ("APEX", "Ape Strong Together", 6, 18.0),
+            ("WAGMI", "WAGMI Protocol", 6, 14.0),
+            ("NGMI", "NGMI Cash", 6, 8.0),
+            ("SOLX", "Solanix", 6, 40.0),
+            ("FOMO", "FOMO Finance", 6, 22.0),
+            ("DMND", "Diamond Hands", 6, 30.0),
+            ("YOLO", "YOLO Coin", 6, 16.0),
+            ("PUMP", "Pump Protocol", 6, 11.0),
         };
 
         /// <summary>
@@ -275,6 +291,7 @@ namespace DiscordBot.Models
                 .ToList();
 
             var market = new StockMarket { Stocks = stocks, SchemaVersion = CurrentSchemaVersion };
+            foreach (var coin in market.Stocks.Where(s => s.IsCrypto)) coin.LifespanTicks = Stock.LifespanFor(random.NextDouble());
             market.EnsureSafeHavens();
             return market;
         }
@@ -328,6 +345,59 @@ namespace DiscordBot.Models
 
             Stocks.Remove(stock);
             return owed;
+        }
+
+        /// <summary>
+        /// A crypto has collapsed: every share is worth nothing (no payout, and each holder's note says so), every short closes at the
+        /// floor price and pays its equity (so a short wins big, but never more than its margin), and the coin comes off the market.
+        /// Returns what each short is owed. Caller credits it, launches the next coin (<see cref="SpawnCrypto"/>) and saves.
+        /// </summary>
+        public Dictionary<ulong, double> CollapseCrypto(Stock stock)
+        {
+            var owed = new Dictionary<ulong, double>();
+            string symbol = stock.Symbol;
+            foreach (ulong userId in Portfolios.Keys.ToList())
+            {
+                int shares = GetShares(userId, symbol);
+                if (shares <= 0) continue;
+                AddShares(userId, symbol, -shares);
+                AddSettledResult(userId, $"{symbol} collapsed to nothing. Your {shares:N0} shares are worthless.");
+            }
+            foreach (ulong userId in Shorts.Keys.ToList())
+            {
+                var position = GetShort(userId, symbol);
+                if (position == null) continue;
+                double equity = Math.Round(position.EquityAt(stock.Price), 2);
+                ReduceShort(userId, symbol, position.Shares);
+                owed[userId] = owed.GetValueOrDefault(userId) + equity;
+                AddSettledResult(userId, $"{symbol} collapsed to nothing. Your short closed and returned ${equity:N2}.");
+            }
+            foreach (var option in Options.Where(o => o.Symbol == symbol).ToList()) Options.Remove(option);
+            foreach (var bet in Bets.Where(b => b.Symbol == symbol).ToList()) Bets.Remove(bet);
+            CollapsedCoins.Add(symbol);
+            Stocks.Remove(stock);
+            return owed;
+        }
+
+        /// <summary>
+        /// Lists a new crypto at its launch price in place of one that collapsed: a name from the pool that isn't listed and hasn't collapsed this
+        /// season (once every one has, they start again, but never the one that just went). Null when the pool has nothing to launch.
+        /// </summary>
+        public Stock SpawnCrypto(Random random, string notSymbol = null)
+        {
+            var candidates = Pool.Where(p => p.Tier == Stock.CryptoTier && Find(p.Symbol) == null && !string.Equals(p.Symbol, notSymbol, StringComparison.OrdinalIgnoreCase)).ToList();
+            var fresh = candidates.Where(p => !CollapsedCoins.Contains(p.Symbol)).ToList();
+            if (fresh.Count == 0)
+            {
+                CollapsedCoins.Clear();
+                fresh = candidates;
+            }
+            if (fresh.Count == 0) return null;
+            var pick = fresh[random.Next(fresh.Count)];
+            var coin = NewStock(pick.Symbol, pick.Name, pick.Tier, pick.Price, StockRole.Normal);
+            coin.LifespanTicks = Stock.LifespanFor(random.NextDouble());
+            Stocks.Add(coin);
+            return coin;
         }
 
         /// <summary>

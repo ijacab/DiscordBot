@@ -20,6 +20,7 @@ namespace DiscordBot.Services
         private readonly CoinService _coinService;
         private readonly object _lock = new object();
         private StockMarket _market;
+        private readonly List<string> _news = new List<string>();
 
         public StockService(LocalFileService fileService, CoinService coinService)
         {
@@ -127,12 +128,62 @@ namespace DiscordBot.Services
                     }
                     _market.LastTickSlot = slot;
                     changed = true;
+                    if (AdvanceCryptoLifecycle(data)) coinChanged = true;
                     LiquidateBrokenShorts();
                 }
 
                 if (changed) Save();
             }
             if (coinChanged) await _coinService.Update();
+        }
+
+        /// <summary>The headlines the market has made since they were last taken (a coin starting to collapse, one gone and the next launched). The caller posts them.</summary>
+        public List<string> TakeNews()
+        {
+            lock (_lock)
+            {
+                var taken = _news.ToList();
+                _news.Clear();
+                return taken;
+            }
+        }
+
+        /// <summary>
+        /// Every crypto lives a random 3 to 7 days (<see cref="Stock.LifespanTicks"/>), then collapses: its price falls to the floor over an hour
+        /// (<see cref="Stock.BeginCollapse"/>), and when it gets there it is taken off the market. Every share is worth nothing, shorts close in
+        /// profit (<see cref="StockMarket.CollapseCrypto"/>), and a new coin with a new name launches at its starting price. Runs once a tick
+        /// under the lock. Returns true when a short was paid, so the accounts need saving.
+        /// </summary>
+        private bool AdvanceCryptoLifecycle(CoinAccounts data)
+        {
+            bool paid = false;
+            foreach (var coin in _market.Stocks.Where(s => s.IsCrypto && s.Role == StockRole.Normal).ToList())
+            {
+                if (coin.Collapsed)
+                {
+                    var owed = _market.CollapseCrypto(coin);
+                    foreach (var (userId, amount) in owed)
+                    {
+                        var account = data.Accounts.FirstOrDefault(a => a.UserId == userId);
+                        if (account == null || amount <= 0) continue;
+                        DiscordBot.Models.Money.Credit(data, account, amount);
+                        paid = true;
+                    }
+                    var next = _market.SpawnCrypto(_random, coin.Symbol);
+                    _news.Add($"💀 **{coin.Symbol}** ({coin.Name}) has collapsed to nothing. Every share is worthless and shorts were paid out."
+                        + (next != null ? $" A new coin launches: **{next.Symbol}** ({next.Name}) at ${Stock.FormatPrice(next.Price)}." : ""));
+                    continue;
+                }
+                if (coin.IsCollapsing) continue;
+                if (coin.LifespanTicks <= 0) coin.LifespanTicks = Stock.LifespanFor(_random.NextDouble());
+                coin.AgeTicks++;
+                if (coin.AgeTicks >= coin.LifespanTicks)
+                {
+                    coin.BeginCollapse();
+                    _news.Add($"📉 **{coin.Symbol}** ({coin.Name}) is in free fall: the whales are dumping and it is heading for zero. Sell now or ride it down. Buying and new shorts are closed.");
+                }
+            }
+            return paid;
         }
 
         /// <summary>
@@ -184,10 +235,19 @@ namespace DiscordBot.Services
                 //a holding can't pass int.MaxValue shares, so that's the most that can be added to it
                 int room = int.MaxValue - _market.GetShares(account.UserId, stock.Symbol);
                 if (room < 1) throw StockMarket.TooManyShares(stock.Symbol);
+                //while a crypto is crashing only so much can be bought, or one big buyer would prop it up and turn the crash round
+                int limit = stock.MaxBuyShares;
+                if (limit < 1)
+                    throw new BadInputException(stock.IsCollapsing
+                        ? $"{stock.Symbol} is collapsing. Nobody is buying it."
+                        : $"{stock.Symbol} is crashing and the market can't take any more buying right now. Try again in a few minutes.");
+                room = Math.Min(room, limit);
                 bool isPercent = TryParsePercent(amount, out double share);
                 int shares = isPercent ? stock.MaxAffordableShares(account.NetWorth * share, spread, room)
                     : amount.Equals("max", StringComparison.OrdinalIgnoreCase) ? stock.MaxAffordableShares(account.NetWorth, spread, room)
                     : ParseShares(amount);
+                if (shares > limit)
+                    throw new BadInputException($"{stock.Symbol} is crashing, so only {limit:N0} shares can be bought right now. A bigger buy would prop the price up.");
                 if (shares > room) throw StockMarket.TooManyShares(stock.Symbol);
 
                 if (shares < 1)
@@ -262,6 +322,8 @@ namespace DiscordBot.Services
                     throw new BadInputException($"{stock.Symbol} is a safe haven. You can only short ordinary stocks and crypto.");
                 if (_coinService.GetAll().MarketPhase == CrisisPhase.Decline)
                     throw new BadInputException("The market is crashing: nobody will lend you shares to short until the fall is over.");
+                if (stock.IsCollapsing)
+                    throw new BadInputException($"{stock.Symbol} is collapsing: nobody will lend you shares of it.");
                 int room = Math.Min(int.MaxValue - (_market.GetShort(account.UserId, stock.Symbol)?.Shares ?? 0), stock.MaxShortTradeShares);
                 if (room < 1) throw StockMarket.TooManyShares(stock.Symbol);
                 bool isPercent = TryParsePercent(amount, out double share);

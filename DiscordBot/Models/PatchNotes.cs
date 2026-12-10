@@ -65,6 +65,11 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-12", "🛡️ Shield now soaks up the next 2 attacks on you (daily roll steal, shells, pickpocket, Musical Chairs, a heist that gets away) for up to 48 hours, instead of blocking everything for 12."),
+            new PatchNote("2026-12-12", "🎰 Anyone can win the jackpot, stocks and property included: each property and stock position takes a share off the prize (none pays it all, 4 half). `.jackpot` has a new look and shows your cut."),
+            new PatchNote("2026-12-12", "💀 Every crypto collapses to nothing after 3 to 7 days (shares worthless, shorts paid) and a new coin launches. Crashes last 3x longer, and buying into a crashing coin is capped."),
+            new PatchNote("2026-12-12", "🚀 Crash cash-outs pay the multiplier on the frame you saw, not the one running behind it. A blow-up only shows on the next frame, so a click before it appears still pays what was on screen."),
+            new PatchNote("2026-12-12", "🌀 You can flag your own card as Glitched too (a bot admin still confirms it)."),
             new PatchNote("2026-12-12", "🎁 You can give a card away: `.trade @person 3` (leave out the `for 5`). They press Accept and need room in their gang. Add `ask 10k` to sell it."),
             new PatchNote("2026-12-12", "🔁 Card trading: `.trade @person 3 for 5` swaps your card #3 for their #5 when they press Accept. Add cash with `offer 10k` or `ask 10k` (20% tax into the jackpot)."),
             new PatchNote("2026-12-12", "🕵️ Heists have no minimum stake: put up any amount from $1 (menu, or `.raid @person 0.5x`). The crew's stakes scale every room's loot: the usual stake or more pays in full."),

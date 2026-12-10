@@ -26,15 +26,15 @@ namespace Tests
         private const double MegaCrashRoll = 0.046, MegaBoomRoll = 0.051;
 
         [Fact]
-        public void AMegaBoom_RampsOverTwoToSixTicks_AndStartsAtTenTimes()
+        public void AMegaBoom_RampsOverSixToEighteenTicks_AndStartsAtTenTimes()
         {
             var coin = Coin();
-            //noise, event (mega boom), size (smallest: 10x), length (2 ticks)
+            //noise, event (mega boom), size (smallest: 10x), length (the shortest)
             coin.ApplyTick(Rolls(0.5, MegaBoomRoll, 0.0, 0.0));
-            Assert.Equal(1, coin.MegaTicks);
-            Assert.Equal(Math.Sqrt(10) * 100, coin.FairPrice, 1); //half of the 10x in log terms
+            Assert.Equal(Stock.CryptoMegaMinTicks - 1, coin.MegaTicks);
+            Assert.Equal(Math.Pow(10, 1.0 / Stock.CryptoMegaMinTicks) * 100, coin.FairPrice, 1); //one step of the 10x in log terms
 
-            coin.ApplyTick(Rolls(0.5)); //only the noise is drawn mid move
+            for (int i = 1; i < Stock.CryptoMegaMinTicks; i++) coin.ApplyTick(Rolls(0.5)); //only the noise is drawn mid move
             Assert.Equal(0, coin.MegaTicks);
             Assert.Equal(1000, coin.FairPrice, 0); //10x on 100
         }
@@ -43,10 +43,10 @@ namespace Tests
         public void AMegaCrash_DividesThePriceAndDoesNotStartTheSmallCrashRebound()
         {
             var coin = Coin();
-            //noise, event (mega crash), size (smallest), length (6 ticks)
+            //noise, event (mega crash), size (smallest), length (the longest)
             coin.ApplyTick(Rolls(0.5, MegaCrashRoll, 0.0, 0.999999));
-            Assert.Equal(-5, coin.MegaTicks);
-            for (int i = 0; i < 5; i++) coin.ApplyTick(Rolls(0.5));
+            Assert.Equal(-(Stock.CryptoMegaMaxTicks - 1), coin.MegaTicks);
+            for (int i = 1; i < Stock.CryptoMegaMaxTicks; i++) coin.ApplyTick(Rolls(0.5));
 
             Assert.Equal(0, coin.MegaTicks);
             Assert.Equal(10, coin.FairPrice, 0); //a tenth
@@ -131,8 +131,8 @@ namespace Tests
         [Fact]
         public void CryptoHasAOneCentFloor_OtherStocksKeepADollar()
         {
-            var coin = Coin(0.02, 30);
-            coin.ApplyTick(Rolls(0.5, MegaCrashRoll, 0.0, 0.0)); //a mega crash over 2 ticks on a $0.02 coin: the first step is a third
+            var coin = Coin(0.011, 30);
+            coin.ApplyTick(Rolls(0.5, MegaCrashRoll, 0.0, 0.0)); //a mega crash on a $0.011 coin: the first step takes it under a cent
             Assert.Equal(Stock.CryptoMinPrice, coin.FairPrice);
             Assert.Equal(Stock.CryptoMinPrice, coin.Price);
 

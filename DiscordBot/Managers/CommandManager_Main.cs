@@ -359,7 +359,7 @@ namespace DiscordBot.Managers
             //market headlines when a crash starts, bottoms out, recovers or ends, in the last few channels money was used in
             await Safely("market news", async () =>
             {
-                foreach (var headline in _propertyService.TakeNews())
+                foreach (var headline in _propertyService.TakeNews().Concat(_stockService.TakeNews()))
                     await PostToRecentChannels(client, headline);
             });
 

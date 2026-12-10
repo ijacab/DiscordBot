@@ -29,15 +29,15 @@ namespace Tests
         {
             var coin = Coin();
             coin.BasePrice = 100;
-            //noise, event (moon), length (3 ticks), first step (smallest)
+            //noise, event (moon), length (the shortest), first step (smallest)
             coin.ApplyTick(Rolls(0.5, 0.03, 0.0, 0.0));
-            Assert.Equal(2, coin.MomentumTicks);
-            Assert.InRange(coin.FairPrice, 104.5, 105.6); //+5% (e^0.05)
+            Assert.Equal(Stock.CryptoStreakMinTicks - 1, coin.MomentumTicks);
+            Assert.InRange(coin.FairPrice, 100 * Math.Exp(Stock.CryptoStepMin) - 0.1, 100 * Math.Exp(Stock.CryptoStepMin) + 0.1);
 
             double before = coin.FairPrice;
             coin.ApplyTick(Rolls(0.5, 0.0)); //noise, step: only these are drawn mid streak
-            Assert.True(coin.FairPrice >= before * 1.05 - 0.01);
-            coin.ApplyTick(Rolls(0.5, 0.0));
+            Assert.True(coin.FairPrice >= before * Math.Exp(Stock.CryptoStepMin) - 0.01);
+            for (int i = 2; i < Stock.CryptoStreakMinTicks; i++) coin.ApplyTick(Rolls(0.5, 0.0));
             Assert.Equal(0, coin.MomentumTicks);
             Assert.Equal(0, coin.CrashRecoveryTicks);
         }
@@ -47,22 +47,21 @@ namespace Tests
         {
             var coin = Coin();
             coin.BasePrice = 100;
-            //noise, event (crash), length (3 ticks), first step (biggest)
+            //noise, event (crash), length (the shortest), first step (biggest)
             coin.ApplyTick(Rolls(0.5, 0.0, 0.0, 0.999999));
-            Assert.Equal(-2, coin.MomentumTicks);
-            Assert.InRange(coin.FairPrice, 85, 87); //e^-0.15
+            Assert.Equal(-(Stock.CryptoStreakMinTicks - 1), coin.MomentumTicks);
+            Assert.InRange(coin.FairPrice, 100 * Math.Exp(-Stock.CryptoStepMax) - 0.2, 100 * Math.Exp(-Stock.CryptoStepMax) + 0.2);
 
-            coin.ApplyTick(Rolls(0.5, 0.999999));
-            coin.ApplyTick(Rolls(0.5, 0.999999));
+            for (int i = 1; i < Stock.CryptoStreakMinTicks; i++) coin.ApplyTick(Rolls(0.5, 0.999999));
             Assert.Equal(0, coin.MomentumTicks);
             Assert.Equal(Stock.CryptoRecoveryTicks, coin.CrashRecoveryTicks);
-            Assert.InRange(coin.FairPrice, 62.5, 65); //three of e^-0.15
+            Assert.InRange(coin.FairPrice, 100 * Math.Exp(-Stock.CryptoStepMax * Stock.CryptoStreakMinTicks) - 0.5, 100 * Math.Exp(-Stock.CryptoStepMax * Stock.CryptoStreakMinTicks) + 0.5);
         }
 
         [Fact]
-        public void Crypto_StreakLengthRunsFromThreeToEightTicks()
+        public void Crypto_StreakLengthRunsFromNineToTwentyFourTicks()
         {
-            foreach (var (roll, expected) in new[] { (0.0, 3), (0.999999, 8) })
+            foreach (var (roll, expected) in new[] { (0.0, Stock.CryptoStreakMinTicks), (0.999999, Stock.CryptoStreakMaxTicks) })
             {
                 var coin = Coin();
                 coin.ApplyTick(Rolls(0.5, 0.03, roll, 0.0));
