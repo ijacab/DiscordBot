@@ -169,6 +169,12 @@ namespace DiscordBot.Services
             lock (_lock) return _market.HasPositions(userId);
         }
 
+        /// <summary>Different stocks held or shorted by the player.</summary>
+        public int PositionCount(ulong userId)
+        {
+            lock (_lock) return _market.PositionCount(userId);
+        }
+
         public (Stock Stock, int Shares, double Cost) Buy(CoinAccount account, string symbol, string amount)
         {
             lock (_lock)

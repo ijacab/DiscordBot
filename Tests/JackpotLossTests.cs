@@ -168,6 +168,41 @@ namespace Tests
             Assert.Null(bets.TakeJackpotWin(account.UserId));
         }
 
+        [Theory]
+        [InlineData(0, 1.0)]
+        [InlineData(1, 0.8)]
+        [InlineData(4, 0.5)]
+        [InlineData(8, 1.0 / 3)]
+        public void JackpotShare_ThinsWithEveryHolding(int holdings, double share) =>
+            Assert.Equal(share, BetManager.JackpotShareFor(holdings), 6);
+
+        [Fact]
+        public async Task APlayerWithProperty_CanWin_ButOnlyAShareOfThePot()
+        {
+            var (coins, bets, account) = Setup(cash: 10_000, pool: 10_000);
+            for (int i = 0; i < 4; i++) account.Properties.Add(new PropertyHolding { Kind = PropertyKind.House });
+            bets.NextJackpotRoll = () => 0.0;
+
+            await Play(bets, account, account.NetWorth, 0); //all-in and lost: 2,500 of the loss is fed to the pot first
+            string text = bets.TakeJackpotWin(account.UserId);
+
+            Assert.Contains("JACKPOT", text);
+            Assert.Contains("4 holdings", text);
+            Assert.Equal(5_000, account.NetWorth, 2); //half of the 10,000 pot, rolled before this bet's loss was fed
+            Assert.Equal(5_000 + 2_500, coins.JackpotPool, 2); //the rest stays in the pot, plus 25% of the lost 10,000
+        }
+
+        [Fact]
+        public async Task APlayerWithNothingElse_StillWinsTheWholePot()
+        {
+            var (coins, bets, account) = Setup(cash: 10_000, pool: 10_000);
+            bets.NextJackpotRoll = () => 0.0;
+            await Play(bets, account, account.NetWorth, 0);
+            Assert.Contains("won the", bets.TakeJackpotWin(account.UserId));
+            Assert.Equal(2_500, coins.JackpotPool, 2); //only this bet's own loss share is in it
+            Assert.Equal(10_000, account.NetWorth, 2);
+        }
+
         [Fact]
         public async Task EmptyJackpot_DoesNotSpendARoll()
         {

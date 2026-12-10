@@ -413,7 +413,7 @@ namespace DiscordBot.Managers
             double family = GangRules.FamilyBonus(owner.Cards, card);
             string text = card.GetSummary() + (family > 0 ? $"\n👪 +{family:0%} power in a heist: {GangRules.FamilySize(owner.Cards, card) - 1} relative(s) in the gang ({GangRules.Surname(card)})." : "") + (mine && card.Level < CardLevels.MaxLevel ? $"\nTraining to level {card.Level + 1}: {RaidService.Money(CardLevels.TrainCost(card))} (`.train {number}`)" : "") +
                 (mine ? $"\nScraps for {GangRules.ScrapXp(card)} XP." : "") +
-                (card.Rarity == CardRarity.Glitched ? "" : $"\n🌀 Face messed up? Vote it Glitched and a bot admin confirms it, the top rarity ({GangRules.VoteCount(card, IsBotAdmin)}).");
+                (card.Rarity == CardRarity.Glitched ? "" : $"\n🌀 Face messed up? Flag it Glitched (you can flag your own too) and a bot admin confirms it, the top rarity ({GangRules.VoteCount(card, IsBotAdmin)}).");
             var vote = card.Rarity == CardRarity.Glitched ? null : new ComponentBuilder()
                 .WithButton("🌀 Glitched?", Id(MoneyComponents.Card, "glitch", owner.UserId.ToString(), card.Id), ButtonStyle.Secondary).Build();
             var embed = DiscordHelper.GetEmbedBuilder($"#{number} {card.Name} ({owner.Name})", text);

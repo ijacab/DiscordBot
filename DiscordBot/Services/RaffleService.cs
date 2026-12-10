@@ -388,19 +388,27 @@ namespace DiscordBot.Services
             public double Gained { get; set; }
             public double ToDebt { get; set; }
             public bool Reflected { get; set; }
+            /// <summary>A Shield soaked the attack up: nothing was taken.</summary>
+            public bool Absorbed { get; set; }
 
             public string Describe() =>
-                Reflected ? $"{Victim.Name}'s 🪞 Mirror bounced it back and you paid them {Money(-Gained)}"
+                Absorbed ? $"{Victim.Name}'s 🛡️ Shield soaked it up and took the hit for them"
+                : Reflected ? $"{Victim.Name}'s 🪞 Mirror bounced it back and you paid them {Money(-Gained)}"
                 : Victim.Name + $" ({Money(Gained)}" + (ToDebt > 0 ? $", {Money(ToDebt)} of it on their debt" : "") + ")";
         }
 
         /// <summary>
-        /// One attack on one victim. A Mirror bounces it back so the attacker pays instead. Otherwise it is a normal
+        /// One attack on one victim. A Shield soaks it up (a charge is spent, nothing is taken), then a Mirror bounces it back so the attacker pays instead. Otherwise it is a normal
         /// <see cref="Seize"/>: cash first, the rest on the victim's debt.
         /// Catch-up items don't come through here, so nothing blocks them.
         /// </summary>
         public static HitResult Hit(CoinAccount victim, CoinAccount attacker, double amount, DateTime now, double? debtRoom = null, double? attackerDebtRoom = null, string source = "Attack")
         {
+            if (victim.AbsorbAttack(now))
+            {
+                AttackHistory.Record(victim, attacker.UserId, attacker.Name, source, 0, "soaked up by your 🛡️ Shield", now);
+                return new HitResult { Victim = victim, Absorbed = true };
+            }
             if (victim.TryConsumeCharge(PowerUpIds.Mirror, now))
             {
                 var (reflectedCash, reflectedDebt) = Seize(attacker, victim, amount, attackerDebtRoom);
@@ -445,9 +453,7 @@ namespace DiscordBot.Services
             var leader = Ranked().FirstOrDefault();
             if (leader == null || leader.UserId == user.UserId)
                 throw new BadInputException($"You're in 1st place, so {itemName} has nobody to hit. Keep it for later.");
-            if (leader.IsShielded(now))
-                throw new BadInputException($"{leader.Name} has a Shield running, so {itemName} would bounce off. Try again later.");
-            return leader;
+            return leader; //a Shield soaks the hit up (Hit), using the item
         }
 
         /// <summary>The leader, for a catch-up item. Refused when the user is in the top tier. Shields don't matter.</summary>
@@ -492,7 +498,7 @@ namespace DiscordBot.Services
                 case PowerUpIds.Pickpocket:
                 {
                     var targets = Eligible(_coinService.GetAll().Accounts, now)
-                        .Where(a => a.UserId != user.UserId && _totalWorth(a) >= 1 && !a.IsShielded(now))
+                        .Where(a => a.UserId != user.UserId && _totalWorth(a) >= 1)
                         .OrderBy(_ => random())
                         .Take(PowerUpCatalog.PickpocketVictims)
                         .ToList();
@@ -508,8 +514,6 @@ namespace DiscordBot.Services
                     if (index <= 0)
                         throw new BadInputException("You're in 1st place, so a Red Shell has nobody above you to hit. Keep it for later.");
                     var target = ranked[index - 1];
-                    if (target.IsShielded(now))
-                        throw new BadInputException($"{target.Name} has a Shield running, so the Red Shell would bounce off. Try again later.");
                     double amount = Math.Floor(_totalWorth(target) * PowerUpCatalog.RedShellPercent);
                     if (amount <= 0)
                         throw new BadInputException($"{target.Name} has nothing to steal.");
@@ -518,11 +522,16 @@ namespace DiscordBot.Services
                 case PowerUpIds.MusicalChairs:
                 {
                     var candidates = Eligible(_coinService.GetAll().Accounts, now)
-                        .Where(a => a.UserId != user.UserId && a.NetWorth > user.NetWorth && !a.IsShielded(now))
+                        .Where(a => a.UserId != user.UserId && a.NetWorth > user.NetWorth)
                         .ToList();
                     if (candidates.Count == 0)
-                        throw new BadInputException("Nobody active has more cash than you (or they're all shielded). Keep it for later.");
+                        throw new BadInputException("Nobody active has more cash than you. Keep it for later.");
                     var target = candidates[Math.Min(candidates.Count - 1, (int)(random() * candidates.Count))];
+                    if (target.AbsorbAttack(now))
+                    {
+                        AttackHistory.Record(target, user.UserId, user.Name, power.Name, 0, "soaked up by your 🛡️ Shield", now);
+                        return $"🪑 **Musical Chairs!** The music stopped on {target.Name}, but their 🛡️ Shield soaked it up. Nothing changed hands.";
+                    }
                     if (target.TryConsumeCharge(PowerUpIds.Mirror, now))
                         return $"🪑 **Musical Chairs!** The music stopped on {target.Name}, but their 🪞 Mirror kept them in their seat. Nothing changed hands.";
                     //a swap of cash, but nobody can walk off with more than twice what they're worth (at least $10,000), and

@@ -181,6 +181,10 @@ namespace DiscordBot.Models
         public bool HasPositions(ulong userId) =>
             GetHoldings(userId).Count > 0 || GetShorts(userId).Count > 0 || GetOptions(userId).Any() || GetBets(userId).Any();
 
+        /// <summary>How many different stocks the user holds or has shorted (what thins out a jackpot win, with their property).</summary>
+        public int PositionCount(ulong userId) =>
+            GetHoldings(userId).Count(h => h.Value > 0) + GetShorts(userId).Count;
+
         public void AddSettledResult(ulong userId, string text)
         {
             if (!RecentSettled.TryGetValue(userId, out var results))

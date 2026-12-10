@@ -114,17 +114,16 @@ namespace DiscordBot.Games.Models.Cards
         public static readonly TimeSpan GlitchVoterActive = TimeSpan.FromHours(24);
 
         /// <summary>
-        /// One vote that <paramref name="card"/>'s face is glitched. Refused (<see cref="BadInputException"/>) for the owner (unless they're a bot admin), a repeat vote,
+        /// One vote that <paramref name="card"/>'s face is glitched. Refused (<see cref="BadInputException"/>) for a repeat vote,
         /// a voter who hasn't used money in <see cref="GlitchVoterActive"/>, or one over <see cref="GlitchVotesPerDay"/> today. A vote from a bot admin
         /// (<paramref name="isAdmin"/>) makes the card <see cref="CardRarity.Glitched"/> on its own; other players' votes are only counted, as a flag for an admin
-        /// (so friends and alts can't glitch a card). Returns true when this vote made it Glitched.
+        /// (so friends and alts can't glitch a card). The owner can flag their own card the same way: their vote is only a flag too. Returns true when this vote made it Glitched.
         /// </summary>
         public static bool VoteGlitch(BattlePerson card, DiscordBot.Models.CoinAccounts.CoinAccount owner, DiscordBot.Models.CoinAccounts.CoinAccount voter, Func<ulong, bool> isAdmin, DateTime now)
         {
             if (card == null || owner == null || !owner.Cards.Contains(card)) throw new BadInputException("That card isn't in the gang any more.");
             if (card.Rarity == CardRarity.Glitched) throw new BadInputException($"{card.Name} is already Glitched.");
             if (voter == null) throw new BadInputException("Only players can vote. Use money once (any bet) and come back.");
-            if (voter.UserId == owner.UserId && !isAdmin(voter.UserId)) throw new BadInputException("You can't vote your own card glitched. Get someone else to look at it.");
             bool adminAgain = isAdmin(voter.UserId) && card.GlitchVoterIds.Contains(voter.UserId);
             //an admin who voted back when a vote alone wasn't enough can press again to confirm it, with no new vote used
             if (adminAgain)

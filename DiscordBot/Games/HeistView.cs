@@ -129,6 +129,7 @@ namespace DiscordBot.Games
                     return $"🔪 **{string.Join(" and ", s.Betrayers.Select(b => b.Name))} all tried to betray the crew.** They fought over the bag in the van and dropped it. Nobody gets anything.";
                 default:
                     if (settled == null) return "";
+                    if (settled.ShieldAbsorbed) return $"🛡️ They got out, but {s.TargetName}'s Shield soaked up the whole job. Nobody got anything.";
                     if (settled.Payouts.Count == 0) return s.IsVault ? "🚐 They got out, but the jackpot was empty." : $"🚐 They got out, but {s.TargetName} had nothing to take.";
                     var paid = string.Join(", ", settled.Payouts.Where(p => p.Value > 0).Select(p => $"{s.Members.FirstOrDefault(m => m.UserId == p.Key)?.Name} {M(p.Value)}"));
                     if (s.IsVault)

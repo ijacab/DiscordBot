@@ -139,7 +139,7 @@ namespace DiscordBot.Managers
                         components: CasinoButtons(), ephemeral: true);
                     return;
                 case "jackpot":
-                    await component.FollowupAsync(JackpotText(), ephemeral: true);
+                    await component.FollowupAsync(JackpotText(component.User.Id), ephemeral: true);
                     return;
                 case "gang":
                     await component.FollowupAsync(embed: DiscordHelper.GetEmbedBuilder("🔫 Your gang", GangText(me, DateTime.UtcNow, true) + "\n\n" + RaidOverview(me, DateTime.UtcNow)).Build(),

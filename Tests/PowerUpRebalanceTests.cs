@@ -270,28 +270,27 @@ namespace Tests
         public void Activate_KeepsAPowerUpThatCantGoOffYet()
         {
             var w = Board((1, 1000), (2, 500), (3, 300), (4, 0));
-            w[1].Start(PowerUpCatalog.Find(PowerUpIds.Shield), Now); //1st is shielded, so a Blue Shell would bounce
 
-            w[4].Grant(PowerUpIds.BlueShell, Now);
-            var (effect, kept) = w.Raffle.Activate(w[4], Now, () => 0.5);
+            w[1].Grant(PowerUpIds.BlueShell, Now); //1st place has nobody to hit
+            var (effect, kept) = w.Raffle.Activate(w[1], Now, () => 0.5);
 
             Assert.Null(effect);
             Assert.NotNull(kept);
-            Assert.Equal(PowerUpIds.BlueShell, Assert.Single(w[4].HeldPowerUps).Id);
+            Assert.Equal(PowerUpIds.BlueShell, Assert.Single(w[1].HeldPowerUps).Id);
         }
 
         [Fact]
         public void AKeptPowerUp_GoesOffAsSoonAsItsConditionIsMet()
         {
-            var w = Board((1, 1000), (4, 0));
-            w[1].Start(PowerUpCatalog.Find(PowerUpIds.Shield), Now);
-            w[4].Grant(PowerUpIds.BlueShell, Now);
+            var w = Board((1, 1000), (4, 2000));
+            w[4].Grant(PowerUpIds.BlueShell, Now); //4 is 1st: nobody to hit
             Assert.Throws<BadInputException>(() => w.Raffle.ApplyUse(w[4], 1, Now, () => 0.5));
 
             Assert.Empty(w.Raffle.ActivateKept(Now, () => 0.5)); //still can't, stays held
             Assert.Single(w[4].HeldPowerUps);
 
-            var went = w.Raffle.ActivateKept(Now.AddHours(13), () => 0.5); //the shield has run out
+            w[4].NetWorth = 0; //no longer 1st
+            var went = w.Raffle.ActivateKept(Now, () => 0.5);
 
             Assert.Equal(4UL, Assert.Single(went).Owner.UserId);
             Assert.Contains("Blue Shell", went[0].Effect);
@@ -311,9 +310,8 @@ namespace Tests
         [Fact]
         public void EveryKeptPowerUpIsTried_ABlockedOneDoesNotHoldUpTheOnesBehindIt()
         {
-            var w = Board((1, 1000), (4, 0));
-            w[1].Start(PowerUpCatalog.Find(PowerUpIds.Shield), Now); //the leader's shield blocks a Blue Shell
-            w[4].Grant(PowerUpIds.BlueShell, Now);
+            var w = Board((1, 1000), (4, 2000));
+            w[4].Grant(PowerUpIds.BlueShell, Now); //4 is 1st, so a Blue Shell has nobody to hit
             w[4].Grant(PowerUpIds.Shield, Now); //this one can always go off
 
             var went = w.Raffle.ActivateKept(Now, () => 0.5);

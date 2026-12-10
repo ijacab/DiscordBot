@@ -188,7 +188,7 @@ namespace Tests
         }
 
         [Fact]
-        public void APlan_IsRefused_ForAPlayerWithNothing_OrAShield_OrNoGang()
+        public void APlan_IsRefused_ForAPlayerWithNothing_OrNoGang()
         {
             var (_, raids, crew, target) = Setup(1, new PropertyKind[0]);
             target.NetWorth = 0; //no cash, no stocks, no property: nothing worth taking
@@ -199,7 +199,7 @@ namespace Tests
             target.Debt = 0;
             target.Properties.Add(new PropertyHolding { Kind = PropertyKind.House });
             target.Start(PowerUpCatalog.Find(PowerUpIds.Shield), Now);
-            Assert.Throws<BadInputException>(() => raids.PlanHeist(crew[0], target, Now));
+            Assert.NotNull(raids.PlanHeist(crew[0], target, Now)); //a Shield doesn't refuse the plan any more: it soaks up a job that gets away
             target.ActivePowerUps.Clear();
             crew[0].Cards.Clear();
             Assert.Throws<BadInputException>(() => raids.PlanHeist(crew[0], target, Now));
@@ -337,6 +337,42 @@ namespace Tests
             Assert.Empty(target.RevengeTokens);
             Assert.Equal(1, target.Stats.DefencesWon);
             Assert.Equal(0, target.Stats.DefencesLost);
+        }
+
+        [Fact]
+        public void AShield_SoaksUpAJobThatGotAway_NothingMoves_AndOneChargeIsSpent()
+        {
+            var (coins, raids, crew, target) = Setup(1, new[] { PropertyKind.House }, 0.0);
+            target.Start(PowerUpCatalog.Find(PowerUpIds.Shield), Now);
+            double before = Total(coins);
+            var s = raids.PlanHeist(crew[0], target, Now);
+            BreakInAndClearAll(raids, s, crew, target, Now);
+            Assert.True(s.GotAway);
+            var settled = raids.SettleHeist(s, crew, target, Now);
+
+            Assert.True(settled.ShieldAbsorbed);
+            Assert.Empty(settled.Payouts);
+            Assert.False(settled.Protected);
+            Assert.Empty(target.RevengeTokens);
+            Assert.Equal(0, settled.Taken);
+            Assert.Equal(200_000, target.NetWorth, 2);
+            Assert.Equal(50_000, crew[0].NetWorth, 2); //the stake was never spent
+            Assert.Equal(before, Total(coins), 2);
+            Assert.Equal(1, target.ActivePowerUps.Single(a => a.Id == PowerUpIds.Shield).ChargesLeft);
+            Assert.Equal(1, target.Stats.DefencesWon);
+        }
+
+        [Fact]
+        public void AShield_DoesNotSoakUpACaughtCrew()
+        {
+            var (_, raids, crew, target) = Setup(1, new[] { PropertyKind.House }, 0.99); //caught
+            target.Start(PowerUpCatalog.Find(PowerUpIds.Shield), Now);
+            var s = raids.PlanHeist(crew[0], target, Now);
+            raids.BreakIn(s, crew, target, Now);
+            var settled = raids.SettleHeist(s, crew, target, Now);
+
+            Assert.False(settled.ShieldAbsorbed);
+            Assert.Equal(2, target.ActivePowerUps.Single(a => a.Id == PowerUpIds.Shield).ChargesLeft); //a caught crew costs the Shield nothing
         }
 
         // ---- staking more

@@ -1,4 +1,4 @@
-using Common.Helpers;
+﻿using Common.Helpers;
 using Discord;
 using DiscordBot.Games;
 using DiscordBot.Games.Managers;
@@ -91,6 +91,58 @@ namespace Tests
             Assert.Null(CrashManager.CashedAt(manual, 3));
             var moon = new CrashRound { Bet = 100, CrashAt = CrashGame.MaxMultiplier };
             Assert.Equal(CrashGame.MaxMultiplier, CrashManager.CashedAt(moon, CrashGame.MaxMultiplier));
+        }
+
+        [Fact]
+        public void AClick_PaysTheFrameOnScreen_NotTheClock()
+        {
+            var shownRound = new CrashRound { Bet = 100, CrashAt = 3, Message = new Mock<IUserMessage>().Object, Shown = 1.5 };
+            Assert.Equal(1.5, CrashManager.CashedAt(shownRound, 2.2, clicked: true));   //the clock ran ahead: pays what was shown
+            var blownUnseen = new CrashRound { Bet = 100, CrashAt = 1.8, Message = new Mock<IUserMessage>().Object, Shown = 1.5 };
+            Assert.Equal(1.5, CrashManager.CashedAt(blownUnseen, 2.2, clicked: true));  //it blew, but the player hasn't been shown that
+            var onThePad = new CrashRound { Bet = 100, CrashAt = 1.0, Message = new Mock<IUserMessage>().Object };
+            Assert.Null(CrashManager.CashedAt(onThePad, 1.0, clicked: true));           //blew up on the launch frame
+            var noMessage = new CrashRound { Bet = 100, CrashAt = 3 };
+            Assert.Equal(1.4, CrashManager.CashedAt(noMessage, 1.4, clicked: true));    //nothing was shown: the clock stands in
+        }
+
+        [Fact]
+        public async Task Tick_RecordsTheFrameOnlyOnceItWasSent()
+        {
+            var message = new Mock<IUserMessage>();
+            message.SetupSequence(m => m.ModifyAsync(It.IsAny<Action<MessageProperties>>(), It.IsAny<RequestOptions>()))
+                .Returns(Task.CompletedTask).Returns(Task.FromException(new InvalidOperationException("edit failed")));
+            var round = new CrashRound { UserId = 1, Name = "t", Bet = 100, CrashAt = 9, LaunchedAt = DateTime.UtcNow, Message = message.Object };
+            Assert.Equal(1.0, round.Shown);
+            await CrashManager.Tick(round, 1.4);
+            Assert.Equal(1.4, round.Shown);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => CrashManager.Tick(round, 1.7));
+            Assert.Equal(1.4, round.Shown); //the player never saw 1.7
+        }
+
+        [Fact]
+        public void ClickingOnFrames_StillPaysBackNinetySevenPercent()
+        {
+            //A player who always clicks on the first frame at or above a target: frames are only sent while the rocket is up.
+            var random = new Random(12345);
+            foreach (double target in new[] { 1.0, 1.5, 2.0, 5.0 })
+            {
+                double paid = 0; int rounds = 400_000;
+                for (int i = 0; i < rounds; i++)
+                {
+                    double crashAt = CrashGame.CrashPoint(random.NextDouble());
+                    double frame = 1.0; //the launch frame
+                    double t = 0;
+                    while (frame < target && CrashGame.MultiplierAt(TimeSpan.FromSeconds(t + CrashGame.TickEvery.TotalSeconds)) < crashAt)
+                    {
+                        t += CrashGame.TickEvery.TotalSeconds;
+                        frame = CrashGame.MultiplierAt(TimeSpan.FromSeconds(t));
+                    }
+                    if (frame >= target && frame < crashAt) paid += frame; //clicked on a frame they saw
+                    else if (frame >= target && target <= 1.0 && crashAt > 1.0) paid += frame;
+                }
+                Assert.InRange(paid / rounds, 0.95, 0.99);
+            }
         }
 
         [Theory]

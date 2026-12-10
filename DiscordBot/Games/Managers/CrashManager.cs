@@ -23,6 +23,11 @@ namespace DiscordBot.Games.Managers
         public double? AutoCashOut { get; init; }
         public DateTime LaunchedAt { get; init; }
         public IUserMessage Message { get; set; }
+        /// <summary>
+        /// The multiplier on the last frame that reached the channel (1.00 on the launch frame). A click pays this, not the clock,
+        /// because the clock runs ahead of what Discord shows. Only set under <see cref="Gate"/>, after the edit went through.
+        /// </summary>
+        public double Shown { get; set; } = 1.00;
         public bool Finished { get; set; }
         /// <summary>One settle at a time: a click and the loop can't both pay.</summary>
         public SemaphoreSlim Gate { get; } = new SemaphoreSlim(1, 1);
@@ -109,6 +114,7 @@ namespace DiscordBot.Games.Managers
             {
                 if (round.Finished) return;
                 await round.Message.ModifyAsync(m => m.Embed = Flying(round, now));
+                round.Shown = now; //only once the player can actually see it
             }
             finally
             {
@@ -125,8 +131,9 @@ namespace DiscordBot.Games.Managers
         }
 
         /// <summary>
-        /// Ends the round once. A click cashes out at the multiplier right now if the rocket hasn't blown yet; the loop ends it at
-        /// the auto cash-out, the cap or the crash. The multiplier comes from the clock, not from what was last drawn.
+        /// Ends the round once. A click pays the multiplier on the last frame the player saw (<see cref="CrashRound.Shown"/>),
+        /// as long as that frame was below the crash point; a crash is only revealed by the next frame, so a click in between
+        /// still pays what was on screen. The loop ends it at the auto cash-out, the cap or the crash, all by the clock.
         /// </summary>
         private async Task Settle(CrashRound round, bool clicked)
         {
@@ -138,7 +145,7 @@ namespace DiscordBot.Games.Managers
                 _rounds.TryRemove(round.UserId, out _);
 
                 double now = CrashGame.MultiplierAt(DateTime.UtcNow - round.LaunchedAt);
-                double? cashedAt = CashedAt(round, now);
+                double? cashedAt = CashedAt(round, now, clicked);
                 double winnings = cashedAt.HasValue ? Math.Floor(round.Bet * cashedAt.Value * 100) / 100 : 0;
                 await _betManager.ResolveBet(round.UserId, round.Name, round.Bet, winnings, game: "Crash");
                 CoinAccount account = await _coinService.Get(round.UserId, round.Name);
@@ -162,13 +169,20 @@ namespace DiscordBot.Games.Managers
 
         /// <summary>
         /// Where the round ended for the player, or null when it blew up first. An auto cash-out the rocket got to pays at the
-        /// target, even if the loop noticed a moment late; reaching the cap pays the cap; otherwise they get what's on the clock
-        /// if it hasn't blown yet (a click, or the loop failing).
+        /// target, even if the loop noticed a moment late; reaching the cap pays the cap. A click pays the frame on screen
+        /// (<see cref="CrashRound.Shown"/>) if it was below the crash point, so what the player sees is what they get (the payback
+        /// stays <see cref="CrashGame.HouseEdge"/> under 100%: every frame is only ever sent while the rocket is still up). With no
+        /// message to show (the send failed) the clock stands in. The loop failing pays the clock if it hasn't blown yet.
         /// </summary>
-        public static double? CashedAt(CrashRound round, double now)
+        public static double? CashedAt(CrashRound round, double now, bool clicked = false)
         {
             if (round.AutoCashOut is double auto && auto <= round.CrashAt && auto <= now) return auto;
             if (now >= CrashGame.MaxMultiplier && round.CrashAt >= CrashGame.MaxMultiplier) return CrashGame.MaxMultiplier;
+            if (clicked)
+            {
+                double shown = round.Message == null ? now : round.Shown;
+                return shown < round.CrashAt ? shown : null;
+            }
             if (now < round.CrashAt) return now;
             return null;
         }
@@ -186,7 +200,7 @@ namespace DiscordBot.Games.Managers
             string auto = r.AutoCashOut.HasValue ? $"\nAuto cash-out at **{r.AutoCashOut.Value:0.00}x**." : "";
             return new EmbedBuilder()
                 .WithTitle($"🚀 {r.Name}'s rocket · {Money.Format(r.Bet)} on board")
-                .WithDescription($"# {now:0.00}x\n{Bar(now)} 🚀\nCash out now for **{Money.Format(Math.Floor(r.Bet * now * 100) / 100)}**. It could blow any second.{auto}")
+                .WithDescription($"# {now:0.00}x\n{Bar(now)} 🚀\nCash out for **{Money.Format(Math.Floor(r.Bet * now * 100) / 100)}**, what you see is what you get. It could blow any second.{auto}")
                 .WithColor(Color.Gold)
                 .Build();
         }

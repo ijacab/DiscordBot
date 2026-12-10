@@ -122,7 +122,9 @@ namespace Tests
             owner.Cards.Add(card);
             bool IsAdmin(ulong id) => id == 99;
 
-            Assert.Throws<BadInputException>(() => GangRules.VoteGlitch(card, owner, owner, IsAdmin, Now)); //not your own
+            Assert.False(GangRules.VoteGlitch(card, owner, owner, IsAdmin, Now)); //the owner can flag their own card, but it's only a flag
+            Assert.Equal(CardRarity.Common, card.Rarity);
+            Assert.Throws<BadInputException>(() => GangRules.VoteGlitch(card, owner, owner, IsAdmin, Now)); //once each, owner included
             Assert.False(GangRules.VoteGlitch(card, owner, Player(2), IsAdmin, Now));
             var three = Player(3);
             Assert.False(GangRules.VoteGlitch(card, owner, three, IsAdmin, Now));

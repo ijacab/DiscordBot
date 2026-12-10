@@ -49,7 +49,6 @@ namespace DiscordBot.Services
             if (member.UserId == target.UserId) return "You can't rob yourself, genius.";
             string crew = CrewRefusal(member, now);
             if (crew != null) return crew;
-            if (target.IsShielded(now)) return $"{target.Name} has a Shield running. Heists bounce off until it ends.";
             if (!revenge && member.LastRaidOnUtcTicks.TryGetValue(target.UserId, out long last))
                 return $"You hit {target.Name} recently. Leave them alone for {Wait(new DateTime(last, DateTimeKind.Utc) + RaidRules.PairCooldown - now)}.";
             if (!revenge && target.HeistProtectedUntilUtcTicks > now.Ticks)
@@ -322,6 +321,8 @@ namespace DiscordBot.Services
             public Dictionary<ulong, double> Payouts { get; } = new Dictionary<ulong, double>();
             /// <summary>The stakes the target got from a caught crew.</summary>
             public double StakesLost { get; set; }
+            /// <summary>The target's Shield soaked the job up (a charge was spent): the crew got away with nothing.</summary>
+            public bool ShieldAbsorbed { get; set; }
             /// <summary>The target is now watched by the cops (<see cref="RaidRules.PropertyProtection"/>): only after a real job.</summary>
             public bool Protected { get; set; }
             public int CrewXpEach { get; set; }
@@ -395,6 +396,13 @@ namespace DiscordBot.Services
 
                 //they got out: the money moves unless they fought over the bag. Only members who are still here can be paid.
                 var payees = session.Shares().Where(p => p.Value > 0 && members.Any(a => a.UserId == p.Key)).ToList();
+                if (session.GotAway && payees.Count > 0 && target.AbsorbAttack(now))
+                {
+                    //a Shield soaks up a job that got away (not one that was caught): nothing is taken, nobody is paid or marked
+                    result.ShieldAbsorbed = true;
+                    payees.Clear();
+                    AttackHistory.Record(target, session.LeaderId, session.LeaderName, source, 0, $"a crew of {members.Count} got away, but your 🛡️ Shield soaked it up", now);
+                }
                 if (session.GotAway && payees.Count > 0)
                 {
                     //a real job gets the target watched by the cops and pays the Most Wanted bounty; robbing one cheap room doesn't, so a friend

@@ -252,12 +252,25 @@ namespace Tests
         }
 
         [Fact]
-        public void Shield_IsActiveForTwelveHours()
+        public void Shield_SoaksUpTwoAttacks_ThenIsGone()
         {
             var player = Account(1);
             player.Start(PowerUpCatalog.Find(PowerUpIds.Shield), Now);
-            Assert.True(player.IsShielded(Now.AddHours(11)));
-            Assert.False(player.IsShielded(Now.AddHours(13)));
+            Assert.True(player.IsShielded(Now.AddHours(30))); //an unused Shield keeps for 48 hours
+            Assert.True(player.AbsorbAttack(Now));
+            Assert.True(player.IsShielded(Now));
+            Assert.True(player.AbsorbAttack(Now));
+            Assert.False(player.IsShielded(Now));
+            Assert.False(player.AbsorbAttack(Now));
+        }
+
+        [Fact]
+        public void Shield_RunsOutAfterTwoDaysUnused()
+        {
+            var player = Account(1);
+            player.Start(PowerUpCatalog.Find(PowerUpIds.Shield), Now);
+            Assert.True(player.IsShielded(Now.AddHours(47)));
+            Assert.False(player.IsShielded(Now.AddHours(49)));
         }
 
         [Fact]
@@ -317,7 +330,7 @@ namespace Tests
         }
 
         [Fact]
-        public void BlueShell_BouncesOffAShield()
+        public void BlueShell_IsSoakedUpByAShield_AndUsedUp()
         {
             var leader = Account(1, cash: 100_000);
             var player = Account(2, cash: 1_000);
@@ -325,13 +338,18 @@ namespace Tests
             var service = Service(leader, player);
             Hold(player, PowerUpIds.BlueShell);
 
-            Assert.Throws<BadInputException>(() => service.ApplyUse(player, 1, Now, () => 0));
-            Assert.Equal(100_000, leader.NetWorth);
-            Assert.Single(player.HeldPowerUps);
+            string effect = service.ApplyUse(player, 1, Now, () => 0);
+
+            Assert.Contains("Shield", effect);
+            Assert.Equal(100_000, leader.NetWorth); //nothing taken
+            Assert.Equal(1_000, player.NetWorth);
+            Assert.Empty(player.HeldPowerUps); //the shell is spent
+            Assert.True(leader.IsShielded(Now)); //one charge left
+            Assert.False(leader.ActivePowerUps.Single(a => a.Id == PowerUpIds.Shield).ChargesLeft > 1);
         }
 
         [Fact]
-        public void Pickpocket_TakesSixPercentFromEachVictim_SkippingShielded()
+        public void Pickpocket_TakesSixPercentFromEachVictim_AShieldSoaksUpItsShare()
         {
             var thief = Account(1, cash: 1_000);
             var rich = Account(2, cash: 10_000_000);
@@ -348,6 +366,7 @@ namespace Tests
             Assert.Equal(10_000 - 600, normal.NetWorth);
             Assert.Equal(10_000, shielded.NetWorth);
             Assert.Equal(10_000, inactive.NetWorth);
+            Assert.Equal(1, shielded.ActivePowerUps.Single(a => a.Id == PowerUpIds.Shield).ChargesLeft); //it soaked up its share
             Assert.Equal(1_000 + 600_000 + 600, thief.NetWorth);
         }
 
@@ -391,17 +410,20 @@ namespace Tests
         }
 
         [Fact]
-        public void TimedBuff_RunsThenExpires_AndStacksTime()
+        public void Shield_RunsThenExpires_AndStacksCharges()
         {
             var player = Account(1);
             var shield = PowerUpCatalog.Find(PowerUpIds.Shield);
             player.Start(shield, Now);
-            Assert.True(player.IsActive(PowerUpIds.Shield, Now.AddHours(11.9)));
-            Assert.False(player.IsActive(PowerUpIds.Shield, Now.AddHours(12.1)));
+            Assert.True(player.IsActive(PowerUpIds.Shield, Now.AddHours(47.9)));
+            Assert.False(player.IsActive(PowerUpIds.Shield, Now.AddHours(48.1)));
 
-            player.Start(shield, Now);
-            player.Start(shield, Now);
-            Assert.True(player.IsActive(PowerUpIds.Shield, Now.AddHours(20)));
+            player.Start(shield, Now.AddHours(10)); //using another adds its charges and restarts the clock
+            player.Start(shield, Now.AddHours(10));
+            Assert.True(player.IsActive(PowerUpIds.Shield, Now.AddHours(40)));
+            Assert.True(player.IsActive(PowerUpIds.Shield, Now.AddHours(57)));
+            Assert.Equal(4, player.ActivePowerUps.Single(a => a.Id == PowerUpIds.Shield).ChargesLeft);
+            Assert.False(player.IsActive(PowerUpIds.Shield, Now.AddHours(59)));
         }
 
         [Fact]

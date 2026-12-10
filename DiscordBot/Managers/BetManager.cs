@@ -29,6 +29,14 @@ namespace DiscordBot.Managers
         /// <summary>A bet up to this size qualifies only if it is all the player's cash; a bigger one needs <see cref="JackpotBigBetShare"/> of it.</summary>
         public const double JackpotSmallBetLimit = 10_000;
         public const double JackpotBigBetShare = 0.5;
+        /// <summary>Each stock position or property takes this much more off the jackpot a win pays (see <see cref="JackpotShareFor"/>).</summary>
+        public const double JackpotHoldingPenalty = 0.25;
+
+        /// <summary>
+        /// The part of the pool a jackpot win pays a player holding <paramref name="holdings"/> properties and stock positions:
+        /// 1 / (1 + 0.25 x holdings), so nothing held takes all of it, 4 holdings half, 8 a third. The rest stays in the pool.
+        /// </summary>
+        public static double JackpotShareFor(int holdings) => 1.0 / (1.0 + JackpotHoldingPenalty * Math.Max(0, holdings));
 
         /// <summary>
         /// Whether a bet can roll for the jackpot, from its size and the player's cash before it was placed. A bet of
@@ -45,6 +53,7 @@ namespace DiscordBot.Managers
         /// <summary>The random source for the jackpot roll (0 to 1). Settable so tests aren't random.</summary>
         public Func<double> NextJackpotRoll { get; set; } = () => _random.NextDouble();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, double> _pendingJackpotWins = new System.Collections.Concurrent.ConcurrentDictionary<ulong, double>();
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, int> _pendingJackpotHoldings = new System.Collections.Concurrent.ConcurrentDictionary<ulong, int>();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, string> _pendingJackpotNotes = new System.Collections.Concurrent.ConcurrentDictionary<ulong, string>();
 
         public class DailyRollResult
@@ -54,13 +63,17 @@ namespace DiscordBot.Managers
             public double StolenAmount { get; set; }
             public string StolenFromName { get; set; }
             public ulong StolenFromUserId { get; set; }
+            /// <summary>The roll was a 10, but the leader's Shield soaked the steal up.</summary>
+            public bool Absorbed { get; set; }
 
             public override string ToString()
             {
                 if (StolenAmount > 0)
                     return $"🎲 First gamble of the day! Rolled a {Roll} and robbed {StolenFromName} of {Money.Format(StolenAmount)}. Get fucked, {StolenFromName}.";
+                if (Absorbed)
+                    return $"🎲 First gamble of the day! Rolled a {Roll} and went for {StolenFromName}, but their 🛡️ Shield soaked it up.";
                 if (Roll >= Needed)
-                    return $"🎲 First gamble of the day! Rolled a {Roll}... but there was nobody to rob (you're on top, or they've got a Shield).";
+                    return $"🎲 First gamble of the day! Rolled a {Roll}... but there was nobody to rob (you're on top, or they've got nothing to take).";
                 return $"🎲 First gamble of the day! Rolled a {Roll}. Needed {Needed}+ to rob the top player of {StealPercent:P0} of their cash. Unlucky.";
             }
         }
@@ -84,6 +97,9 @@ namespace DiscordBot.Managers
             if (_pendingJackpotWins.TryRemove(userId, out double won))
             {
                 _pendingJackpotNotes.TryRemove(userId, out _);
+                _pendingJackpotHoldings.TryRemove(userId, out int holdings);
+                if (holdings > 0)
+                    return $"💰 **JACKPOT!** You bet big and won ${Common.Helpers.FormatHelper.GetCommaNumber(won)}, {JackpotShareFor(holdings):P0} of the pot: your {holdings} holding{(holdings == 1 ? "" : "s")} (stocks and property) took the rest out of the prize, and it stays in the jackpot.";
                 return $"💰 **JACKPOT!** You bet big and won the ${Common.Helpers.FormatHelper.GetCommaNumber(won)} jackpot!";
             }
             //a qualifying bet that couldn't roll because the hour's rolls were used up
@@ -113,11 +129,11 @@ namespace DiscordBot.Managers
             lost > 0 ? Math.Floor(lost * JackpotLossShare * 100) / 100 : 0;
 
         /// <summary>
-        /// A qualifying bet has a small chance to take the whole pool, up to <see cref="JackpotRollsPerHour"/> rolls an hour.
-        /// The pool is taken here and returned (0 for no win); <see cref="PayJackpotWin"/> pays it to the gambler once the bet's loss has been fed
+        /// A qualifying bet has a small chance to take <see cref="JackpotShareFor"/> of the pool (all of it with no stocks or property),
+        /// up to <see cref="JackpotRollsPerHour"/> rolls an hour. The pool is taken here and returned (0 for no win); <see cref="PayJackpotWin"/> pays it to the gambler once the bet's loss has been fed
         /// to the pool, so the gambler's clean money lost on this bet is not treated as spent prize money.
         /// </summary>
-        private double RollJackpot(CoinAccount gambler)
+        private double RollJackpot(CoinAccount gambler, int holdings)
         {
             if (_coinService.JackpotPool <= 0)
                 return 0;
@@ -133,7 +149,9 @@ namespace DiscordBot.Managers
             if (!RollsJackpot(NextJackpotRoll(), JackpotWinChance))
                 return 0;
 
-            return _coinService.TakeJackpot();
+            double won = holdings > 0 ? _coinService.TakeFromJackpot(JackpotShareFor(holdings)) : _coinService.TakeJackpot();
+            if (won > 0) _pendingJackpotHoldings[gambler.UserId] = holdings;
+            return won;
         }
 
         /// <summary>Pays a jackpot win taken by <see cref="RollJackpot"/>: marked as the jackpot's money, which can't go back into it.</summary>
@@ -296,13 +314,11 @@ namespace DiscordBot.Managers
             }
 
             //a qualifying bet is all their cash up to $10,000, or half their cash or more above that, whether it wins or loses.
-            //trading is blocked while a bet is open, so their holdings are the same as when the bet was placed
-            //property counts the same as stocks: owning any blocks the jackpot
-            bool allInWithNothingElseInvested = QualifiesForJackpot(betAmount, netWorthBeforeBet)
-                && Money.Held(userId) <= 0
-                && !_stockService.HasPositions(userId)
-                && coinAccount.Properties.Count == 0;
-            double jackpotWon = allInWithNothingElseInvested ? RollJackpot(coinAccount) : 0;
+            //trading is blocked while a bet is open, so their holdings are the same as when the bet was placed.
+            //anyone can win, but each stock position and property takes a share off the prize (JackpotShareFor)
+            bool qualifies = QualifiesForJackpot(betAmount, netWorthBeforeBet) && Money.Held(userId) <= 0;
+            int holdings = qualifies ? _stockService.PositionCount(userId) + coinAccount.Properties.Count : 0;
+            double jackpotWon = qualifies ? RollJackpot(coinAccount, holdings) : 0;
 
             //most of what is lost goes into the jackpot (after the roll, so you can't win your own loss straight back).
             //a game whose losers' money is paid to a winner passes false
@@ -343,12 +359,17 @@ namespace DiscordBot.Managers
             var leader = RankedAccounts().FirstOrDefault();
             if (leader == null || leader.UserId == roller.UserId)
                 return result; //roller is already 1st on the leaderboard
-            if (leader.IsShielded(now))
-                return result; //a Shield power-up protects them
 
             double amount = Math.Floor(leader.NetWorth * StealPercent);
             if (amount <= 0)
                 return result;
+            if (leader.AbsorbAttack(now))
+            {
+                AttackHistory.Record(leader, roller.UserId, roller.Name, "Daily roll steal", 0, "soaked up by your 🛡️ Shield", now);
+                result.Absorbed = true;
+                result.StolenFromName = leader.Name;
+                return result; //a Shield soaks the steal up
+            }
 
             Money.Seize(leader, roller, amount, debtRoom: 0); //cash only
             AttackHistory.Record(leader, roller.UserId, roller.Name, "Daily roll steal", amount, "they rolled a 10 on their first bet of the day", now);

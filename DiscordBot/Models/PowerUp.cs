@@ -101,6 +101,10 @@ namespace DiscordBot.Models
         public const double GoldenTicketMultiplier = 3;
         public const double SafetyNetRefund = 0.75;
         public const int SafetyNetCharges = 1;
+        /// <summary>A Shield soaks up this many attacks, then it's gone.</summary>
+        public const int ShieldCharges = 2;
+        /// <summary>An unused Shield runs out after this long. Raffles are rare, so it is long on purpose.</summary>
+        public static readonly TimeSpan ShieldDuration = TimeSpan.FromHours(48);
         public const double BlueShellPercent = 0.20;
         public const double PickpocketPercent = 0.06;
         public const int PickpocketVictims = 3;
@@ -142,8 +146,8 @@ namespace DiscordBot.Models
                 Description = "Your next winning bet pays triple." },
             new PowerUpDefinition { Id = PowerUpIds.SafetyNet, Name = "Safety Net", Weight = Common, Kind = PowerUpKind.Charges, Charges = SafetyNetCharges, Duration = HoldTime,
                 Description = "Your next losing bet refunds 75% of what you lost." },
-            new PowerUpDefinition { Id = PowerUpIds.Shield, Name = "Shield", Weight = Uncommon, Kind = PowerUpKind.Timed, Duration = TimeSpan.FromHours(12),
-                Description = "For 12 hours attacks can't touch you: no daily roll steal, shells, pickpockets, Musical Chairs or raids. Catch-up items still get through." },
+            new PowerUpDefinition { Id = PowerUpIds.Shield, Name = "Shield", Weight = Uncommon, Kind = PowerUpKind.Charges, Charges = ShieldCharges, Duration = ShieldDuration,
+                Description = "Absorbs the next 2 attacks on you (daily roll steal, shells, pickpockets, Musical Chairs, a heist that gets away) for up to 48 hours. An absorbed attack is used up and takes nothing. Catch-up items still get through." },
             new PowerUpDefinition { Id = PowerUpIds.Stimulus, Name = "Stimulus", Weight = Common, Kind = PowerUpKind.Instant,
                 Description = "Get 10% of your net worth, at least $5,000." },
             new PowerUpDefinition { Id = PowerUpIds.JackpotDip, Name = "Jackpot Dip", Weight = Rare, Kind = PowerUpKind.Instant,
@@ -254,7 +258,11 @@ namespace DiscordBot.Models
             return account.ActivePowerUps.Any(a => a.Id == id);
         }
 
+        /// <summary>True while a Shield with charges left is running.</summary>
         public static bool IsShielded(this CoinAccount account, DateTime now) => account.IsActive(PowerUpIds.Shield, now);
+
+        /// <summary>A Shield soaks up one attack: true (and a charge spent) when the account had one running, so the attack takes nothing.</summary>
+        public static bool AbsorbAttack(this CoinAccount account, DateTime now) => account.TryConsumeCharge(PowerUpIds.Shield, now);
 
         /// <summary>
         /// The 1-based number of a kept power-up for a Use button made when it was at <paramref name="number"/>: that number if it
