@@ -65,6 +65,8 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-12", "🕵️ Heist and jackpot text is much shorter. A heist dashboard now warns you when the target has a 🛡️ Shield (a getaway is soaked up and spends a charge)."),
+            new PatchNote("2026-12-12", "🚀 The crash rocket's message now updates every 1.5 seconds instead of 2.3."),
             new PatchNote("2026-12-12", "🛡️ Shield now soaks up the next 2 attacks on you (daily roll steal, shells, pickpocket, Musical Chairs, a heist that gets away) for up to 48 hours, instead of blocking everything for 12."),
             new PatchNote("2026-12-12", "🎰 Anyone can win the jackpot, stocks and property included: each property and stock position takes a share off the prize (none pays it all, 4 half). `.jackpot` has a new look and shows your cut."),
             new PatchNote("2026-12-12", "💀 Every crypto collapses to nothing after 3 to 7 days (shares worthless, shorts close where it started falling) and a new coin launches. Crashes last 3x longer; buying into one is capped."),

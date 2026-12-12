@@ -50,19 +50,18 @@ namespace DiscordBot.Games
                 (s.IsRevenge ? $" (🔥 +{RaidRules.RevengeBonus:0%})" : ""));
             if (s.IsVault)
             {
-                lines.Add($"**The Vault**: {s.Rooms.Count} rooms, each worth **{M(s.Rooms[0].Loot)}** of the jackpot · security {RaidRules.VaultBaseSecurity:0} + {RaidRules.VaultSecurityPerMember:0} per member, harder deeper in");
-                lines.Add($"Stake: {RaidRules.VaultStakeShare:0%} of your worth (at least {M(RaidRules.VaultMinStake)}), into the jackpot if you're caught. What you take is jackpot money: it can't go back in.");
+                lines.Add($"**The Vault**: {s.Rooms.Count} rooms, each **{M(s.Rooms[0].Loot)}** of the jackpot. Stake {RaidRules.VaultStakeShare:0%} of your worth (at least {M(RaidRules.VaultMinStake)}); if you're caught it goes into the jackpot.");
             }
             else
             {
-            lines.Add($"**{s.TargetName}**: {s.Rooms.Count} room{(s.Rooms.Count == 1 ? "" : "s")} to rob · gang {s.DefenderPower:0}" +
-                (s.PunchDown > 1 ? $" · {RaidService.Pct(s.PunchDown - 1)} harder (the crew is richer)" : "") +
-                (s.Bounty > 0 ? $" · 🎯 Most Wanted: **{M(s.Bounty)}** bounty on top (scaled by your stakes) if you rob half their rooms or more" : ""));
-            lines.Add($"Rooms: " + string.Join(" → ", s.Rooms.Select((r, i) => $"{i + 1}. {r.Label} +{M(r.Loot)}")));
-            lines.Add($"The usual stake is **{M(s.Stake)}**, paid to {s.TargetName} if you're caught (what you can't cover goes on your debt), but there's no minimum: stake any amount from {M(RaidRules.MinStake)} up to {RaidRules.MaxStakeMultiple}x. " +
-                $"The crew's stakes set how much of the haul you can carry: **{Pct(s.StakeScale)}** of it now, so the bag holds up to **{M(s.ScaledHaul)}** (of {M(s.FullHaul)}). " +
-                (s.StakeScale >= 1 ? "" : "Every room's loot, the Most Wanted bounty and the target's protection afterwards are scaled the same way; stakes that add up to the usual one carry it all. ") +
-                (s.Solo ? "" : "The bag is shared by stake, so a bigger stake is a bigger cut once others are in (and a bigger loss if caught)."));
+            lines.Add($"**{s.TargetName}**: {s.Rooms.Count} room{(s.Rooms.Count == 1 ? "" : "s")} · gang {s.DefenderPower:0}" +
+                (s.PunchDown > 1 ? $" · {RaidService.Pct(s.PunchDown - 1)} harder (you're richer)" : "") +
+                (s.Bounty > 0 ? $" · 🎯 **{M(s.Bounty)}** Most Wanted bounty (scaled by your stakes; needs half the rooms)" : ""));
+            if (s.TargetShielded && s.Stage != HeistStage.Done)
+                lines.Add($"🛡️ **{s.TargetName} had a Shield when this was planned.** If it's still up and you get away it soaks the whole job up: you take nothing and it spends a charge. Caught still costs your stake.");
+            lines.Add("Rooms: " + string.Join(" → ", s.Rooms.Select((r, i) => $"{i + 1}. {r.Label} +{M(r.Loot)}")));
+            lines.Add($"Usual stake **{M(s.Stake)}** (any amount from {M(RaidRules.MinStake)} to {RaidRules.MaxStakeMultiple}x; lost if you're caught, what you can't cover goes on your debt). Your stakes carry **{Pct(s.StakeScale)}** of the haul, up to **{M(s.ScaledHaul)}**." +
+                (s.Solo ? "" : " The bag is shared by stake."));
             if (!s.Solo && s.Members.Count > 1 && s.Members.Any(m => Math.Abs(s.StakeMultiple(m) - 1) > 0.01))
             {
                 double staked = s.Members.Sum(s.StakeOf);
@@ -86,26 +85,23 @@ namespace DiscordBot.Games
             switch (s.Stage)
             {
                 case HeistStage.Planning when s.IsVault:
-                    lines.Add($"Anyone with a gang can **join** (up to {s.Capacity}). The first to join leads. It breaks in by itself in {Wait(timeLeft)} (or as soon as the crew is full and the leader says go)" +
-                        (s.Members.Count > 0 ? $"; room 1 is about **{Pct(RaidRules.WinChance(s.AttackPower, RaidRules.VaultBaseSecurity + RaidRules.VaultSecurityPerMember * s.Members.Count))}** with this crew." : "."));
+                    lines.Add($"Anyone with a gang can **join** (up to {s.Capacity}; the first leads). Breaks in in {Wait(timeLeft)}" +
+                        (s.Members.Count > 0 ? $". Room 1: **{Pct(RaidRules.WinChance(s.AttackPower, RaidRules.VaultBaseSecurity + RaidRules.VaultSecurityPerMember * s.Members.Count))}**." : "."));
                     break;
                 case HeistStage.Planning:
                     lines.Add(s.Solo
-                        ? $"👑 {s.LeaderName}, break in when ready ({Wait(timeLeft)}, then it goes anyway)."
-                        : $"Anyone with a gang can **join** at the job's stake, then raise their own with the menu. 👑 {s.LeaderName} breaks in when ready; it goes by itself in {Wait(timeLeft)}. " +
-                          $"Room 1 is a **{Pct(s.ChanceFor(0))}** chance with this crew. A room's security goes up {HeistSession.DepthStep:0%} for every room deeper, and the loot gets bigger.");
+                        ? $"👑 {s.LeaderName}, break in when ready ({Wait(timeLeft)}). Room 1: **{Pct(s.ChanceFor(0))}**."
+                        : $"Anyone with a gang can **join**, then set their own stake. 👑 {s.LeaderName} breaks in when ready, or it goes in {Wait(timeLeft)}. Room 1: **{Pct(s.ChanceFor(0))}**.");
                     break;
                 case HeistStage.Deciding:
                     double next = Math.Max(0, Math.Min(s.BagCap, s.Bag + s.LootOf(s.Rooms[s.RoomsCleared])) - s.Bag);
-                    lines.Add($"👑 {s.LeaderName}: **grab the bag and run**, or **go deeper** into room {s.RoomsCleared + 1} of {s.Rooms.Count} " +
-                        $"(**{Pct(s.NextChance)}** for +{M(next)}, caught means the whole bag is dropped)" +
-                        (next < 1 ? ". ⚠️ The bag is full: going deeper can only lose it" : "") + $". Grabs by itself in {Wait(timeLeft)}.");
+                    lines.Add($"👑 {s.LeaderName}: **grab the bag**, or **go deeper** (room {s.RoomsCleared + 1}/{s.Rooms.Count}: **{Pct(s.NextChance)}** for +{M(next)}, caught drops the bag)" +
+                        (next < 1 ? ". ⚠️ The bag is full" : "") + $". Grabs in {Wait(timeLeft)}.");
                     break;
                 case HeistStage.Getaway:
                     int chose = s.Members.Count(m => m.Betrays.HasValue);
-                    lines.Add($"🚐 Out with **{M(s.Bag)}**{(s.Bounty > 0 ? $" (+ the {M(Math.Floor(s.Bounty * s.StakeScale))} bounty, scaled by your stakes, if they're still Most Wanted and you robbed half their rooms or more)" : "")}. Each of you chooses in private: **🤝 split** or **🔪 betray**. " +
-                        $"Nobody betrays: {(s.IsVault ? "even shares" : "shared by stake")}. One betrays: they take it all. Two or more: you fight and drop it. " +
-                        $"{chose}/{s.Members.Count} chosen · {Wait(timeLeft)} left (no choice = split).");
+                    lines.Add($"🚐 Out with **{M(s.Bag)}**. Choose in private: **🤝 split** ({(s.IsVault ? "even shares" : "by stake")}) or **🔪 betray** (one betrayer takes all; two or more fight and drop it). " +
+                        $"{chose}/{s.Members.Count} chosen · {Wait(timeLeft)} left (none = split).");
                     break;
                 default:
                     lines.Add(Outcome(s, settled));

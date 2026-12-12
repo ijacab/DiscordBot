@@ -123,15 +123,12 @@ namespace DiscordBot.Managers
             };
             var wanted = data.Accounts.FirstOrDefault(a => a.UserId == data.MostWantedUserId);
             if (wanted != null)
-                lines.Add($"🎯 **Most Wanted:** {wanted.Name}, bounty **{RaidService.Money(_raidService.MostWantedBountyOn(wanted, now))}** for a crew that robs them " +
-                    $"(it grows {RaidRules.MostWantedBountyPerHour:0%} of their worth an hour at the top, up to {RaidRules.MostWantedMaxBounty:0%}).");
+                lines.Add($"🎯 **Most Wanted:** {wanted.Name}, bounty **{RaidService.Money(_raidService.MostWantedBountyOn(wanted, now))}** for a crew that robs them.");
             if (account.RevengeTokens.Count > 0)
                 lines.Add("🔥 **Revenge ready on:** " + string.Join(", ", account.RevengeTokens.Select(r => $"{r.Name} ({RaidService.Wait(new DateTime(r.ExpiresUtcTicks) - now)} left)")));
             if (account.HeistProtectedUntilUtcTicks > now.Ticks)
                 lines.Add($"🚓 The cops are watching your place for {RaidService.Wait(new DateTime(account.HeistProtectedUntilUtcTicks) - now)} after a robbery.");
-            lines.Add($"\n`.raid @person` plans a heist on anyone: every player has two stash rooms of cash and stocks ({RaidRules.StashShare:0%} of their worth each, easy to crack), and their properties are extra rooms ({RaidRules.LootHours:0} hours of profit each) that also let the bag hold up to {RaidRules.MaxLootShare:0%} of their worth ({RaidRules.StashMaxLootShare:0%} with no property). Anyone can join the crew (up to {Games.Models.Heist.HeistSession.MaxCrew}); each room you get through adds its loot " +
-                $"to the bag, and every room deeper is harder. Grab the bag and run, or push your luck. Stake any amount (no minimum): the crew's stakes set how much of the haul you can carry, and you lose yours if you're caught. Got away: you each choose in private to split or betray. " +
-                "`.gang` for your cards.");
+            lines.Add($"\n`.raid @person` plans a heist on anyone: two easy stash rooms ({RaidRules.StashShare:0%} of their worth each), plus a harder room for each property. Clear rooms to fill the bag, grab it or go deeper. Caught: you lose your stake. Any stake from {RaidService.Money(RaidRules.MinStake)}. `.gang` for your cards.");
             return string.Join("\n", lines);
         }
 

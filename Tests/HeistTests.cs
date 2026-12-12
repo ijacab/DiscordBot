@@ -1,6 +1,7 @@
 ﻿using Common.Services;
 using DiscordBot;
 using DiscordBot.Exceptions;
+using DiscordBot.Games;
 using DiscordBot.Games.Models.Cards;
 using DiscordBot.Games.Models.Heist;
 using DiscordBot.Models;
@@ -360,6 +361,23 @@ namespace Tests
             Assert.Equal(before, Total(coins), 2);
             Assert.Equal(1, target.ActivePowerUps.Single(a => a.Id == PowerUpIds.Shield).ChargesLeft);
             Assert.Equal(1, target.Stats.DefencesWon);
+        }
+
+        [Fact]
+        public void TheDashboard_WarnsTheCrewWhenTheTargetHasAShield()
+        {
+            var (_, raids, crew, target) = Setup(1, new[] { PropertyKind.House }, 0.0);
+            var plain = raids.PlanHeist(crew[0], target, Now);
+            Assert.False(plain.TargetShielded);
+            Assert.DoesNotContain("Shield", HeistView.Text(plain, TimeSpan.FromSeconds(60)));
+
+            var (_, raids2, crew2, target2) = Setup(1, new[] { PropertyKind.House }, 0.0);
+            target2.Start(PowerUpCatalog.Find(PowerUpIds.Shield), Now);
+            var shielded = raids2.PlanHeist(crew2[0], target2, Now);
+            Assert.True(shielded.TargetShielded);
+            Assert.Contains("had a Shield", HeistView.Text(shielded, TimeSpan.FromSeconds(60)));
+            shielded.Stage = HeistStage.Done;
+            Assert.DoesNotContain("had a Shield", HeistView.Text(shielded, TimeSpan.FromSeconds(0)));
         }
 
         [Fact]

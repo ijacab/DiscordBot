@@ -127,6 +127,7 @@ namespace DiscordBot.Services
                     PunchDown = revenge ? 1 : RaidRules.PunchDownMultiplier(_totalWorth(leader), targetWorth),
                     BagCap = Math.Floor(Math.Max(0, targetWorth) * (target.Properties.Count > 0 ? RaidRules.MaxLootShare : RaidRules.StashMaxLootShare)),
                     Bounty = MostWantedBountyOn(target, now),
+                    TargetShielded = target.IsShielded(now),
                 };
 
                 double index = _coinService.GetAll().PropertyIndex;

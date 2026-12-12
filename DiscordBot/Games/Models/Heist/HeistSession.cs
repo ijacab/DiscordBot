@@ -108,6 +108,8 @@ namespace DiscordBot.Games.Models.Heist
         public double Bounty { get; set; }
         /// <summary>Others can't join (a revenge heist is the leader's own).</summary>
         public bool Solo { get; set; }
+        /// <summary>The target had a Shield running when the job was planned: a getaway is soaked up (see <c>RaidService.SettleHeist</c>). A snapshot from planning (a charge may be spent by then); the dashboard hides it once the job is over.</summary>
+        public bool TargetShielded { get; set; }
         /// <summary>The Vault: a house target whose loot comes out of the jackpot, open to everyone (<see cref="Services.RaidService.PlanVault"/>).</summary>
         public bool IsVault { get; set; }
         /// <summary>The most members (<see cref="MaxCrew"/> for a player, <see cref="VaultCrew"/> for the Vault).</summary>

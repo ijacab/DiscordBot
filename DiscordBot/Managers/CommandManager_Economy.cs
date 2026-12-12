@@ -335,7 +335,7 @@ namespace DiscordBot.Managers
         private Task Jackpot(DiscordSocketClient client, SocketMessage message, List<string> args) =>
             message.Channel.SendMessageAsync(JackpotText(message.Author.Id));
 
-        /// <summary>The `.jackpot` explainer: the pot, how it fills, how to win it and what it pays you, then where else it drains.</summary>
+        /// <summary>The `.jackpot` text: the pot, how to win it and what a win pays you.</summary>
         private string JackpotText(ulong? userId = null)
         {
             string yours = "";
@@ -343,14 +343,14 @@ namespace DiscordBot.Managers
             if (account != null)
             {
                 int holdings = _stockService.PositionCount(account.UserId) + account.Properties.Count;
-                yours = $"\nYou hold {holdings} stock position{(holdings == 1 ? "" : "s")} and propert{(holdings == 1 ? "y" : "ies")} in all, so a win pays you **{BetManager.JackpotShareFor(holdings):P0}** of the pot right now ({Money.Format(Math.Floor(_coinService.JackpotPool * BetManager.JackpotShareFor(holdings)))}).";
+                double share = BetManager.JackpotShareFor(holdings);
+                yours = $" You hold {holdings}, so a win pays **{share:P0}** ({Money.Format(Math.Floor(_coinService.JackpotPool * share))}).";
             }
-            return $"🎰 **THE JACKPOT: {Money.Format(_coinService.JackpotPool)}**\n"
-                + $"**Fills from:** {BetManager.JackpotLossShare:P0} of every lost bet, every sell tax, donation tax, card spend and debt repayment. It has no cap.\n"
-                + $"**Win it:** put all your cash on a bet (`max`) up to ${BetManager.JackpotSmallBetLimit:N0}, or {BetManager.JackpotBigBetShare:P0} of your cash or more on a bigger one. Win or lose, that bet rolls a {BetManager.JackpotWinChance:P0} shot at the pot, {BetManager.JackpotRollsPerHour} rolls an hour. Three 💎 on `.slots` win it too.\n"
-                + $"**Your cut:** anyone can win, but every property and every stock you hold (or short) thins the prize to 1 / (1 + {BetManager.JackpotHoldingPenalty:0.00} x holdings): none pays the whole pot, 4 pay half, 8 a third. What you don't get stays in the pot.{yours}\n"
-                + $"**Also drains it:** the Jackpot Dip, Pot Share and Scratchie power-ups, and 🏦 the Vault (every {RaidRules.VaultMinGap.TotalHours:0} to {RaidRules.VaultMaxGap.TotalHours:0} hours): each room the crew clears takes {RaidRules.VaultRoomJackpotShare:0%} of it, and a caught crew's stakes go in.\n"
-                + "*Money won from the jackpot can't go back into it: when you spend it (lost bets, taxes, fees, debt, donations) that part is burned instead.*";
+            return $"🎰 **Jackpot: {Money.Format(_coinService.JackpotPool)}**\n"
+                + $"**Fills from** {BetManager.JackpotLossShare:P0} of lost bets, taxes and debt repayments.\n"
+                + $"**Win it:** bet all your cash (`max`) up to ${BetManager.JackpotSmallBetLimit:N0}, or {BetManager.JackpotBigBetShare:P0} of it or more above that, for a {BetManager.JackpotWinChance:P0} roll ({BetManager.JackpotRollsPerHour} an hour). Three 💎 on `.slots` win it too.\n"
+                + $"**Your cut:** each property and stock position takes some off: 1 / (1 + {BetManager.JackpotHoldingPenalty:0.00} x holdings) of the pot.{yours}\n"
+                + "Power-ups (Jackpot Dip, Pot Share, Scratchie) and the 🏦 Vault also take from it. Winnings can't go back in.";
         }
 
         private async Task Stats(DiscordSocketClient client, SocketMessage message, List<string> args)
