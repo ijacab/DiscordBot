@@ -65,6 +65,8 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-13", "🚀 `.crash` on its own now bets the minimum, like `.bj` and `.roulette`. `.crash help` explains the game."),
+            new PatchNote("2026-12-13", "🎯 Heist bounty: paid to a crew that gets away having cleared all their rooms (stash, plus a property if they own one). The result says why one wasn't paid. Raid text is shorter."),
             new PatchNote("2026-12-12", "🕵️ Heist and jackpot text is much shorter. A heist dashboard now warns you when the target has a 🛡️ Shield (a getaway is soaked up and spends a charge)."),
             new PatchNote("2026-12-12", "🚀 The crash rocket's message now updates every 1.5 seconds instead of 2.3."),
             new PatchNote("2026-12-12", "🛡️ Shield now soaks up the next 2 attacks on you (daily roll steal, shells, pickpocket, Musical Chairs, a heist that gets away) for up to 48 hours, instead of blocking everything for 12."),

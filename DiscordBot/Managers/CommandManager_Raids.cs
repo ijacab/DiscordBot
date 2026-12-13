@@ -123,12 +123,16 @@ namespace DiscordBot.Managers
             };
             var wanted = data.Accounts.FirstOrDefault(a => a.UserId == data.MostWantedUserId);
             if (wanted != null)
-                lines.Add($"🎯 **Most Wanted:** {wanted.Name}, bounty **{RaidService.Money(_raidService.MostWantedBountyOn(wanted, now))}** for a crew that robs them.");
+                {
+                double bounty = _raidService.MostWantedBountyOn(wanted, now);
+                lines.Add($"🎯 **Most Wanted:** {wanted.Name}, bounty " + (bounty > 0 ? $"**{RaidService.Money(bounty)}**" : "none yet (it starts after an hour at the top)") +
+                    $". Paid to a crew that gets away having cleared all their rooms (stash rooms, and a property if they own one). It grows {RaidRules.MostWantedBountyPerHour:0%} of their worth an hour, up to {RaidRules.MostWantedMaxBounty:0%}.");
+            }
             if (account.RevengeTokens.Count > 0)
                 lines.Add("🔥 **Revenge ready on:** " + string.Join(", ", account.RevengeTokens.Select(r => $"{r.Name} ({RaidService.Wait(new DateTime(r.ExpiresUtcTicks) - now)} left)")));
             if (account.HeistProtectedUntilUtcTicks > now.Ticks)
                 lines.Add($"🚓 The cops are watching your place for {RaidService.Wait(new DateTime(account.HeistProtectedUntilUtcTicks) - now)} after a robbery.");
-            lines.Add($"\n`.raid @person` plans a heist on anyone: two easy stash rooms ({RaidRules.StashShare:0%} of their worth each), plus a harder room for each property. Clear rooms to fill the bag, grab it or go deeper. Caught: you lose your stake. Any stake from {RaidService.Money(RaidRules.MinStake)}. `.gang` for your cards.");
+            lines.Add($"\n`.raid @person` robs anyone. Rooms: two easy stash rooms ({RaidRules.StashShare:0%} of their worth each), plus up to {Games.Models.Heist.HeistSession.MaxRooms - RaidRules.StashRooms} harder ones from their property. Each cleared room fills the bag; grab it or go deeper. Caught = you lose your stake.");
             return string.Join("\n", lines);
         }
 

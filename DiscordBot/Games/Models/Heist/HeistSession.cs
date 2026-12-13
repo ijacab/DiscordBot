@@ -145,6 +145,32 @@ namespace DiscordBot.Games.Models.Heist
         public bool IsMember(ulong userId) => Members.Any(m => m.UserId == userId);
         public bool HasMoreRooms => RoomsCleared < Rooms.Count;
 
+        /// <summary>
+        /// A real job: every stash room cleared and, for an owner, at least one property (and half the rooms or more); with no property, every room.
+        /// Only a real job that gets away takes the Most Wanted bounty and gets the target watched by the cops (a cheap one-room job does neither,
+        /// so a friend can't buy someone protection or wipe their bounty for next to nothing). Used by <c>RaidService.SettleHeist</c>.
+        /// </summary>
+        public bool IsRealJob
+        {
+            get
+            {
+                int stashRooms = Rooms.Count(r => r.Kind == "STASH");
+                return stashRooms == Rooms.Count
+                    ? RoomsCleared >= Rooms.Count
+                    : RoomsCleared * 2 >= Rooms.Count && RoomsCleared > stashRooms;
+            }
+        }
+
+        /// <summary>What a crew has to clear for <see cref="IsRealJob"/>, in words for the dashboard.</summary>
+        public string RealJobNeeds
+        {
+            get
+            {
+                int stashRooms = Rooms.Count(r => r.Kind == "STASH");
+                return stashRooms == Rooms.Count ? "all the rooms" : "the stash rooms and a property";
+            }
+        }
+
         public double AttackPower => Members.Sum(m => m.Power) * (IsRevenge ? 1 + RaidRules.RevengeBonus : 1);
 
         public double DefenceFor(int room) =>

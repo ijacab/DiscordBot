@@ -286,6 +286,29 @@ namespace Tests
             Assert.Equal(0, settled.BountyTaken);
             Assert.False(settled.Protected);
             Assert.Equal(0, target.HeistProtectedUntilUtcTicks);
+            //the crew is told why, in the dashboard before the job and in the result after it
+            Assert.Contains("stash rooms and a property", s.RealJobNeeds);
+            Assert.Contains("stash rooms and a property", settled.BountyNote);
+            s.End = HeistEnd.Escaped;
+            Assert.Contains("No bounty", HeistView.Text(s, TimeSpan.Zero, settled));
+        }
+
+        [Fact]
+        public void TheBounty_IsNotPaidWhenTheTargetStoppedBeingTheMostWanted_AndTheCrewIsTold()
+        {
+            var (coins, raids, crew, target) = Setup(1, new PropertyKind[0], 0.0);
+            crew[0].NetWorth = 10_000_000;
+            var data = coins.GetAll();
+            data.MostWantedUserId = target.UserId;
+            data.MostWantedSinceUtcTicks = Now.AddHours(-5).Ticks;
+            var s = raids.PlanHeist(crew[0], target, Now);
+            Assert.True(s.Bounty > 0);
+            Assert.Contains("bounty", HeistView.Text(s, TimeSpan.FromSeconds(30)));
+            BreakInAndClearAll(raids, s, crew, target, Now);
+            data.MostWantedUserId = 0; //someone else took the top spot while they were inside
+            var settled = raids.SettleHeist(s, crew, target, Now);
+            Assert.Equal(0, settled.BountyTaken);
+            Assert.Contains("isn't the Most Wanted", settled.BountyNote);
         }
 
         [Fact]

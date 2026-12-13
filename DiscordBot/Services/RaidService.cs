@@ -318,6 +318,8 @@ namespace DiscordBot.Services
             public double Taken { get; set; }
             public double ToDebt { get; set; }
             public double BountyTaken { get; set; }
+            /// <summary>Why a bounty that was on the target wasn't paid (the job fell short of a real one, or they lost the top spot), or null.</summary>
+            public string BountyNote { get; set; }
             /// <summary>What each member got.</summary>
             public Dictionary<ulong, double> Payouts { get; } = new Dictionary<ulong, double>();
             /// <summary>The stakes the target got from a caught crew.</summary>
@@ -412,14 +414,15 @@ namespace DiscordBot.Services
                     //property (the stash rooms come first), for someone with no property every stash room. A crew whose stakes fall short of the
                     //usual stake carries a smaller bag (each room's loot is scaled) and gets the bounty and the protection scaled the same way,
                     //so a job's gain per dollar staked and per hour of protection never depends on the stake
-                    int stashRooms = session.Rooms.Count(r => r.Kind == "STASH");
-                    bool realJob = stashRooms == session.Rooms.Count
-                        ? session.RoomsCleared >= session.Rooms.Count
-                        : session.RoomsCleared * 2 >= session.Rooms.Count && session.RoomsCleared > stashRooms;
+                    bool realJob = session.IsRealJob;
                     double scale = session.StakeScale;
                     var (taken, toDebt) = Take(target, Math.Min(session.Bag, session.BagCap));
                     result.Taken = taken;
                     result.ToDebt = toDebt;
+                    if (session.Bounty > 0 && !realJob)
+                        result.BountyNote = $"No bounty: a crew has to clear {session.RealJobNeeds}, and this one stopped short.";
+                    else if (session.Bounty > 0 && data.MostWantedUserId != target.UserId)
+                        result.BountyNote = $"No bounty: {target.Name} isn't the Most Wanted any more.";
                     if (realJob && session.Bounty > 0 && data.MostWantedUserId == target.UserId)
                     {
                         var (bounty, bountyDebt) = Take(target, Math.Floor(session.Bounty * scale));
