@@ -21,7 +21,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CommandManager_Main.cs     ctor, _commands registry, RunCommand dispatch/parsing
     CommandManager_Games.cs    .roulette .blackjack .duckrace handlers (typed paths); .dungeon only says heists replaced it
     CommandManager_Stocks.cs   .stocks .buy .sell .portfolio .stocksthread, .short/.cover
-    CommandManager_Property.cs .property .buyproperty .sellproperty .autosell
+    CommandManager_Property.cs .property .stocksp .buyproperty .sellproperty .autosell
     CommandManager_Economy.cs  leaderboard, net worth graphs, .donate, .jackpot, .stats
     CommandManager_Seasons.cs  .seasons: archived seasons (list, leaderboard, a player's stats)
     CommandManager_PowerUps.cs .pu: power-ups, catalog, using one
@@ -81,6 +81,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     SuggestionList.cs          the `.sug` master suggestions file (`suggestions.txt`, gitignored)
     AnnouncementQueue.cs       raffle messages that couldn't be sent, retried every minute for 30 minutes
     StockService.cs            fake stock market: 5-min price ticks, buy/sell, portfolios (stockmarket.json)
+    PropertyChartCard.cs       `.stocksp` property price graphs from the hourly house index history
     ShortLiquidation.cs        a short closed at its 2x limit, with the message the owner is pinged with
     StockChart.cs              text price graph for `.stocks {symbol}`
     HangWatchdog.cs            restarts the bot (fail fast, systemd restarts) after 10 min offline or with the minute loop stuck

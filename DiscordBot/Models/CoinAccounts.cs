@@ -20,6 +20,10 @@ namespace DiscordBot.Models
         public string DateDailyIncrementPaidFor { get; set; }
         public List<string> TimesInterestPaidForList { get; set; } = new List<string>();//looks like e.g. "20210202", "20210203"
         public string LastNetWorthSampleHour { get; set; } //yyyyMMddHH (UTC) of the most recent net worth history sample
+        /// <summary>The house price index, sampled once an hour (oldest first), for the `.stocksp` graphs. A new season starts it empty. See <see cref="MaxPropertyIndexPoints"/>.</summary>
+        public List<double> PropertyIndexHistory { get; set; } = new List<double>();
+        public string LastPropertyIndexSampleHour { get; set; } //yyyyMMddHH (UTC) of the most recent sample
+        public const int MaxPropertyIndexPoints = 30 * 24; //30 days of hourly samples
         /// <summary>Every tax collected (sell tax, donation tax) and every debt repayment. An all-in bet has a small chance to win the whole pool. There is no cap.</summary>
         public double JackpotPool { get; set; }
 

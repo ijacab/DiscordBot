@@ -211,6 +211,18 @@ namespace DiscordBot.Services
             if (changed) await Update();
         }
 
+        /// <summary>Records the house price index once per UTC hour, for the `.stocksp` graphs. Saved with the next update.</summary>
+        public bool RecordPropertyIndexHistory(DateTime nowUtc)
+        {
+            var hourString = nowUtc.ToString("yyyyMMddHH");
+            if (_coinAccounts.LastPropertyIndexSampleHour == hourString) return false;
+            _coinAccounts.PropertyIndexHistory.Add(_coinAccounts.PropertyIndex);
+            int excess = _coinAccounts.PropertyIndexHistory.Count - CoinAccounts.MaxPropertyIndexPoints;
+            if (excess > 0) _coinAccounts.PropertyIndexHistory.RemoveRange(0, excess);
+            _coinAccounts.LastPropertyIndexSampleHour = hourString;
+            return true;
+        }
+
         /// <summary>Records each account's total worth once per UTC hour, for the .networth graph.</summary>
         public async Task RecordNetWorthHistory(Func<CoinAccount, double> totalWorthOf)
         {

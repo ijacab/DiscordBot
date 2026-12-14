@@ -57,8 +57,54 @@ namespace DiscordBot.Managers
             output += $"\nRent and takings go to your cash each hour after the agency's {PropertyCatalog.AgencyFeeRate:0%} and a {PropertyCatalog.VacancyRate:0%} vacancy allowance; " +
                 $"rates and upkeep ({PropertyCatalog.HoldingCostPerHour:0.##%} of value an hour for houses, {PropertyCatalog.BusinessHoldingCostPerHour:0.##%} for businesses) come out with it. " +
                 $"Businesses earn more, their takings swing {PropertyCatalog.BusinessIncomeSwing:0%} either way each hour, and their prices boom and crash harder. " +
-                $"Buying costs {PropertyCatalog.StampDutyRate:0.#%} stamp duty and conveyancing, and selling costs {PropertyCatalog.SellingCostRate:0.#%}. `.sell property N` sells.";
+                $"Buying costs {PropertyCatalog.StampDutyRate:0.#%} stamp duty and conveyancing, and selling costs {PropertyCatalog.SellingCostRate:0.#%}. `.sell property N` sells. `.stocksp` graphs the prices.";
             await message.Channel.SendMessageAsync(embed: DiscordHelper.GetEmbedBuilder("Property", output).Build(), components: PropertyBuyButton(index));
+        }
+
+        /// <summary>
+        /// `.stocksp [kind] [window]`: the property price graphs. Alone: houses and businesses as % change in one image, and every kind's price and change.
+        /// With a kind (`mansion`, `cafe`): that kind's price in dollars. A window like `48h` or `7d` limits it to the latest stretch.
+        /// </summary>
+        private async Task PropertyGraphs(DiscordSocketClient client, SocketMessage message, List<string> args)
+        {
+            if (args.Count > 2) throw new BadSyntaxException();
+            TimeSpan? window = null;
+            PropertyType type = null;
+            foreach (var arg in args.ToList())
+            {
+                if (Common.Helpers.DurationParser.TryParse(arg, out TimeSpan parsed) && window == null) window = parsed;
+                else if (type == null && PropertyCatalog.Find(arg) is PropertyType found) type = found;
+                else throw new BadSyntaxException();
+            }
+
+            var data = _coinService.GetAll();
+            var series = PropertyChartCard.IndexSeries(data.PropertyIndexHistory, data.PropertyIndex, window);
+            if (series.Count < 2)
+            {
+                await message.SendRichEmbedMessage("Property prices", "Not enough price history yet: prices are sampled once an hour, and history starts fresh each season. Check back in an hour or so. `.property` shows today's prices.");
+                return;
+            }
+
+            string span = StockChart.FormatSpan(series.Count, PropertyChartCard.Step);
+            string note = window.HasValue && window.Value.Ticks / PropertyChartCard.Step.Ticks + 1 > series.Count ? $" (only {span} of history so far)" : "";
+            string market = $"The market is {(data.PropertyTrendDirection > 0 ? "rising" : "falling")}." + (MarketEvents.StatusLine(data) is string running ? " " + running : "");
+            string footer = "*Each point is one hour, newest on the right. Prices step once a day and jump with market events; businesses move as the index to the power of " + PropertyCatalog.BusinessVolatility + ". `.stocksp cafe 7d` graphs one kind.*";
+
+            if (type == null)
+            {
+                string text = $"{PropertyChartCard.Lines(series)}\n\n{market}\nLast {span}{note}. {footer}";
+                using var overview = new MemoryStream(PropertyChartCard.OverviewPng(series));
+                await message.Channel.SendFileAsync(overview, "property.png", embed: DiscordHelper.GetEmbedBuilder("Property prices", text).WithImageUrl("attachment://property.png").Build());
+                return;
+            }
+
+            var prices = PropertyChartCard.Prices(type.Kind, series);
+            double change = PropertyChartCard.ChangeOf(prices);
+            string detail = $"{type.Emoji} **{type.Name}** ${Common.Helpers.FormatHelper.GetCommaNumber(Math.Round(prices[prices.Count - 1]))} now · " +
+                $"{change:+0.00;-0.00;0.00}% over the last {span}{note} | low ${Common.Helpers.FormatHelper.GetCommaNumber(Math.Round(prices.Min()))} | high ${Common.Helpers.FormatHelper.GetCommaNumber(Math.Round(prices.Max()))}\n" +
+                $"{market}\n{footer}";
+            using var chart = new MemoryStream(PropertyChartCard.KindPng(type.Kind, series));
+            await message.Channel.SendFileAsync(chart, "property.png", embed: DiscordHelper.GetEmbedBuilder($"{type.Name} price history", detail).WithImageUrl("attachment://property.png").Build());
         }
 
         /// <summary>How many of a player's properties `.property` lists before "and N more".</summary>

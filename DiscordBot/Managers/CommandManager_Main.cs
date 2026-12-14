@@ -139,6 +139,7 @@ namespace DiscordBot.Managers
                 new Command("challenges", Daily) { Hidden = true, Syntax = "`.daily`" },
                 new Command("news", News) { Hidden = true, Description = "Shows the latest market event (news that jumps the price of some stocks, crypto, gold, bonds, houses or businesses and not others, good or bad, every few days) and the recent ones.", Syntax = "`.news`" },
                 new Command("events", News) { Hidden = true, Syntax = "`.news`" },
+                new Command("stocksp", PropertyGraphs) { Description = "Price graphs for property: houses and businesses over time as % change, with every kind's price now and its change. `.stocksp cafe` graphs one kind in dollars. Add a window like `48h` or `7d`. Prices step once a day (and jump with market events), sampled every hour; history starts when the bot first records it each season.", Syntax = "`.stocksp`, `.stocksp 48h`, `.stocksp mansion` or `.stocksp cafe 7d`" },
                 new Command("property", Property) { Hidden = true, Description = "Lists every house and business for sale (shack to penthouse, food truck to bank) with price, hourly earnings and security, the market and today's crash risk, and what you own. Rent and takings are paid hourly.", Syntax = "`.property`" },
                 new Command("buyproperty", (c, m, a) => BuyProperty(c, m, a)) { Hidden = true, Syntax = "`.buy property`" },
                 new Command("sellproperty", SellProperty) { Hidden = true, Syntax = "`.sell property 1`" },
@@ -386,6 +387,8 @@ namespace DiscordBot.Managers
 
             //after interest and stock ticks, so the hourly sample reflects both
             await Safely("net worth history", () => _coinService.RecordNetWorthHistory(_worth.TotalWorth));
+            //the house price index, hourly, for the .stocksp graphs (saved with the net worth sample, or with the next update)
+            await Safely("property index history", () => { _coinService.RecordPropertyIndexHistory(DateTime.UtcNow); return Task.CompletedTask; });
             //prize money (won from the jackpot) can't be more than the player is worth now
             await Safely("prize money", () => { _coinService.ClampPrizeMoney(_worth.TotalWorth); return Task.CompletedTask; });
             //finished daily challenges are paid
