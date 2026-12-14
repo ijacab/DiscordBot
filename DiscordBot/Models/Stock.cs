@@ -133,6 +133,8 @@ namespace DiscordBot.Models
         public double PreviousPrice { get; set; }
         /// <summary>The price the stock is pulled back towards, so percentage swings can't compound into a slide to zero.</summary>
         public double BasePrice { get; set; }
+        /// <summary>The price it was listed at. Unlike <see cref="BasePrice"/> (which events and market crashes move) this never changes; 0 on a coin saved before it existed.</summary>
+        public double LaunchPrice { get; set; }
         /// <summary>The tick-driven price, before any move caused by trading.</summary>
         public double FairPrice { get; set; }
         /// <summary>Signed temporary move caused by trading, as a fraction of <see cref="FairPrice"/>. Fades on each tick.</summary>

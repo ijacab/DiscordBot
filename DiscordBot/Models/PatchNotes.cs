@@ -65,6 +65,7 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-14", "💀 Crypto collapses are proper news now: how long the coin lived, its launch, peak and fall prices, how many players lost how many shares, shorts closed, and the coin that replaces it."),
             new PatchNote("2026-12-13", "🚀 `.crash` on its own now bets the minimum, like `.bj` and `.roulette`. `.crash help` explains the game."),
             new PatchNote("2026-12-13", "🎯 Heist bounty: paid to a crew that gets away having cleared all their rooms (stash, plus a property if they own one). The result says why one wasn't paid. Raid text is shorter."),
             new PatchNote("2026-12-12", "🕵️ Heist and jackpot text is much shorter. A heist dashboard now warns you when the target has a 🛡️ Shield (a getaway is soaked up and spends a charge)."),

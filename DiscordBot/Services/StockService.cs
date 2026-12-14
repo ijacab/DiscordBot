@@ -161,6 +161,7 @@ namespace DiscordBot.Services
             {
                 if (coin.Collapsed)
                 {
+                    var exposure = _market.Exposure(coin); //before the shares are taken away
                     var owed = _market.CollapseCrypto(coin);
                     foreach (var (userId, amount) in owed)
                     {
@@ -171,8 +172,7 @@ namespace DiscordBot.Services
                         paid = true;
                     }
                     var next = _market.SpawnCrypto(_random, coin.Symbol);
-                    _news.Add($"💀 **{coin.Symbol}** ({coin.Name}) has collapsed to nothing. Every share is worthless and shorts closed at the price it fell from."
-                        + (next != null ? $" A new coin launches: **{next.Symbol}** ({next.Name}) at ${Stock.FormatPrice(next.Price)}." : ""));
+                    _news.Add(CollapseHeadline(coin, exposure, next));
                     continue;
                 }
                 if (coin.IsCollapsing) continue;
@@ -181,10 +181,30 @@ namespace DiscordBot.Services
                 if (coin.AgeTicks >= coin.LifespanTicks)
                 {
                     coin.BeginCollapse();
-                    _news.Add($"📉 **{coin.Symbol}** ({coin.Name}) is in free fall: the whales are dumping and it is heading for zero. Sell now or ride it down. Buying and new shorts are closed.");
+                    var exposure = _market.Exposure(coin);
+                    _news.Add($"📉 **{coin.Symbol}** ({coin.Name}) is in free fall: the whales are dumping and it is heading for zero.\n"
+                        + $"> Falling from **${Stock.FormatPrice(coin.CollapseStartPrice)}**, gone within the hour. Buying and new shorts are closed.\n"
+                        + $"> {ExposureLine(exposure)}");
                 }
             }
             return paid;
+        }
+
+        private static string ExposureLine((int Holders, long Shares, int Shorters) e) =>
+            e.Holders == 0 ? "Nobody holds it." : $"{e.Holders} player{(e.Holders == 1 ? "" : "s")} hold{(e.Holders == 1 ? "s" : "")} {e.Shares:N0} shares.";
+
+        /// <summary>The headline for a coin that has gone: how long it lived, where it started, peaked and fell from, who was left holding it, and its replacement.</summary>
+        private static string CollapseHeadline(Stock coin, (int Holders, long Shares, int Shorters) e, Stock next)
+        {
+            double days = coin.AgeTicks / (double)Stock.TicksPerDay;
+            double peak = coin.History.Count > 0 ? Math.Max(coin.History.Max(), coin.CollapseStartPrice) : coin.CollapseStartPrice;
+            string line = $"💀 **{coin.Symbol}** ({coin.Name}) has collapsed to nothing and is delisted.\n"
+                + $"> Lived **{days:0.#} days**: launched at ${Stock.FormatPrice(coin.LaunchPrice > 0 ? coin.LaunchPrice : coin.History.FirstOrDefault())}, peaked at ${Stock.FormatPrice(peak)}, fell from ${Stock.FormatPrice(coin.CollapseStartPrice)}.\n"
+                + (e.Holders == 0
+                    ? "> Nobody was left holding it."
+                    : $"> **{e.Holders}** player{(e.Holders == 1 ? "" : "s")} lost {e.Shares:N0} shares, about **${e.Shares * coin.CollapseStartPrice:N0}** at the price it fell from.")
+                + (e.Shorters > 0 ? $"\n> {e.Shorters} short{(e.Shorters == 1 ? "" : "s")} closed at that price." : "");
+            return line + (next != null ? $"\n🚀 A new coin lists: **{next.Symbol}** ({next.Name}) at ${Stock.FormatPrice(next.Price)}." : "");
         }
 
         /// <summary>

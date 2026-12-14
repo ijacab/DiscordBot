@@ -194,6 +194,9 @@ namespace Tests
             double holderCash = holder.NetWorth;
             stocks.Short(shorter, oldSymbol, "10");
             double shorterCash = shorter.NetWorth;
+            double launch = coin.LaunchPrice;
+            Assert.True(launch > 0);
+            coin.BasePrice *= 3; //as a crypto event or a market crash would
             coin.LifespanTicks = 1;
             coin.AgeTicks = 0;
 
@@ -214,6 +217,15 @@ namespace Tests
             Assert.Null(market.GetShort(shorter.UserId, oldSymbol));
             Assert.Contains(headlines, h => h.Contains("free fall") && h.Contains(oldSymbol));
             Assert.Contains(headlines, h => h.Contains("collapsed") && h.Contains(next.Symbol));
+            //the headlines say who was left holding it, how long it lived and what replaced it
+            var fall = headlines.Single(h => h.Contains("free fall") && h.Contains(oldSymbol));
+            Assert.Contains("1 player holds 10 shares", fall);
+            var gone = headlines.Single(h => h.Contains("collapsed") && h.Contains(oldSymbol));
+            Assert.Contains("**1** player lost 10 shares", gone);
+            Assert.Contains("peaked at", gone);
+            Assert.Contains($"launched at ${Stock.FormatPrice(launch)}", gone); //an event or crash moving the base price doesn't change it
+            Assert.Contains("1 short closed", gone);
+            Assert.Contains($"A new coin lists: **{next.Symbol}**", gone);
         }
     }
 }

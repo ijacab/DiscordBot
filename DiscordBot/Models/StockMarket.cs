@@ -347,6 +347,23 @@ namespace DiscordBot.Models
             return owed;
         }
 
+        /// <summary>Who is exposed to <paramref name="stock"/>: how many players hold it and how many shares, and how many players have it shorted. For headlines (no names).</summary>
+        public (int Holders, long Shares, int Shorters) Exposure(Stock stock)
+        {
+            int holders = 0, shorters = 0;
+            long shares = 0;
+            foreach (ulong userId in Portfolios.Keys)
+            {
+                int held = GetShares(userId, stock.Symbol);
+                if (held <= 0) continue;
+                holders++;
+                shares += held;
+            }
+            foreach (ulong userId in Shorts.Keys)
+                if (GetShort(userId, stock.Symbol) != null) shorters++;
+            return (holders, shares, shorters);
+        }
+
         /// <summary>
         /// A crypto has collapsed: every share is worth nothing (no payout, and each holder's note says so), every short closes at the price the
         /// coin fell from (<see cref="Stock.CollapseStartPrice"/>) and pays its equity, so the death is no free win for a short (which would be a sure
@@ -446,6 +463,7 @@ namespace DiscordBot.Models
             Price = price,
             PreviousPrice = price,
             BasePrice = price,
+            LaunchPrice = price,
             FairPrice = price,
             SharesOutstanding = tier == Stock.CryptoTier ? Stock.CryptoSharesOutstanding : Stock.DefaultSharesOutstanding,
             History = new List<double> { price }
