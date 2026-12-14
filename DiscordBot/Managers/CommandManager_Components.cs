@@ -41,6 +41,9 @@ namespace DiscordBot.Managers
                     case HeistView.Prefix:
                         await HeistComponent(component, action, args);
                         break;
+                    case GangFightView.Prefix:
+                        await GangFightComponent(component, action, args);
+                        break;
                     case HubPrefix:
                         await HubComponent(component, action, args);
                         break;

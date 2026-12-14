@@ -34,6 +34,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CommandManager_Suggest.cs  .sug/.suggest: master suggestions list
     CommandManager_ConvoSettings.cs  .convoset: change `.convo` randomness live (ConvoSettings, convo_settings.json)
     CommandManager_Crash.cs    .crash and its Cash out / Again buttons
+    CommandManager_GangFight.cs .gangfight and its Join / Start / Leave buttons
     CommandManager_Fun.cs      .roll .time .img .dbz (searches DuckDuckGo, downloads a working picture, posts it as a file) .face .lang .convo .convolang .scrapeconvo
     CommandManager_Admin.cs    .clear .start .stop .ban .unban, disk space
     CommandManager_Utility.cs  custom commands, reminders, .help, patch notes, paged embeds
@@ -53,12 +54,15 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     DuckRace.cs                  duck race rules (5 ducks, winner-takes-all)
     CrashGame.cs                 crash rules: crash point (97% payback for any target), multiplier over time
     HeistView.cs                 the heist dashboard text and buttons (planning, rooms, getaway, result)
+    GangFight.cs                 `.gangfight` rules: session, elimination rounds, exact win chances, pot and rake
+    GangFightView.cs             the gang fight dashboard: three inline columns (fighter, power, win chance) and Join/Start/Leave
     Managers/
       BaseMultiplayerManager.cs   lobby/session base (largest game file); takes a GameContext, one lock for every change
       SlotMachineManager.cs        slot sessions, spin settlement and result display
       RouletteManager.cs           roulette: bet parsing, remembered last bets, spin settlement
       CrashManager.cs              crash rounds: launch, live multiplier edits, cash out, settle through BetManager
       HeistManager.cs              heists: one live dashboard each, join/break in/deeper/run/split-or-betray buttons, timers, settles through RaidService
+      GangFightManager.cs          gang fights: one lobby per channel, antes through BetManager, replays the rounds, pays the winner, card XP
       BlackjackManager.cs  DuckRaceManager.cs
     Models/
       BasePlayer.cs IPlayer.cs BlackjackPlayer.cs DuckRacePlayer.cs

@@ -63,6 +63,7 @@ namespace DiscordBot
             services.AddSingleton<BlackjackManager>();
             services.AddSingleton<DuckRaceManager>();
             services.AddSingleton<HeistManager>();
+            services.AddSingleton<GangFightManager>();
             services.AddSingleton<SlotMachineManager>();
             services.AddSingleton<RouletteManager>();
             services.AddSingleton<CrashManager>();

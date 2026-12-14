@@ -37,6 +37,7 @@ namespace DiscordBot.Managers
         private readonly BetManager _betManager;
         private readonly DuckRaceManager _duckRaceManager;
         private readonly HeistManager _heistManager;
+        private readonly GangFightManager _gangFightManager;
         private readonly SlotMachineManager _slotMachineManager;
         private readonly RouletteManager _rouletteManager;
         private readonly CrashManager _crashManager;
@@ -55,7 +56,7 @@ namespace DiscordBot.Managers
 
         private static readonly HashSet<string> _moneyCommands = new HashSet<string>
         {
-            "roulette", "r", "blackjack", "bj", "duckrace", "duck", "slots", "slot", "crash",
+            "roulette", "r", "blackjack", "bj", "duckrace", "duck", "slots", "slot", "crash", "gangfight", "gf",
             "buy", "sell", "short", "cover", "donate", "buyproperty", "sellproperty", "raid", "train", "buycard"
         };
 
@@ -64,7 +65,7 @@ namespace DiscordBot.Managers
         private bool _imageSearchStopped = true;
         public CommandManager(ILogger<CommandManager> logger, AppSettings appSettings,
             MappingService mappingService, ReminderService reminderService, CoinService coinService, StockService stockService, RaffleService raffleService, PropertyService propertyService, DebtService debtService, StockThreadService stockThreadService, DuckDuckGoService duckDuckGoService, FaceService faceService,
-            BlackjackManager blackjackManager, BetManager betManager, DuckRaceManager duckRaceManager, HeistManager heistManager, SlotMachineManager slotMachineManager, RouletteManager rouletteManager, GPTService gptService, ConvoService convoService, ConvoCorpusService convoCorpus,
+            BlackjackManager blackjackManager, BetManager betManager, DuckRaceManager duckRaceManager, HeistManager heistManager, GangFightManager gangFightManager, SlotMachineManager slotMachineManager, RouletteManager rouletteManager, GPTService gptService, ConvoService convoService, ConvoCorpusService convoCorpus,
             TranslationService translationService, BanService banService, RaidService raidService, CrashManager crashManager)
         {
             _logger = logger;
@@ -85,6 +86,7 @@ namespace DiscordBot.Managers
             _betManager = betManager;
             _duckRaceManager = duckRaceManager;
             _heistManager = heistManager;
+            _gangFightManager = gangFightManager;
             _slotMachineManager = slotMachineManager;
             _rouletteManager = rouletteManager;
             _crashManager = crashManager;
@@ -163,6 +165,8 @@ namespace DiscordBot.Managers
                 new Command("scrap", Scrap) { Hidden = true, Description = $"Scraps a card for XP into another (your strongest if you don't say): Common {GangRules.ScrapXpByRarity[0]}, Rare {GangRules.ScrapXpByRarity[1]}, Epic {GangRules.ScrapXpByRarity[2]}, Legendary {GangRules.ScrapXpByRarity[3]}, Glitched {GangRules.ScrapXpByRarity[4]}, plus {GangRules.ScrapXpPerLevel} per level it had. Numbers are from `.gang`.", Syntax = "`.scrap 7` or `.scrap 7 into 2`" },
                 new Command("raid", Raid) { Hidden = true, Description = $"Plans a heist on anyone: `.raid @person`. Others join the crew (up to {Games.Models.Heist.HeistSession.MaxCrew}). Rooms: two easy stash rooms ({RaidRules.StashShare:0%} of their worth each), plus up to {Games.Models.Heist.HeistSession.MaxRooms - RaidRules.StashRooms} harder ones from their property. Each cleared room fills the bag; grab it or go deeper. Caught = you lose your stake. Got away = split it or betray. Stake any amount from {Money.Format(RaidRules.MinStake)}; bigger stakes carry more. The Most Wanted's bounty is paid to a crew that gets away having cleared all their rooms (stash rooms, and a property if they own one). A Shield soaks up a job that gets away. `.raid` alone shows your status.", Syntax = "`.raid`, `.raid @person`, `.raid @person 0.5x` or `.raid @person 5000`" },
                 new Command("heist", Raid) { Hidden = true, Syntax = "`.heist @person`" },
+                new Command("gangfight", GangFightCommand) { Description = $"🥊 A multiplayer gang fight. Everyone puts in the same ante (yours sets it, the minimum by default) and fights with their whole gang, all cards counting. Each round one gang is taken out, the weakest most often, until one is left, who wins the pot less {Games.GangFight.RakeShare:P0} for the jackpot. The strongest cards earn XP. 2 to {Games.GangFight.MaxFighters} gangs, one fight a channel; it starts when the host presses Start or after {Games.GangFight.LobbyTime.TotalMinutes:0} minutes.", Syntax = "`.gangfight`, `.gangfight 5000` or `.gangfight 10%`" },
+                new Command("gf", GangFightCommand) { Hidden = true, Syntax = "`.gangfight`" },
                 new Command("attacks", Attacks) { Hidden = true, Description = $"Recaps the latest attacks on you: who hit you, with what (a power-up, a raid or the daily roll steal), what it cost you and when. Shows the last {AttackHistory.DefaultShown} by default and keeps {AttackHistory.MaxKept}. Only the attacks on you, not the ones you made.", Syntax = "`.attacks` or `.attacks 10`" },
                 new Command("hits", Attacks) { Hidden = true, Syntax = "`.attacks`" },
                 new Command("train", Train) { Hidden = true, Description = $"Trains one of your cards a level for cash (into the jackpot), your strongest unless you give its number from `.gang`. The first level costs {Money.Format(CardLevels.TrainBaseCost)} and each one costs {CardLevels.TrainGrowth - 1:0%} more than the last, less the XP it already has. Max level is {CardLevels.MaxLevel}.", Syntax = "`.train`, `.train 3`, `.train max` or `.train 3 max`" },
