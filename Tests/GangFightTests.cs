@@ -28,7 +28,7 @@ namespace Tests
         }
 
         private static List<GangFightFighter> Fighters(params double[] powers) =>
-            powers.Select((p, i) => new GangFightFighter { UserId = (ulong)(i + 1), Name = $"p{i + 1}", Power = p, Cards = 3 }).ToList();
+            powers.Select((p, i) => new GangFightFighter { UserId = (ulong)(i + 1), Name = $"p{i + 1}", Power = p, Cards = 3, Stake = 1_000 }).ToList();
 
         // ---- the rules
 
@@ -319,15 +319,70 @@ namespace Tests
         }
 
         [Fact]
-        public async Task ANewJoinerWithTooLittleCash_IsRefusedAndKeepsTheirMoney()
+        public async Task SomeoneWithUnderADollar_CantJoin_AndKeepsTheirMoney()
+        {
+            var (fights, coins, bets, channel) = Setup(2);
+            Player(coins, 2).NetWorth = 0.5;
+            await fights.Open(Player(coins, 1), 1_000, channel.Object);
+            string refusal = await fights.Act(FightId(fights), "join", 7002, "fighter2");
+            Assert.Contains("at least", refusal);
+            Assert.Equal(0.5, Player(coins, 2).NetWorth);
+            Assert.False(bets.InitiatedBetUserIds.Contains(7002));
+        }
+
+        [Fact]
+        public void Split_EqualStakes_IsThePotLessTheCut_AndNobodyIsRefunded()
+        {
+            var split = GangFight.Split(new double[] { 1_000, 1_000, 1_000 }, 1);
+            Assert.Equal(GangFight.PayoutFor(1_000, 3), split.Payout);
+            Assert.All(split.Refunds, r => Assert.Equal(0, r));
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void Split_ACoverOfTheWinnersStakeOnly_AndNoMoneyIsLost(int winner)
+        {
+            var stakes = new double[] { 400, 1_000, 2_500 };
+            var split = GangFight.Split(stakes, winner);
+            //the winner wins from each gang at most what they put in themselves
+            Assert.All(split.Matched, m => Assert.True(m <= stakes[winner] + 0.001));
+            for (int i = 0; i < 3; i++)
+                Assert.Equal(stakes[i] > stakes[winner] && i != winner ? stakes[i] - stakes[winner] : 0, split.Refunds[i], 2);
+            //everything put in comes out: the winner's payout, the jackpot cut and what was handed back
+            Assert.Equal(stakes.Sum(), split.Payout + split.Rakes.Sum() + split.Refunds.Sum(), 2);
+        }
+
+        [Fact]
+        public async Task AShortStackJoinsAllIn_AndTheFightPaysLikeASidePot()
         {
             var (fights, coins, bets, channel) = Setup(2);
             Player(coins, 2).NetWorth = 400;
-            await fights.Open(Player(coins, 1), 1_000, channel.Object);
-            string refusal = await fights.Act(FightId(fights), "join", 7002, "fighter2");
-            Assert.NotNull(refusal);
-            Assert.Equal(400, Player(coins, 2).NetWorth);
-            Assert.False(bets.InitiatedBetUserIds.Contains(7002));
+            foreach (var i in new[] { 1, 2 }) Player(coins, i).LastGambleDate = DateTime.UtcNow.ToString("yyyyMMdd"); //no daily roll to muddy the sums
+            Assert.Null(await fights.Open(Player(coins, 1), 1_000, channel.Object));
+            string id = FightId(fights);
+            Assert.Null(await fights.Act(id, "join", 7002, "fighter2")); //400 is less than the 1,000 ante: in with all of it
+            Assert.Equal(0, Player(coins, 2).NetWorth);
+            Assert.Equal(1_400, fights.Find(id).Pot);
+
+            Assert.Null(await fights.Act(id, "start", 7001, "fighter1"));
+
+            Assert.Equal(0, bets.InitiatedBetUserIds.Count);
+            double big = Player(coins, 1).NetWorth, small = Player(coins, 2).NetWorth;
+            if (small > 0)
+            {
+                //the short stack won: 400 from each gang, less the cut, and the big stack's other 600 came back
+                Assert.Equal(720, small, 2);
+                Assert.Equal(9_600, big, 2);
+                Assert.Equal(80, coins.GetAll().JackpotPool, 2);
+            }
+            else
+            {
+                //the big stack won: its own 1,000 and the short stack's 400, less the cut
+                Assert.Equal(9_000 + 1_260, big, 2);
+                Assert.Equal(140, coins.GetAll().JackpotPool, 2);
+            }
         }
 
         [Fact]

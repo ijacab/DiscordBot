@@ -65,6 +65,7 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-15", "🃏 `.gangfight`: short on cash? Join all-in with what you have. Like a poker side pot, you win from each gang only what you put in, and the rest of their stake comes back."),
             new PatchNote("2026-12-15", "🥊 New `.gangfight`: 2-8 players ante the same and fight with whole gangs; one gang falls each round, the last wins the pot less 10% for the jackpot. $1,000+ antes earn card XP once an hour."),
             new PatchNote("2026-12-14", "💀 Crypto collapses are proper news now: how long the coin lived, its launch, peak and fall prices, how many players lost how many shares, shorts closed, and the coin that replaces it."),
             new PatchNote("2026-12-13", "🚀 `.crash` on its own now bets the minimum, like `.bj` and `.roulette`. `.crash help` explains the game."),

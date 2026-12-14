@@ -187,16 +187,19 @@ namespace DiscordBot.Games.Managers
             if (account.Cards.Count == 0) return "You need a gang to fight. Claim a card when one drops in chat.";
             double power = GangFight.GangPower(account.Cards);
             if (power <= 0) return "Your gang has no power.";
+            //not enough for the ante? Put in everything you have, like an all-in in poker: you can then win from each gang only as much as you put in
+            double stake = Math.Min(s.Ante, Math.Floor(account.NetWorth * 100) / 100);
+            if (stake < 1) return $"You need at least {Money.Format(1)} in cash to join.";
             try
             {
-                await _betManager.InitiateBet(account, s.Ante);
+                await _betManager.InitiateBet(account, stake);
             }
             catch (BadInputException ex)
             {
                 return ex.Message;
             }
             live.PaidIn[account.UserId] = _coinService.GetAll();
-            s.Fighters.Add(new GangFightFighter { UserId = account.UserId, Name = account.Name, Power = power, Cards = account.Cards.Count });
+            s.Fighters.Add(new GangFightFighter { UserId = account.UserId, Name = account.Name, Power = power, Cards = account.Cards.Count, Stake = stake });
             return null;
         }
 
@@ -248,7 +251,7 @@ namespace DiscordBot.Games.Managers
         {
             if (live.Settled.Contains(f.UserId) || !_betManager.InitiatedBetUserIds.Contains(f.UserId)) return;
             if (live.PaidIn.TryGetValue(f.UserId, out var season) && ReferenceEquals(season, _coinService.GetAll()))
-                await _betManager.CancelBet(f.UserId, f.Name, live.Session.Ante);
+                await _betManager.CancelBet(f.UserId, f.Name, f.Stake);
             else
                 _betManager.InitiatedBetUserIds.Remove(f.UserId);
         }
@@ -283,9 +286,10 @@ namespace DiscordBot.Games.Managers
         {
             var s = live.Session;
             var winnerId = s.Fighters.Select(f => f.UserId).Except(s.Rounds.Select(r => r.Eliminated)).Single();
-            double payout = GangFight.PayoutFor(s.Ante, s.Fighters.Count);
-            double rakeEach = GangFight.RakeOf(s.Ante);
-            s.Result = new GangFightResult { WinnerId = winnerId, Payout = payout };
+            //every stake counts only up to the winner's (a short stack that wins takes from each gang what it put in itself, and the rest of theirs comes back)
+            int winnerIndex = s.Fighters.FindIndex(f => f.UserId == winnerId);
+            var split = GangFight.Split(s.Fighters.Select(f => f.Stake).ToList(), winnerIndex);
+            s.Result = new GangFightResult { WinnerId = winnerId, Payout = split.Payout };
 
             var data = _coinService.GetAll();
             if (!ReferenceEquals(live.Season, data) || s.Fighters.Any(f => !live.PaidIn.TryGetValue(f.UserId, out var paid) || !ReferenceEquals(paid, data)))
@@ -302,11 +306,14 @@ namespace DiscordBot.Games.Managers
             }
 
             Exception failure = null;
-            foreach (var f in s.Fighters)
+            for (int i = 0; i < s.Fighters.Count; i++)
             {
+                var f = s.Fighters[i];
                 try
                 {
-                    await _betManager.ResolveBet(f.UserId, f.Name, s.Ante, f.UserId == winnerId ? payout : 0, updateRemote: false, feedJackpot: false, game: GameName);
+                    double back = f.UserId == winnerId ? split.Payout : split.Refunds[i];
+                    await _betManager.ResolveBet(f.UserId, f.Name, f.Stake, back, updateRemote: false, feedJackpot: false, game: GameName);
+                    if (split.Refunds[i] > 0) s.Result.Refunded.Add($"{Format.Sanitize(f.Name)} {Money.Format(split.Refunds[i])}");
                     live.Settled.Add(f.UserId);
                 }
                 catch (Exception ex)
@@ -320,11 +327,12 @@ namespace DiscordBot.Games.Managers
                     if (!string.IsNullOrWhiteSpace(note)) s.Result.Notes.Add($"**{Format.Sanitize(f.Name)}**: {note}");
             }
             //the jackpot's share of every ante (the winner's pot was paid less it). Prize money that was staked is burned, as in a lost bet
-            foreach (var f in s.Fighters)
+            for (int i = 0; i < s.Fighters.Count; i++)
             {
+                var f = s.Fighters[i];
                 var account = data.Accounts.FirstOrDefault(a => a.UserId == f.UserId);
                 if (account == null) continue;
-                double added = data.AddToJackpot(rakeEach, account, spent: f.UserId == winnerId ? 0 : s.Ante);
+                double added = data.AddToJackpot(split.Rakes[i], account, spent: f.UserId == winnerId ? 0 : split.Matched[i]);
                 account.Stats.MoneyFedToJackpot += added;
                 s.Result.Rake += added;
             }
@@ -338,7 +346,7 @@ namespace DiscordBot.Games.Managers
                     foreach (var f in s.Fighters)
                     {
                         var account = data.Accounts.FirstOrDefault(a => a.UserId == f.UserId);
-                        if (account == null || s.Ante < GangFight.XpMinAnte) continue;
+                        if (account == null || f.Stake < GangFight.XpMinAnte) continue;
                         if (!_xpFights.TryGetValue(f.UserId, out var recent)) _xpFights[f.UserId] = recent = new List<DateTime>();
                         recent.RemoveAll(t => now - t >= TimeSpan.FromHours(1));
                         if (recent.Count >= GangFight.XpFightsPerHour) continue;

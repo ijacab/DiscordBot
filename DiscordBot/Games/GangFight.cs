@@ -18,6 +18,8 @@ namespace DiscordBot.Games
         /// <summary>The whole gang's power, with family bonuses (<see cref="RaidRules.TotalPower"/>). Worked out again when the fight starts.</summary>
         public double Power { get; set; }
         public int Cards { get; set; }
+        /// <summary>What they put in: the ante, or all their cash when that was less (a short stack).</summary>
+        public double Stake { get; set; }
     }
 
     /// <summary>One round: a gang is taken out, and these are left.</summary>
@@ -34,6 +36,8 @@ namespace DiscordBot.Games
         public ulong WinnerId { get; set; }
         /// <summary>What the winner's ante came back as (the pot less the jackpot's share); everyone else got 0.</summary>
         public double Payout { get; set; }
+        /// <summary>Stake a fighter put in beyond what the winner could match, handed back (poker side pot): name and amount.</summary>
+        public List<string> Refunded { get; } = new List<string>();
         /// <summary>What went into the jackpot (less than the nominal share when prize money was burned).</summary>
         public double Rake { get; set; }
         public List<string> LevelUps { get; } = new List<string>();
@@ -62,7 +66,7 @@ namespace DiscordBot.Games
         public string CancelReason { get; set; }
         public DateTime Deadline { get; set; }
 
-        public double Pot => Ante * Fighters.Count;
+        public double Pot => Fighters.Sum(f => f.Stake);
         public GangFightFighter Host => Fighters.FirstOrDefault(f => f.UserId == HostId);
         public GangFightFighter Find(ulong userId) => Fighters.FirstOrDefault(f => f.UserId == userId);
         public GangFightFighter Winner => Result == null ? null : Find(Result.WinnerId);
@@ -92,7 +96,7 @@ namespace DiscordBot.Games
         /// <summary>Card XP for the winner's and the losers' strongest cards (<see cref="GangRules.CrewSize"/> of them each).</summary>
         public const int WinnerXp = CardLevels.RaidWinXp;
         public const int LoserXp = CardLevels.RaidLossXp;
-        /// <summary>XP needs a real stake and has a limit, or two accounts could fight for a dollar over and over and level a gang for nothing (training is the way up).</summary>
+        /// <summary>XP needs a real stake (the fighter's own, so a short stack in a huge fight doesn't qualify) and has a limit, or two accounts could fight for a dollar over and over and level a gang for nothing (training is the way up).</summary>
         public const double XpMinAnte = 1_000;
         /// <summary>A player's fights that earn XP in any hour, one an hour, since two accounts of one person can fight each other for just the jackpot share.</summary>
         public const int XpFightsPerHour = 1;
@@ -171,6 +175,38 @@ namespace DiscordBot.Games
 
         /// <summary>What the winner is paid: the whole pot less every fighter's jackpot share.</summary>
         public static double PayoutFor(double ante, int fighters) => Math.Round(ante * fighters - RakeOf(ante) * fighters, 2);
+
+        /// <summary>How a fight's stakes are shared once <paramref name="winner"/> has won.</summary>
+        public sealed class StakeSplit
+        {
+            /// <summary>What each fighter had at risk: their stake, but no more than the winner's.</summary>
+            public double[] Matched { get; set; }
+            /// <summary>Each fighter's share of the jackpot cut, out of what they had at risk.</summary>
+            public double[] Rakes { get; set; }
+            /// <summary>What each fighter gets straight back: the part of their stake the winner couldn't match (0 for the winner).</summary>
+            public double[] Refunds { get; set; }
+            /// <summary>What the winner is paid: everything at risk less the jackpot cut (their own stake included).</summary>
+            public double Payout { get; set; }
+        }
+
+        /// <summary>
+        /// Like a poker side pot: the winner can win from each gang at most what the winner put in themselves, so a short stack who won
+        /// takes from everyone up to their own stake, and the bigger stakes' excess comes back. With equal stakes it is the plain pot less the cut.
+        /// </summary>
+        public static StakeSplit Split(IReadOnlyList<double> stakes, int winner)
+        {
+            int n = stakes.Count;
+            var split = new StakeSplit { Matched = new double[n], Rakes = new double[n], Refunds = new double[n] };
+            double cap = stakes[winner];
+            for (int i = 0; i < n; i++)
+            {
+                split.Matched[i] = Math.Min(stakes[i], cap);
+                split.Rakes[i] = RakeOf(split.Matched[i]);
+                split.Refunds[i] = i == winner ? 0 : Math.Round(stakes[i] - split.Matched[i], 2);
+            }
+            split.Payout = Math.Round(split.Matched.Sum() - split.Rakes.Sum(), 2);
+            return split;
+        }
 
         /// <summary>Adds XP to the cards (their raid win/loss record is left alone). Returns the level-ups for the result.</summary>
         public static void AwardXp(IEnumerable<BattlePerson> cards, int xp, List<string> levelUps)
