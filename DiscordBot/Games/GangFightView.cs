@@ -22,7 +22,7 @@ namespace DiscordBot.Games
             var lines = new List<string>();
             lines.Add($"Ante **{M(s.Ante)}** · pot **{M(s.Pot)}**. Every gang fights with all its cards, one gang is taken out each round (the weakest most often), and the last one standing wins the pot less {GangFight.RakeShare:0%} for the jackpot.");
             if (s.Fighters.Any(f => f.Stake < s.Ante))
-                lines.Add("🃏 Some are in short (all-in): a short stack can win from each gang only what it put in itself, and the rest of the others' stakes comes back.");
+                lines.Add("🃏 Some are in short (all-in): stakes only count up to the smallest winner's, so a short stack wins from each gang only what it put in, and the rest comes back.");
 
             //three columns: who, how strong, and how likely to win. Fighters taken out show their place instead
             var chances = GangFight.WinChances(s.Fighters.Select(f => f.Power).ToList());
@@ -50,7 +50,7 @@ namespace DiscordBot.Games
             switch (s.Stage)
             {
                 case GangFightStage.Lobby:
-                    lines.Add($"**Join** to put in {M(s.Ante)}, or all your cash if you have less (2 to {GangFight.MaxFighters} gangs). 👑 {Format.Sanitize(s.Host?.Name ?? "?")} can **start** it now, or it starts <t:{new DateTimeOffset(DateTime.SpecifyKind(s.Deadline, DateTimeKind.Utc)).ToUnixTimeSeconds()}:R>. Win chances change as people join.");
+                    lines.Add($"**Join** to put in {M(s.Ante)}, or all your cash if you have less, down to a tenth of the ante (2 to {GangFight.MaxFighters} gangs). 👑 {Format.Sanitize(s.Host?.Name ?? "?")} can **start** it now, or it starts <t:{new DateTimeOffset(DateTime.SpecifyKind(s.Deadline, DateTimeKind.Utc)).ToUnixTimeSeconds()}:R>. Win chances change as people join.");
                     break;
                 case GangFightStage.Fighting:
                     lines.Add(RoundLog(s));
@@ -63,13 +63,13 @@ namespace DiscordBot.Games
                         lines.Add(RoundLog(s));
                         var w = s.Winner;
                         if (w != null && s.Result != null)
-                            lines.Add($"🏆 **{Format.Sanitize(w.Name)}** wins **{M(s.Result.Payout)}** (**{Signed(s.Result.Payout - w.Stake)}** after their stake). {M(s.Result.Rake)} went into the jackpot. Every other gang loses its stake" + (s.Result.Refunded.Count > 0 ? ", except what the winner couldn't match, which came back: " + string.Join(", ", s.Result.Refunded) + "." : "."));
+                            lines.Add($"🏆 **{Format.Sanitize(w.Name)}** wins **{M(s.Result.Payout)}** (**{Signed(s.Result.Payout - s.Result.WinnerMatched)}** on what was at risk). {M(s.Result.Rake)} went into the jackpot. Every other gang loses what was matched" + (s.Result.Refunded.Count > 0 ? "; stakes nobody could match came back: " + string.Join(", ", s.Result.Refunded) + "." : "."));
                         if (s.Result != null)
                         {
                             if (s.Result.Notes.Count > 0) lines.Add(string.Join("\n", s.Result.Notes));
                             lines.Add(s.Result.XpFor.Count > 0
                                 ? $"⭐ Strongest cards earn XP ({GangFight.WinnerXp} for the winner, {GangFight.LoserXp} for the rest): " + string.Join(", ", s.Result.XpFor.Select(Format.Sanitize)) + (s.Result.LevelUps.Count > 0 ? "\n" + string.Join(" ", s.Result.LevelUps) : "")
-                                : $"No XP this time: it takes a stake of {M(GangFight.XpMinAnte)} or more, and {GangFight.XpFightsPerHour} fight an hour.");
+                                : $"No XP this time: it takes {M(GangFight.XpMinAnte)} or more really at risk, and {GangFight.XpFightsPerHour} fight an hour.");
                         }
                     }
                     break;

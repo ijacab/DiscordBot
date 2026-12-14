@@ -36,6 +36,8 @@ namespace DiscordBot.Games
         public ulong WinnerId { get; set; }
         /// <summary>What the winner's ante came back as (the pot less the jackpot's share); everyone else got 0.</summary>
         public double Payout { get; set; }
+        /// <summary>The winner's stake that was really at risk (a stake nobody could match came back to them besides).</summary>
+        public double WinnerMatched { get; set; }
         /// <summary>Stake a fighter put in beyond what the winner could match, handed back (poker side pot): name and amount.</summary>
         public List<string> Refunded { get; } = new List<string>();
         /// <summary>What went into the jackpot (less than the nominal share when prize money was burned).</summary>
@@ -170,6 +172,10 @@ namespace DiscordBot.Games
             return Solve((1 << n) - 1);
         }
 
+        /// <summary>The smallest stake that gets someone in: a tenth of the ante (and a dollar), so a lobby can't be filled with dollar alts.</summary>
+        public static double MinStake(double ante) => Math.Max(1, Math.Ceiling(ante * MinStakeShare));
+        public const double MinStakeShare = 0.10;
+
         /// <summary>The jackpot's share of one ante (each fighter puts this much of theirs in, so the pot less every share is the winner's).</summary>
         public static double RakeOf(double ante) => Math.Round(ante * RakeShare, 2);
 
@@ -179,30 +185,34 @@ namespace DiscordBot.Games
         /// <summary>How a fight's stakes are shared once <paramref name="winner"/> has won.</summary>
         public sealed class StakeSplit
         {
-            /// <summary>What each fighter had at risk: their stake, but no more than the winner's.</summary>
+            /// <summary>What each fighter really had at risk: their stake, but no more than the winner's (and the winner's, no more than the biggest stake against them).</summary>
             public double[] Matched { get; set; }
             /// <summary>Each fighter's share of the jackpot cut, out of what they had at risk.</summary>
             public double[] Rakes { get; set; }
-            /// <summary>What each fighter gets straight back: the part of their stake the winner couldn't match (0 for the winner).</summary>
+            /// <summary>What each fighter gets straight back, never at risk: the part of their stake nobody could match (a winner whose stake was the biggest gets the uncontested part back too).</summary>
             public double[] Refunds { get; set; }
-            /// <summary>What the winner is paid: everything at risk less the jackpot cut (their own stake included).</summary>
+            /// <summary>What the winner is paid for the money at risk: all of it less the jackpot cut (their own matched stake included). Their refund comes on top.</summary>
             public double Payout { get; set; }
         }
 
         /// <summary>
         /// Like a poker side pot: the winner can win from each gang at most what the winner put in themselves, so a short stack who won
-        /// takes from everyone up to their own stake, and the bigger stakes' excess comes back. With equal stakes it is the plain pot less the cut.
+        /// takes from everyone up to their own stake, and the bigger stakes' excess comes back. A winner who staked more than anyone else could
+        /// match gets that uncontested part back with no cut too. With equal stakes it is the plain pot less the cut.
         /// </summary>
         public static StakeSplit Split(IReadOnlyList<double> stakes, int winner)
         {
             int n = stakes.Count;
             var split = new StakeSplit { Matched = new double[n], Rakes = new double[n], Refunds = new double[n] };
             double cap = stakes[winner];
+            double biggestAgainst = 0;
+            for (int i = 0; i < n; i++)
+                if (i != winner) biggestAgainst = Math.Max(biggestAgainst, stakes[i]);
             for (int i = 0; i < n; i++)
             {
-                split.Matched[i] = Math.Min(stakes[i], cap);
+                split.Matched[i] = i == winner ? Math.Min(cap, biggestAgainst) : Math.Min(stakes[i], cap);
                 split.Rakes[i] = RakeOf(split.Matched[i]);
-                split.Refunds[i] = i == winner ? 0 : Math.Round(stakes[i] - split.Matched[i], 2);
+                split.Refunds[i] = Math.Round(stakes[i] - split.Matched[i], 2);
             }
             split.Payout = Math.Round(split.Matched.Sum() - split.Rakes.Sum(), 2);
             return split;

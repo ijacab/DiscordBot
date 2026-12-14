@@ -149,6 +149,7 @@ namespace Tests
                 var account = new CoinAccount { UserId = (ulong)(7000 + i), Name = $"fighter{i}", NetWorth = startingCash };
                 //stronger gangs the higher the number
                 for (int c = 0; c < i; c++) account.Cards.Add(new BattlePerson { Name = $"card{i}-{c}", Level = 5 });
+                account.LastGambleDate = DateTime.UtcNow.ToString("yyyyMMdd"); //no first-gamble daily roll to muddy the sums
                 data.Accounts.Add(account);
             }
             var bets = new BetManager(coins, new StockService(new LocalFileService(), coins), settings);
@@ -322,7 +323,7 @@ namespace Tests
         public async Task SomeoneWithUnderADollar_CantJoin_AndKeepsTheirMoney()
         {
             var (fights, coins, bets, channel) = Setup(2);
-            Player(coins, 2).NetWorth = 0.5;
+            Player(coins, 2).NetWorth = 0.5; //under a dollar
             await fights.Open(Player(coins, 1), 1_000, channel.Object);
             string refusal = await fights.Act(FightId(fights), "join", 7002, "fighter2");
             Assert.Contains("at least", refusal);
@@ -346,12 +347,44 @@ namespace Tests
         {
             var stakes = new double[] { 400, 1_000, 2_500 };
             var split = GangFight.Split(stakes, winner);
-            //the winner wins from each gang at most what they put in themselves
-            Assert.All(split.Matched, m => Assert.True(m <= stakes[winner] + 0.001));
+            double biggestAgainst = stakes.Where((_, i) => i != winner).Max();
             for (int i = 0; i < 3; i++)
-                Assert.Equal(stakes[i] > stakes[winner] && i != winner ? stakes[i] - stakes[winner] : 0, split.Refunds[i], 2);
+            {
+                //at risk: up to the winner's stake for the others, and for the winner up to the biggest stake against them (the rest was never contested)
+                double expectedMatched = i == winner ? Math.Min(stakes[winner], biggestAgainst) : Math.Min(stakes[i], stakes[winner]);
+                Assert.Equal(expectedMatched, split.Matched[i], 2);
+                Assert.Equal(stakes[i] - expectedMatched, split.Refunds[i], 2);
+            }
             //everything put in comes out: the winner's payout, the jackpot cut and what was handed back
             Assert.Equal(stakes.Sum(), split.Payout + split.Rakes.Sum() + split.Refunds.Sum(), 2);
+        }
+
+        [Fact]
+        public void Split_ABigStackThatWins_IsNotTaxedOnWhatNobodyMatched()
+        {
+            var split = GangFight.Split(new double[] { 1_000, 1 }, 0);
+            Assert.Equal(1, split.Matched[0], 2); //only $1 was ever contested
+            Assert.Equal(999, split.Refunds[0], 2);
+            Assert.Equal(1.8, split.Payout, 2); //2 at risk, less 10%
+            Assert.Equal(0.2, split.Rakes.Sum(), 2);
+        }
+
+        [Fact]
+        public void MinStake_IsATenthOfTheAnte_AndAtLeastADollar()
+        {
+            Assert.Equal(100, GangFight.MinStake(1_000));
+            Assert.Equal(6, GangFight.MinStake(55)); //rounded up
+            Assert.Equal(1, GangFight.MinStake(3));
+        }
+
+        [Fact]
+        public async Task SomeoneUnderATenthOfTheAnte_CantJoin()
+        {
+            var (fights, coins, _, channel) = Setup(2);
+            Player(coins, 2).NetWorth = 50;
+            await fights.Open(Player(coins, 1), 1_000, channel.Object);
+            Assert.Contains("a tenth of the ante", await fights.Act(FightId(fights), "join", 7002, "fighter2"));
+            Assert.Equal(50, Player(coins, 2).NetWorth);
         }
 
         [Fact]
@@ -359,7 +392,6 @@ namespace Tests
         {
             var (fights, coins, bets, channel) = Setup(2);
             Player(coins, 2).NetWorth = 400;
-            foreach (var i in new[] { 1, 2 }) Player(coins, i).LastGambleDate = DateTime.UtcNow.ToString("yyyyMMdd"); //no daily roll to muddy the sums
             Assert.Null(await fights.Open(Player(coins, 1), 1_000, channel.Object));
             string id = FightId(fights);
             Assert.Null(await fights.Act(id, "join", 7002, "fighter2")); //400 is less than the 1,000 ante: in with all of it
@@ -379,9 +411,9 @@ namespace Tests
             }
             else
             {
-                //the big stack won: its own 1,000 and the short stack's 400, less the cut
-                Assert.Equal(9_000 + 1_260, big, 2);
-                Assert.Equal(140, coins.GetAll().JackpotPool, 2);
+                //the big stack won
+                Assert.Equal(9_000 + 600 + 720, big, 2); //its uncontested 600 back, plus 400 from the short stack and its own 400, less the cut
+                Assert.Equal(80, coins.GetAll().JackpotPool, 2);
             }
         }
 
