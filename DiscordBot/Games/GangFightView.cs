@@ -67,7 +67,7 @@ namespace DiscordBot.Games
                             if (s.Result.Notes.Count > 0) lines.Add(string.Join("\n", s.Result.Notes));
                             lines.Add(s.Result.XpFor.Count > 0
                                 ? $"⭐ Strongest cards earn XP ({GangFight.WinnerXp} for the winner, {GangFight.LoserXp} for the rest): " + string.Join(", ", s.Result.XpFor.Select(Format.Sanitize)) + (s.Result.LevelUps.Count > 0 ? "\n" + string.Join(" ", s.Result.LevelUps) : "")
-                                : $"No XP this time: it takes an ante of {M(GangFight.XpMinAnte)} or more, and {GangFight.XpFightsPerHour} fights an hour.");
+                                : $"No XP this time: it takes an ante of {M(GangFight.XpMinAnte)} or more, and {GangFight.XpFightsPerHour} fight an hour.");
                         }
                     }
                     break;

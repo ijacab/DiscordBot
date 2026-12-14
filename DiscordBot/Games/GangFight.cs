@@ -94,8 +94,8 @@ namespace DiscordBot.Games
         public const int LoserXp = CardLevels.RaidLossXp;
         /// <summary>XP needs a real stake and has a limit, or two accounts could fight for a dollar over and over and level a gang for nothing (training is the way up).</summary>
         public const double XpMinAnte = 1_000;
-        /// <summary>A player's fights that earn XP in any hour, like the 3 heists an hour.</summary>
-        public const int XpFightsPerHour = 3;
+        /// <summary>A player's fights that earn XP in any hour, one an hour, since two accounts of one person can fight each other for just the jackpot share.</summary>
+        public const int XpFightsPerHour = 1;
 
         /// <summary>How likely a gang is to be taken out next, relative to the others: the odds of a heist room (power to the power of <see cref="RaidRules.OddsExponent"/>), upside down.</summary>
         public static double Weight(double power) => Math.Pow(Math.Max(1, power), -RaidRules.OddsExponent);

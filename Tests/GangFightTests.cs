@@ -243,7 +243,7 @@ namespace Tests
                 last = now;
             }
             await PlayFight(fights, coins, channel, 1_000);
-            Assert.Equal(last, TotalXp(coins)); //the fourth earns none
+            Assert.Equal(last, TotalXp(coins)); //the next one earns none
         }
 
         [Fact]
