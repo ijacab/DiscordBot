@@ -22,7 +22,7 @@ namespace DiscordBot.Games
             var lines = new List<string>();
             lines.Add($"Ante **{M(s.Ante)}** · pot **{M(s.Pot)}**. Every gang fights with all its cards, one gang is taken out each round (the weakest most often), and the last one standing wins the pot less {GangFight.RakeShare:0%} for the jackpot.");
             if (s.Fighters.Any(f => f.Stake < s.Ante))
-                lines.Add("🃏 Some are in short (all-in): stakes only count up to the smallest winner's, so a short stack wins from each gang only what it put in, and the rest comes back.");
+                lines.Add("🃏 Some are in short (all-in): a gang wins from each other gang only as much as it put in itself, and the rest of the stakes comes back.");
 
             //three columns: who, how strong, and how likely to win. Fighters taken out show their place instead
             var chances = GangFight.WinChances(s.Fighters.Select(f => f.Power).ToList());
