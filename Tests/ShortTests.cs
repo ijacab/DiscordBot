@@ -42,6 +42,33 @@ namespace Tests
         }
 
         [Fact]
+        public async System.Threading.Tasks.Task AShortThatHitsItsLimit_IsClosed_AndTheOwnerIsToldOnce()
+        {
+            var (stocks, _, account) = Setup(100_000, 930_020);
+            var stock = stocks.GetMarket().Stocks.First(s => s.Role == StockRole.Normal && !s.IsCrypto);
+            stocks.Short(account, stock.Symbol, "10");
+            var position = stocks.GetMarket().GetShort(account.UserId, stock.Symbol);
+            double entry = position.EntryPrice, margin = position.Margin;
+
+            stock.FairPrice = entry * 2.5; //a boom through the limit between two ticks
+            stock.RefreshQuote();
+            stocks.GetMarket().LastTickSlot = 0; //make it a new tick
+            await stocks.TickIfDue();
+
+            Assert.Null(stocks.GetMarket().GetShort(account.UserId, stock.Symbol));
+            var told = stocks.TakeLiquidations().Where(l => l.UserId == account.UserId).ToList();
+            var liquidation = Assert.Single(told);
+            Assert.Equal(10, liquidation.Shares);
+            Assert.Equal(margin, liquidation.Margin, 2);
+            Assert.Equal(entry * 2, liquidation.LimitPrice, 2);
+            Assert.True(liquidation.Price >= liquidation.LimitPrice);
+            string text = liquidation.Text("<@1>");
+            Assert.Contains(stock.Symbol, text);
+            Assert.Contains("most a short can lose", text);
+            Assert.DoesNotContain(stocks.TakeLiquidations(), l => l.UserId == account.UserId); //taken once
+        }
+
+        [Fact]
         public void SafeHavens_CantBeShorted()
         {
             var (stocks, _, account) = Setup(100_000, 930_002);

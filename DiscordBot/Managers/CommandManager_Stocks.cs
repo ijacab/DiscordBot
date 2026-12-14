@@ -27,6 +27,33 @@ namespace DiscordBot.Managers
     public partial class CommandManager
     {
 
+        /// <summary>
+        /// Tells each player whose short just hit its limit (the margin is gone, which they'd otherwise only find in `.portfolio`), in the channel
+        /// they last used money in, or a recent one. They are pinged.
+        /// </summary>
+        private async Task AnnounceLiquidations(DiscordSocketClient client)
+        {
+            var liquidations = _stockService.TakeLiquidations();
+            if (liquidations.Count == 0) return;
+            IMessageChannel Postable(ulong id) => id != 0 && client.GetChannel(id) is IMessageChannel c && !_coinService.IsQuietChannel(c) ? c : null;
+            var fallback = _coinService.RecentChannels().Select(Postable).FirstOrDefault(c => c != null);
+            foreach (var liquidation in liquidations)
+            {
+                var account = _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == liquidation.UserId);
+                var channel = (account != null ? Postable(account.LastChannelId) : null) ?? fallback;
+                if (channel == null) continue;
+                try
+                {
+                    await channel.SendMessageAsync(liquidation.Text($"<@{liquidation.UserId}>"),
+                        allowedMentions: new AllowedMentions { UserIds = new List<ulong> { liquidation.UserId } });
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Couldn't announce a liquidated short to {User}", liquidation.UserId);
+                }
+            }
+        }
+
         private async Task Stocks(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
             var market = _stockService.GetMarket();

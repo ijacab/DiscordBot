@@ -21,6 +21,7 @@ namespace DiscordBot.Services
         private readonly object _lock = new object();
         private StockMarket _market;
         private readonly List<string> _news = new List<string>();
+        private readonly List<ShortLiquidation> _liquidations = new List<ShortLiquidation>();
 
         public StockService(LocalFileService fileService, CoinService coinService)
         {
@@ -144,6 +145,17 @@ namespace DiscordBot.Services
             {
                 var taken = _news.ToList();
                 _news.Clear();
+                return taken;
+            }
+        }
+
+        /// <summary>The shorts closed at their limit since this was last called, so the player can be told. The caller posts them.</summary>
+        public List<ShortLiquidation> TakeLiquidations()
+        {
+            lock (_lock)
+            {
+                var taken = _liquidations.ToList();
+                _liquidations.Clear();
                 return taken;
             }
         }
@@ -471,7 +483,9 @@ namespace DiscordBot.Services
                     var stock = _market.Find(held.Key);
                     if (stock == null || !held.Value.IsLiquidatedAt(stock.Price)) continue;
 
-                    _market.ReduceShort(user, held.Key, held.Value.Shares);
+                    var position = held.Value;
+                    _liquidations.Add(new ShortLiquidation(user, held.Key, position.Shares, position.EntryPrice, position.Margin, stock.Price));
+                    _market.ReduceShort(user, held.Key, position.Shares);
                     _market.AddSettledResult(user, $"Short {held.Key} liquidated at ${Stock.FormatPrice(stock.Price)}, margin lost.");
                 }
         }

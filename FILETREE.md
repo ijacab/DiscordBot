@@ -81,6 +81,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     SuggestionList.cs          the `.sug` master suggestions file (`suggestions.txt`, gitignored)
     AnnouncementQueue.cs       raffle messages that couldn't be sent, retried every minute for 30 minutes
     StockService.cs            fake stock market: 5-min price ticks, buy/sell, portfolios (stockmarket.json)
+    ShortLiquidation.cs        a short closed at its 2x limit, with the message the owner is pinged with
     StockChart.cs              text price graph for `.stocks {symbol}`
     HangWatchdog.cs            restarts the bot (fail fast, systemd restarts) after 10 min offline or with the minute loop stuck
     StockTickerCard.cs         one stock's graph + stats over a window (`.stocks SYMBOL`), and the one-image market board for the live thread

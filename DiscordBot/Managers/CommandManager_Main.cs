@@ -367,6 +367,9 @@ namespace DiscordBot.Managers
                     await PostToRecentChannels(client, headline);
             });
 
+            //a short that hit its limit is told to its owner (the margin is gone, which they'd otherwise only see in .portfolio)
+            await Safely("short liquidations", () => AnnounceLiquidations(client));
+
             await Safely("patch notes", () => AnnouncePatchNotesIfNew(client));
             _ = Safely("patch note thread cleanup", () => CleanPatchNotesFromThreadsOnce(client)); //once, in the background
 
