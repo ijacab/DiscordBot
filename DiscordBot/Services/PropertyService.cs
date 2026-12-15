@@ -54,15 +54,15 @@ namespace DiscordBot.Services
         {
             var holding = Get(account, number);
 
-            double index = _coinService.GetAll().PropertyIndex;
-            double sale = PropertyCatalog.SaleValue(holding.Kind, index);
-            double toLien = Math.Min(holding.Lien, sale); //the lien is paid off from the sale first, and goes into the jackpot like any debt repayment
-            double shortfall = Math.Round(holding.Lien - toLien, 2); //a lien bigger than the sale stays owed: it goes back on the debt
-            double proceeds = Math.Round(sale - toLien, 2);
-
+            double proceeds;
             lock (DiscordBot.Models.Money.Sync)
             {
-                account.Properties.Remove(holding);
+                if (!account.Properties.Remove(holding)) //sold or taken by the lender since it was picked (a double click, the hourly loop)
+                    throw new BadInputException("You don't own that property any more.");
+                double sale = PropertyCatalog.SaleValue(holding.Kind, _coinService.GetAll().PropertyIndex);
+                double toLien = Math.Min(holding.Lien, sale); //the lien is paid off from the sale first, and goes into the jackpot like any debt repayment
+                double shortfall = Math.Round(holding.Lien - toLien, 2); //a lien bigger than the sale stays owed: it goes back on the debt
+                proceeds = Math.Round(sale - toLien, 2);
                 account.Stats.PropertiesSold++;
                 account.Stats.PropertySaleProceeds += proceeds;
                 if (toLien > 0)
@@ -122,6 +122,8 @@ namespace DiscordBot.Services
             double moved;
             lock (DiscordBot.Models.Money.Sync)
             {
+                if (!account.Properties.Contains(holding))
+                    throw new BadInputException("You don't own that property any more.");
                 double room = PropertyCatalog.LienRoom(holding, _coinService.GetAll().PropertyIndex);
                 moved = Math.Round(Math.Min(amount, Math.Min(account.Debt, room)), 2);
                 if (account.Debt <= 0)
@@ -143,11 +145,14 @@ namespace DiscordBot.Services
             var holding = Get(account, number);
             if (holding.Lien <= 0)
                 throw new BadInputException("That property has no lien.");
-            double paid = Math.Round(Math.Min(Math.Min(amount, holding.Lien), Math.Floor(Math.Max(0, account.NetWorth) * 100) / 100), 2);
-            if (paid < 0.01)
-                throw new BadInputException($"You've got {DiscordBot.Models.Money.Format(Math.Max(0, account.NetWorth))} in cash.");
+            double paid;
             lock (DiscordBot.Models.Money.Sync)
             {
+                if (!account.Properties.Contains(holding) || holding.Lien <= 0)
+                    throw new BadInputException("That property has no lien any more.");
+                paid = Math.Round(Math.Min(Math.Min(amount, holding.Lien), Math.Floor(Math.Max(0, account.NetWorth) * 100) / 100), 2);
+                if (paid < 0.01)
+                    throw new BadInputException($"You've got {DiscordBot.Models.Money.Format(Math.Max(0, account.NetWorth))} in cash.");
                 DiscordBot.Models.Money.Debit(account, paid);
                 holding.Lien = Math.Round(holding.Lien - paid, 2);
                 _coinService.GetAll().AddDebtRepaymentToJackpot(paid, account);
