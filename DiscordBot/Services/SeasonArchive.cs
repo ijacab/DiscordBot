@@ -133,7 +133,7 @@ namespace DiscordBot.Services
 
         /// <summary>What a player was worth: cash + property (at the given property index) - debt. This leaves out stocks, which aren't in the accounts.</summary>
         public static double WorthOf(CoinAccount account, double propertyIndex) =>
-            account.NetWorth + account.Properties.Sum(p => PropertyCatalog.SaleValue(p.Kind, propertyIndex)) - account.Debt;
+            account.NetWorth + account.Properties.Sum(p => PropertyCatalog.EquityValue(p, propertyIndex)) - account.Debt;
 
         /// <summary>A player's worth in that season: the total saved when it was archived (with stocks) if there is one, else <see cref="WorthOf"/>.</summary>
         public static double WorthIn(CoinAccounts data, CoinAccount account) =>

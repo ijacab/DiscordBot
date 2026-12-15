@@ -1,0 +1,44 @@
+﻿using DiscordBot.Services;
+using System.Linq;
+using Xunit;
+
+namespace Tests
+{
+    public class TextTableTests
+    {
+        [Theory]
+        [InlineData(950, "$950")]
+        [InlineData(1_000, "$1K")]
+        [InlineData(1_234, "$1.23K")]
+        [InlineData(12_345, "$12.3K")]
+        [InlineData(123_456, "$123K")]
+        [InlineData(4_500_000, "$4.5M")]
+        [InlineData(1_200_000_000, "$1.2B")]
+        [InlineData(3e12, "$3T")]
+        [InlineData(-52_733_523, "-$52.7M")]
+        [InlineData(0, "$0")]
+        public void Short_FitsMoneyInAColumn(double amount, string expected) => Assert.Equal(expected, TextTable.Short(amount));
+
+        [Fact]
+        public void Lines_AlignColumns_AndCutLongNames()
+        {
+            var lines = TextTable.Lines(new[] { "Player", "Worth" }, new[] { new[] { "Alice", "$1M" }, new[] { "AVeryLongPlayerName", "$20K" } }, firstColumnMax: 8);
+            Assert.Equal(3, lines.Count);
+            Assert.All(lines.Skip(1), l => Assert.True(l.Length <= lines.Max(x => x.Length)));
+            Assert.Contains("AVeryLo…", lines[2]);
+            Assert.EndsWith("$1M", lines[1]);
+            Assert.EndsWith("$20K", lines[2]);
+            Assert.Equal(lines[1].Length, lines[2].Length); //right-aligned, so the rows are as wide as each other
+        }
+
+        [Fact]
+        public void Blocks_RepeatTheHeader_AndFitTheLimit()
+        {
+            var lines = new[] { "Header" }.Concat(Enumerable.Range(0, 200).Select(i => $"row {i} xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")).ToList();
+            var blocks = TextTable.Blocks(lines, 1_000);
+            Assert.True(blocks.Count > 1);
+            Assert.All(blocks, b => { Assert.True(b.Length <= 1_000); Assert.StartsWith("```\nHeader\n", b); Assert.EndsWith("\n```", b); });
+            Assert.Equal(200, blocks.Sum(b => b.Split('\n').Count(l => l.StartsWith("row "))));
+        }
+    }
+}

@@ -201,6 +201,8 @@ namespace Tests
             coins.GetAll().Accounts.Clear();
             coins.GetAll().JackpotPool = pool;
             var account = new CoinAccount { UserId = 5, Name = "spinner", NetWorth = cash };
+            account.JackpotRollHour = DateTime.UtcNow.Ticks / TimeSpan.TicksPerHour; //no random 3% jackpot rolls on bets (they'd make the totals chancy)
+            account.JackpotRollsThisHour = BetManager.JackpotRollsPerHour;
             coins.GetAll().Accounts.Add(account);
             var bets = new BetManager(coins, new StockService(new LocalFileService(), coins), settings);
             var slots = new SlotMachineManager(coins, bets, NullLogger<SlotMachineManager>.Instance);

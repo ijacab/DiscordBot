@@ -102,7 +102,7 @@ namespace DiscordBot.Managers
                 for (int i = 0; i < account.Properties.Count && i < 25; i++)
                 {
                     var property = account.Properties[i];
-                    menu.AddOption(Trim($"{i + 1}. {PropertyCatalog.Label(property.Kind)} · sells for ${Common.Helpers.FormatHelper.GetCommaNumber(PropertyCatalog.SaleValue(property.Kind, index))}", 100), property.Id);
+                    menu.AddOption(Trim($"{i + 1}. {PropertyCatalog.Label(property.Kind)} · sells for ${Common.Helpers.FormatHelper.GetCommaNumber(Math.Max(0, PropertyCatalog.EquityValue(property, index)))}{(property.Lien > 0 ? " after its lien" : "")}", 100), property.Id);
                 }
                 builder.WithSelectMenu(menu, row++);
                 any = true;

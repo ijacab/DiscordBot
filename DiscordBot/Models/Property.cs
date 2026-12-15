@@ -56,6 +56,8 @@ namespace DiscordBot.Models
         /// <summary>Everything paid for it, including stamp duty and conveyancing.</summary>
         public double PurchaseCost { get; set; }
         public long PurchasedUtcTicks { get; set; }
+        /// <summary>Debt the owner moved onto this property (`.lien`). It grows <see cref="PropertyCatalog.LienHourlyInterest"/> an hour, comes off the price when it is sold, and counts against the property's value in net worth.</summary>
+        public double Lien { get; set; }
         //every property is rented out automatically; old saves' "LetOut" flag is ignored when loading
     }
 
@@ -167,6 +169,17 @@ namespace DiscordBot.Models
         public static double BasePrice(PropertyKind kind) => TypeOf(kind).BasePrice;
 
         public static double YieldPerHour(PropertyKind kind) => TypeOf(kind).GrossYieldPerHour;
+
+        /// <summary>A lien can be at most this share of the property's sale value when it is taken out.</summary>
+        public const double LienMaxShare = 0.5;
+        /// <summary>A lien grows this much every hour: a fifth of what plain debt costs (<c>CoinAccount.HourlyDebtInterest</c>), so moving debt onto a property is worth it, but not free.</summary>
+        public const double LienHourlyInterest = 0.02;
+
+        /// <summary>What the owner keeps if it sold now: the sale value less its lien. Negative when the lien is bigger (a lien is debt, not a way out of it: the shortfall goes back on the owner's debt when the property is sold or taken).</summary>
+        public static double EquityValue(PropertyHolding holding, double index) => SaleValue(holding.Kind, index) - holding.Lien;
+
+        /// <summary>How much more lien the property can take: up to <see cref="LienMaxShare"/> of its sale value, less what it already carries.</summary>
+        public static double LienRoom(PropertyHolding holding, double index) => Math.Max(0, Math.Floor((SaleValue(holding.Kind, index) * LienMaxShare - holding.Lien) * 100) / 100);
 
         /// <summary>Gross rent for one hour while let, before the vacancy allowance and agency fee. Follows the market price.</summary>
         public static double RentPerHour(PropertyKind kind, double index) => Price(kind, index) * YieldPerHour(kind);

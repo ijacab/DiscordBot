@@ -57,7 +57,7 @@ namespace DiscordBot.Managers
         private static readonly HashSet<string> _moneyCommands = new HashSet<string>
         {
             "roulette", "r", "blackjack", "bj", "duckrace", "duck", "slots", "slot", "crash", "gangfight", "gf",
-            "buy", "sell", "short", "cover", "donate", "buyproperty", "sellproperty", "raid", "train", "buycard"
+            "buy", "sell", "short", "cover", "donate", "buyproperty", "sellproperty", "raid", "train", "buycard", "lien"
         };
 
         private bool _patchNotesChecked;
@@ -142,6 +142,7 @@ namespace DiscordBot.Managers
                 new Command("news", News) { Hidden = true, Description = "Shows the latest market event (news that jumps the price of some stocks, crypto, gold, bonds, houses or businesses and not others, good or bad, every few days) and the recent ones.", Syntax = "`.news`" },
                 new Command("events", News) { Hidden = true, Syntax = "`.news`" },
                 new Command("stocksp", PropertyGraphs) { Description = "Price graphs for property: houses and businesses over time as % change, with every kind's price now and its change. `.stocksp cafe` graphs one kind in dollars. Add a window like `48h` or `7d`. Prices step once a day (and jump with market events), sampled every hour; history starts when the bot first records it each season.", Syntax = "`.stocksp`, `.stocksp 48h`, `.stocksp mansion` or `.stocksp cafe 7d`" },
+                new Command("lien", Lien) { Description = $"Moves your debt onto a property you own as a lien, so you don't have to sell it to get out of debt. A lien grows {PropertyCatalog.LienHourlyInterest:0%} an hour instead of {CoinAccounts.CoinAccount.HourlyDebtInterest:0%}, is at most {PropertyCatalog.LienMaxShare:0%} of what the property sells for, and is paid off from the sale if you sell it (it is still debt: what the sale doesn't cover goes back on your debt). `.lien` lists them, `.lien 2 5000` moves $5,000 of debt onto property 2 (`max` for all that fits), and `.lien pay 2 5000` pays it down from cash. A lien left unpaid at the maximum reaches the sale value in about 35 hours, and then the lender takes the property.", Syntax = "`.lien`, `.lien 2 max`, `.lien 2 5000` or `.lien pay 2 max`" },
                 new Command("property", Property) { Hidden = true, Description = "Lists every house and business for sale (shack to penthouse, food truck to bank) with price, hourly earnings and security, the market and today's crash risk, and what you own. Rent and takings are paid hourly.", Syntax = "`.property`" },
                 new Command("buyproperty", (c, m, a) => BuyProperty(c, m, a)) { Hidden = true, Syntax = "`.buy property`" },
                 new Command("sellproperty", SellProperty) { Hidden = true, Syntax = "`.sell property 1`" },

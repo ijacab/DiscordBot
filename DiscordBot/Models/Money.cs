@@ -114,6 +114,14 @@ namespace DiscordBot.Models
             account.Stats.PeakDebt = Math.Max(account.Stats.PeakDebt, account.Debt);
         }
 
+        /// <summary>Puts debt back on an account that was moved off it (a lien that outgrew its property): no cash moves and nothing goes to the jackpot.</summary>
+        public static void RestoreDebt(CoinAccount account, double amount)
+        {
+            if (amount <= 0) return;
+            account.Debt = Math.Round(account.Debt + amount, 2);
+            account.Stats.PeakDebt = Math.Max(account.Stats.PeakDebt, account.Debt);
+        }
+
         /// <summary>Charges a cost that has to be paid: cash first, and whatever cash can't cover goes on their debt.</summary>
         public static double Charge(CoinAccount from, double amount)
         {

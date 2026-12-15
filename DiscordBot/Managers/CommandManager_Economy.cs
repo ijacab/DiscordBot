@@ -48,53 +48,43 @@ namespace DiscordBot.Managers
             }
 
             var accounts = _coinService.GetAll();
-            string output = "";
+            string header = "";
             var wanted = accounts.Accounts.FirstOrDefault(a => a.UserId == accounts.MostWantedUserId);
             if (wanted != null)
-                output += $"🎯 **Most Wanted: {wanted.Name}**, bounty {RaidService.Money(_raidService.MostWantedBountyOn(wanted, DateTime.UtcNow))} for a crew that robs them properly (`.raid`)\n\n";
-            int? prestige = null;
+                header = $"🎯 **Most Wanted: {wanted.Name}**, bounty {RaidService.Money(_raidService.MostWantedBountyOn(wanted, DateTime.UtcNow))} for a crew that robs them properly (`.raid`)\n";
             bool prestigeDisabled = _appSettings.PrestigeDisabled;
-            double TotalWorth(CoinAccount a) => _worth.TotalWorth(a);
-            var ordered = _worth.Ranked();
-            foreach (var account in ordered)
+            string today = DateTime.UtcNow.ToString("yyyyMMdd");
+
+            //one row a player: worth, then what it is made of (cash, stocks held, property after liens, debt)
+            string Part(double amount) => amount > 0 ? TextTable.Short(amount) : "-";
+            var rows = new List<IReadOnlyList<string>>();
+            int place = 0;
+            foreach (var account in _worth.Ranked())
             {
-                if (!prestigeDisabled && prestige != null && account.PrestigeLevel < prestige)
-                    output += "\n"; //line between each prestige lvl
-
-                prestige = account.PrestigeLevel;
-
-                string prestigeDisplay = prestigeDisabled || prestige == 0 ? "" : $"**[P{prestige}]** ";
-                output += $"**{account.Name}**: {prestigeDisplay}${FormatHelper.GetCommaNumber(TotalWorth(account))}";
-
-                if (account.MostRecentDateBonusMet == DateTime.UtcNow.ToString("yyyyMMdd"))
-                    output += "   \\*";
-                output += "\n";
-
-                //what the total is made of: cash, stocks held and property
-                var parts = new List<string> { $"💵 ${FormatHelper.GetCommaNumber(account.NetWorth)}" };
-                double stocksValue = _stockService.GetPortfolioValue(account.UserId);
-                if (stocksValue > 0)
-                    parts.Add($"📈 ${FormatHelper.GetCommaNumber(stocksValue)}");
-                double propertyValue = _coinService.PropertyValue(account);
-                if (propertyValue > 0)
-                    parts.Add($"🏠 ${FormatHelper.GetCommaNumber(propertyValue)}");
-                if (account.Debt > 0)
-                    parts.Add($"💳 -${FormatHelper.GetCommaNumber(account.Debt)}");
-                output += $"  ↳ {string.Join(" · ", parts)}\n";
+                place++;
+                string name = account.Name.Length > 12 ? account.Name.Substring(0, 11) + "…" : account.Name;
+                if (account.MostRecentDateBonusMet == today) name += "*";
+                string who = $"{place,2} {(prestigeDisabled || account.PrestigeLevel == 0 ? "" : $"[P{account.PrestigeLevel}] ")}{name}";
+                rows.Add(new[]
+                {
+                    who,
+                    TextTable.Short(_worth.TotalWorth(account)),
+                    Part(account.NetWorth),
+                    Part(_stockService.GetPortfolioValue(account.UserId)),
+                    Part(_coinService.PropertyValue(account)),
+                    Part(account.Debt),
+                });
             }
-            if (showHints && prestigeDisabled)
+            var table = TextTable.Blocks(TextTable.Lines(new[] { "Player", "Worth", "Cash", "Stocks", "Prop", "Debt" }, rows, firstColumnMax: 24), 3_500);
+
+            string footer = showHints
+                ? "`*` = hourly bonus on (bet half your cash or more today). $1,000 every hour. `.lb alltime` for records."
+                : null;
+            for (int i = 0; i < table.Count; i++)
             {
-                output += $"\n*Each day you will get $1000. If you bet over 50% in a single bet that day you will also get an hourly bonus of {Constants.InterestPercentage}% net worth each hour for the rest of the day (UTC). Your leaderboard entry will show \\* symbol if you are currently receiving the bonus.*\n";
-                output += "\n*The more money you win from playing in a day, the more money you make from further wins (via a bonus), up to a maxmium of 3x winnings bonus.*";
+                string text = (i == 0 ? header : "") + table[i] + (i == table.Count - 1 && footer != null ? "\n" + footer : "");
+                await message.Channel.SendMessageAsync(embed: new EmbedBuilder().WithTitle(i == 0 ? "Leaderboard" : "Leaderboard (cont.)").WithDescription(text).WithColor(Color.DarkPurple).Build());
             }
-            else if (showHints)
-            {
-                output += $"\n*Each day you will get $1000 x P level. If you bet over 50% in a single bet that day, and bet a minimum of P level bets you will also get an hourly bonus $1000 x P level + (up to) {Constants.InterestPercentage}% net worth each hour for the rest of the day (UTC). Your leaderboard entry will show \\* symbol if you are currently receiving the bonus.*\n";
-                output += "\n*The more money you win from playing in a day, the more money you make from further wins (via a bonus), up to a maxmium of 3x winnings bonus.*\n";
-                output += $"\n*Type .prestige to level up your account if you have enough money (it will reset your money to ${FormatHelper.GetCommaNumber(_startingAmount)}). People who are lower prestige than you cannot donate to you.*";
-            }
-
-            await message.SendRichEmbedMessage("Leaderboard", output);
         }
 
         /// <summary>The highest total worth each player has ever reached, across seasons.</summary>

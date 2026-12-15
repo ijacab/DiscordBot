@@ -21,7 +21,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CommandManager_Main.cs     ctor, _commands registry, RunCommand dispatch/parsing
     CommandManager_Games.cs    .roulette .blackjack .duckrace handlers (typed paths); .dungeon only says heists replaced it
     CommandManager_Stocks.cs   .stocks .buy .sell .portfolio .stocksthread, .short/.cover
-    CommandManager_Property.cs .property .stocksp .buyproperty .sellproperty .autosell
+    CommandManager_Property.cs .property .stocksp .lien .buyproperty .sellproperty .autosell
     CommandManager_Economy.cs  leaderboard, net worth graphs, .donate, .jackpot, .stats
     CommandManager_Seasons.cs  .seasons: archived seasons (list, leaderboard, a player's stats)
     CommandManager_PowerUps.cs .pu: power-ups, catalog, using one

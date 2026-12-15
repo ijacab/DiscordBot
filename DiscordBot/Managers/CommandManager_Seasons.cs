@@ -111,7 +111,7 @@ namespace DiscordBot.Managers
             {
                 var account = ranked[i];
                 var parts = new List<string> { $"💵 {Money.Format(account.NetWorth)}" };
-                double property = account.Properties.Sum(p => PropertyCatalog.SaleValue(p.Kind, data.PropertyIndex));
+                double property = account.Properties.Sum(p => PropertyCatalog.EquityValue(p, data.PropertyIndex));
                 if (property > 0) parts.Add($"🏠 {Money.Format(property)}");
                 if (account.Debt > 0) parts.Add($"💳 -{Money.Format(account.Debt)}");
                 rows.Add($"{Medal(i + 1)} **{Format.Sanitize(account.Name ?? "unknown")}**: {Money.Format(SeasonArchive.WorthIn(data, account))}\n  ↳ {string.Join(" · ", parts)}");
@@ -147,7 +147,7 @@ namespace DiscordBot.Managers
             var context = new StatsContext
             {
                 StocksValue = 0,
-                PropertyValue = account.Properties.Sum(p => PropertyCatalog.SaleValue(p.Kind, index)),
+                PropertyValue = account.Properties.Sum(p => PropertyCatalog.EquityValue(p, index)),
                 HourlyRent = account.Properties.Sum(p => PropertyCatalog.NetRentPerHour(p.Kind, index)),
                 Rank = ranked.IndexOf(account) + 1,
                 Players = ranked.Count,

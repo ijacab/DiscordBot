@@ -55,12 +55,21 @@ namespace DiscordBot.Services
             var holding = Get(account, number);
 
             double index = _coinService.GetAll().PropertyIndex;
-            double proceeds = PropertyCatalog.SaleValue(holding.Kind, index);
+            double sale = PropertyCatalog.SaleValue(holding.Kind, index);
+            double toLien = Math.Min(holding.Lien, sale); //the lien is paid off from the sale first, and goes into the jackpot like any debt repayment
+            double shortfall = Math.Round(holding.Lien - toLien, 2); //a lien bigger than the sale stays owed: it goes back on the debt
+            double proceeds = Math.Round(sale - toLien, 2);
 
-            account.Properties.Remove(holding);
-            account.Stats.PropertiesSold++;
-            account.Stats.PropertySaleProceeds += proceeds;
-            DiscordBot.Models.Money.Credit(_coinService.GetAll(), account, proceeds); //sale money pays any debt first, into the jackpot
+            lock (DiscordBot.Models.Money.Sync)
+            {
+                account.Properties.Remove(holding);
+                account.Stats.PropertiesSold++;
+                account.Stats.PropertySaleProceeds += proceeds;
+                if (toLien > 0)
+                    _coinService.GetAll().AddDebtRepaymentToJackpot(toLien, account);
+                DiscordBot.Models.Money.RestoreDebt(account, shortfall);
+                DiscordBot.Models.Money.Credit(_coinService.GetAll(), account, proceeds); //what is left pays any debt first, into the jackpot
+            }
             await _coinService.Update();
             return (holding, proceeds);
         }
@@ -101,6 +110,50 @@ namespace DiscordBot.Services
             if (sold == 0)
                 throw new BadInputException("None of your property could be sold.");
             return (sold, left, total);
+        }
+
+        /// <summary>
+        /// `.lien N amount`: moves part of the player's debt onto property N as a lien, up to <see cref="PropertyCatalog.LienMaxShare"/> of its sale value.
+        /// No cash moves. The lien grows <see cref="PropertyCatalog.LienHourlyInterest"/> an hour instead of the debt's 10%.
+        /// </summary>
+        public async Task<(PropertyHolding Holding, double Moved)> MoveDebtToLien(CoinAccount account, int number, double amount)
+        {
+            var holding = Get(account, number);
+            double moved;
+            lock (DiscordBot.Models.Money.Sync)
+            {
+                double room = PropertyCatalog.LienRoom(holding, _coinService.GetAll().PropertyIndex);
+                moved = Math.Round(Math.Min(amount, Math.Min(account.Debt, room)), 2);
+                if (account.Debt <= 0)
+                    throw new BadInputException("You don't owe anything, so there's no debt to move onto a property.");
+                if (room < 1)
+                    throw new BadInputException($"Your {PropertyCatalog.DisplayName(holding.Kind).ToLower()} can't take any more lien: a lien is at most {PropertyCatalog.LienMaxShare:0%} of what it sells for.");
+                if (moved < 1)
+                    throw new BadInputException("That's under $1.");
+                account.Debt = Math.Round(account.Debt - moved, 2);
+                holding.Lien = Math.Round(holding.Lien + moved, 2);
+            }
+            await _coinService.Update();
+            return (holding, moved);
+        }
+
+        /// <summary>`.lien pay N amount`: pays a lien down from cash. It goes into the jackpot like any debt repayment.</summary>
+        public async Task<(PropertyHolding Holding, double Paid)> PayLien(CoinAccount account, int number, double amount)
+        {
+            var holding = Get(account, number);
+            if (holding.Lien <= 0)
+                throw new BadInputException("That property has no lien.");
+            double paid = Math.Round(Math.Min(Math.Min(amount, holding.Lien), Math.Floor(Math.Max(0, account.NetWorth) * 100) / 100), 2);
+            if (paid < 0.01)
+                throw new BadInputException($"You've got {DiscordBot.Models.Money.Format(Math.Max(0, account.NetWorth))} in cash.");
+            lock (DiscordBot.Models.Money.Sync)
+            {
+                DiscordBot.Models.Money.Debit(account, paid);
+                holding.Lien = Math.Round(holding.Lien - paid, 2);
+                _coinService.GetAll().AddDebtRepaymentToJackpot(paid, account);
+            }
+            await _coinService.Update();
+            return (holding, paid);
         }
 
         public PropertyHolding Get(CoinAccount account, int number)
@@ -172,6 +225,7 @@ namespace DiscordBot.Services
                 {
                     PayRentOneHour(data);
                     PayHoldingOneHour(data);
+                    _news.AddRange(AccrueLiensOneHour(data));
                 }
                 if (hours > 0)
                 {
@@ -228,6 +282,37 @@ namespace DiscordBot.Services
                 paid.Add($"{account.Name} ${Common.Helpers.FormatHelper.GetCommaNumber(amount)}");
             }
             return paid;
+        }
+
+        /// <summary>
+        /// One hour of interest on every lien. A property whose lien has grown to its whole sale value is taken by the lender: it leaves the
+        /// owner's property; the sale value pays the lien and whatever it didn't cover goes back on the owner's debt (a lien is not a way out of
+        /// debt), and the news says so. Returns those headlines.
+        /// </summary>
+        public static System.Collections.Generic.List<string> AccrueLiensOneHour(CoinAccounts data)
+        {
+            var news = new System.Collections.Generic.List<string>();
+            double index = data.PropertyIndex;
+            lock (DiscordBot.Models.Money.Sync)
+            {
+                foreach (var account in data.Accounts.Where(a => a.Properties.Any(p => p.Lien > 0)))
+                {
+                    foreach (var holding in account.Properties.Where(p => p.Lien > 0).ToList())
+                    {
+                        holding.Lien = Math.Round(holding.Lien * (1 + PropertyCatalog.LienHourlyInterest), 2);
+                        double sale = PropertyCatalog.SaleValue(holding.Kind, index);
+                        if (holding.Lien >= sale)
+                        {
+                            account.Properties.Remove(holding);
+                            double shortfall = Math.Round(holding.Lien - sale, 2);
+                            DiscordBot.Models.Money.RestoreDebt(account, shortfall);
+                            data.AddDebtRepaymentToJackpot(sale, account);
+                            news.Add($"🏦 {Discord.Format.Sanitize(account.Name)}'s {PropertyCatalog.DisplayName(holding.Kind).ToLower()} was taken by the lender: its ${Common.Helpers.FormatHelper.GetCommaNumber(holding.Lien)} lien had outgrown what it sells for" + (shortfall > 0 ? $", and the ${Common.Helpers.FormatHelper.GetCommaNumber(shortfall)} left over is back on their debt." : "."));
+                        }
+                    }
+                }
+            }
+            return news;
         }
 
         /// <summary>One hour of holding costs (rates and maintenance) comes out of cash.</summary>

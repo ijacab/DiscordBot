@@ -58,6 +58,7 @@ namespace DiscordBot.Managers
             {
                 target.Debt = 0;
                 target.ImposedDebt = 0;
+                foreach (var property in target.Properties) property.Lien = 0;
             }
             await _coinService.Update();
             await message.Channel.SendMessageAsync($"🧹 {target.Name}'s debt is gone ({Money.Format(cleared)} cleared).", allowedMentions: AllowedMentions.None);

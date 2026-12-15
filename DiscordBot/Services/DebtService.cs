@@ -145,7 +145,7 @@ namespace DiscordBot.Services
                 .ToList();
             var now = DateTime.UtcNow;
             var plan = Plan(account.Debt, lots, account.Properties
-                .Select(p => (p, PropertyCatalog.SaleValue(p.Kind, index))), shortLots);
+                .Select(p => (p, PropertyCatalog.EquityValue(p, index))), shortLots);
             if (plan.IsEmpty) return false;
 
             bool soldAny = false;

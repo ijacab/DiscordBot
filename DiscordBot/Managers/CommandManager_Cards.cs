@@ -512,7 +512,13 @@ namespace DiscordBot.Managers
             if (face != null)
             {
                 string path = Path.Combine(CardDirectory, $"{message.Author.Id}_{made.Id}.jpg");
-                File.Copy(face.FilePath, path, true);
+                if (made.Foil && !face.Foil) //a plain face on a new foil card gets the foil sheen, off the gateway task
+                {
+                    byte[] plain = await File.ReadAllBytesAsync(face.FilePath);
+                    await File.WriteAllBytesAsync(path, await Task.Run(() => FoilEffect.Apply(plain)));
+                }
+                else
+                    File.Copy(face.FilePath, path, true);
                 made.FilePath = path;
             }
             DeleteCardImages(used);

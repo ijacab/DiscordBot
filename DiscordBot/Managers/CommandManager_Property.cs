@@ -49,7 +49,8 @@ namespace DiscordBot.Managers
             {
                 var property = account.Properties[i];
                 output += $"{i + 1}. {PropertyCatalog.Label(property.Kind)} · worth ${FormatHelper.GetCommaNumber(PropertyCatalog.SaleValue(property.Kind, index))} · " +
-                    $"about ${FormatHelper.GetCommaNumber(PropertyCatalog.ProfitPerHour(property.Kind, index))} an hour after costs\n";
+                    $"about ${FormatHelper.GetCommaNumber(PropertyCatalog.ProfitPerHour(property.Kind, index))} an hour after costs" +
+                    (property.Lien > 0 ? $" · 🏦 lien ${FormatHelper.GetCommaNumber(property.Lien)}" : "") + "\n";
             }
             if (account.Properties.Count > MaxPropertyLines)
                 output += $"…and {account.Properties.Count - MaxPropertyLines} more.\n";
@@ -164,9 +165,68 @@ namespace DiscordBot.Managers
                 $"Cash is now ${FormatHelper.GetCommaNumber(account.NetWorth)}.{left}";
         }
 
-        private static string SoldPropertyText(string mention, CoinAccount account, PropertyHolding holding, double proceeds) =>
-            $"{mention} sold your {PropertyCatalog.DisplayName(holding.Kind).ToLower()} for ${FormatHelper.GetCommaNumber(proceeds)} after agent commission and marketing. " +
-            $"Cash is now ${FormatHelper.GetCommaNumber(account.NetWorth)}.";
+        private string SoldPropertyText(string mention, CoinAccount account, PropertyHolding holding, double proceeds)
+        {
+            //the sale pays the lien first; a lien bigger than the sale leaves the rest on the debt
+            double sale = PropertyCatalog.SaleValue(holding.Kind, _coinService.GetAll().PropertyIndex);
+            string lien = holding.Lien <= 0 ? ""
+                : holding.Lien > sale ? $", all of it paying its ${FormatHelper.GetCommaNumber(holding.Lien)} lien (the ${FormatHelper.GetCommaNumber(holding.Lien - sale)} it didn't cover is back on your debt)"
+                : $" after paying off its ${FormatHelper.GetCommaNumber(holding.Lien)} lien";
+            string kept = holding.Lien > sale ? $"nothing is left over{lien}" : $"${FormatHelper.GetCommaNumber(proceeds)} after agent commission and marketing{lien}";
+            return $"{mention} sold your {PropertyCatalog.DisplayName(holding.Kind).ToLower()}: {kept}. Cash is now ${FormatHelper.GetCommaNumber(account.NetWorth)}.";
+        }
+
+        /// <summary>
+        /// `.lien`: your property with its lien and how much more it can take. `.lien N amount|max` moves that much of your debt onto property N
+        /// as a lien (no cash moves; it grows 2% an hour instead of 10%), and `.lien pay N amount|max` pays a lien down from cash.
+        /// </summary>
+        private async Task Lien(DiscordSocketClient client, SocketMessage message, List<string> args)
+        {
+            EnsureNotBetting(message.Author.Id, "borrowing against property");
+            CoinAccount account = await _coinService.Get(message.Author.Id, message.Author.Username);
+            double index = _coinService.GetAll().PropertyIndex;
+            if (args.Count == 0)
+            {
+                await message.Channel.SendMessageAsync(LienText(account, index));
+                return;
+            }
+
+            bool pay = args[0].Equals("pay", StringComparison.OrdinalIgnoreCase);
+            var rest = pay ? args.Skip(1).ToList() : args;
+            if (rest.Count < 1 || rest.Count > 2 || !int.TryParse(rest[0].TrimStart('#'), out int number)) throw new BadSyntaxException();
+            string amountText = rest.Count == 2 ? rest[1] : "max";
+
+            var holding = _propertyService.Get(account, number);
+            if (pay)
+            {
+                if (!Money.TryParse(amountText, Math.Min(holding.Lien, Math.Max(0, account.NetWorth)), out double amount))
+                    throw new BadInputException("That's not an amount. Try `.lien pay 1 5000` or `.lien pay 1 max`.");
+                var (_, paid) = await _propertyService.PayLien(account, number, amount);
+                await message.Channel.SendMessageAsync($"🏦 {message.Author.Mention} paid {Money.Format(paid)} off the lien on your {PropertyCatalog.DisplayName(holding.Kind).ToLower()}. " +
+                    (holding.Lien > 0 ? $"It still owes {Money.Format(holding.Lien)}." : "It's clear.") + $" Cash is now {Money.Format(account.NetWorth)}.");
+                return;
+            }
+
+            if (!Money.TryParse(amountText, Math.Min(account.Debt, PropertyCatalog.LienRoom(holding, index)), out double move))
+                throw new BadInputException("That's not an amount. Try `.lien 1 5000` or `.lien 1 max`.");
+            var (_, moved) = await _propertyService.MoveDebtToLien(account, number, move);
+            await message.Channel.SendMessageAsync($"🏦 {message.Author.Mention} moved {Money.Format(moved)} of your debt onto your {PropertyCatalog.DisplayName(holding.Kind).ToLower()} as a lien. " +
+                $"It grows {PropertyCatalog.LienHourlyInterest:0%} an hour instead of {CoinAccount.HourlyDebtInterest:0%}, and is paid off when you sell it. `.lien pay {number}` clears it. You still owe {Money.Format(account.Debt)}.");
+        }
+
+        private static string LienText(CoinAccount account, double index)
+        {
+            if (account.Properties.Count == 0)
+                return $"You don't own any property. A lien moves your debt onto a property you own, at {PropertyCatalog.LienHourlyInterest:0%} an hour instead of {CoinAccount.HourlyDebtInterest:0%}.";
+            var lines = new List<string> { $"🏦 **Liens** · you owe {Money.Format(account.Debt)}. `.lien N amount` moves debt onto property N, `.lien pay N amount` pays it down." };
+            for (int i = 0; i < account.Properties.Count && i < MaxPropertyLines; i++)
+            {
+                var p = account.Properties[i];
+                lines.Add($"{i + 1}. {PropertyCatalog.Label(p.Kind)} · sells for {Money.Format(PropertyCatalog.SaleValue(p.Kind, index))} · lien {Money.Format(p.Lien)} · room {Money.Format(PropertyCatalog.LienRoom(p, index))}");
+            }
+            lines.Add($"A lien is at most {PropertyCatalog.LienMaxShare:0%} of what a property sells for and grows {PropertyCatalog.LienHourlyInterest:0%} an hour. If it outgrows the property, the lender takes it.");
+            return string.Join("\n", lines);
+        }
 
         /// <summary>`.autosell on|off`: sell stocks and then property automatically to pay off debt.</summary>
         private async Task AutoSell(DiscordSocketClient client, SocketMessage message, List<string> args)
