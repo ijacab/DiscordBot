@@ -126,6 +126,8 @@ namespace DiscordBot.Models
         /// <summary>Cards bought with `.buycard` and what they cost.</summary>
         public int CardsBought { get; set; }
         public double CardShopSpent { get; set; }
+        /// <summary>`.gta`: cars stolen, busts, getaways and so on.</summary>
+        public GtaRecord Gta { get; set; } = new GtaRecord();
     }
 
     /// <summary>One game's results for one player.</summary>

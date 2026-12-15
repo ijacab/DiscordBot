@@ -59,6 +59,9 @@ namespace DiscordBot.Managers
                     case CrashManager.ComponentGame:
                         await CrashComponent(component, action, args);
                         break;
+                    case GtaManager.ComponentGame:
+                        await GtaComponent(component, action, args);
+                        break;
                     case MoneyComponents.Stats:
                         await StatsComponent(component, action, args);
                         break;

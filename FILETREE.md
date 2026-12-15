@@ -34,6 +34,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CommandManager_Suggest.cs  .sug/.suggest: master suggestions list
     CommandManager_ConvoSettings.cs  .convoset: change `.convo` randomness live (ConvoSettings, convo_settings.json)
     CommandManager_Crash.cs    .crash and its Cash out / Again buttons
+    CommandManager_Gta.cs      .gta (and `garage`, `cheat`, `help`) and its street / chase / chop shop buttons
     CommandManager_GangFight.cs .gangfight and its Join / Start / Leave buttons
     CommandManager_Fun.cs      .roll .time .img .dbz (searches DuckDuckGo, downloads a working picture, posts it as a file) .face .lang .convo .convolang .scrapeconvo
     CommandManager_Admin.cs    .clear .start .stop .ban .unban, disk space
@@ -53,6 +54,8 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     Blackjack.cs  Roulette.cs     game rules
     DuckRace.cs                  duck race rules (5 ducks, winner-takes-all)
     CrashGame.cs                 crash rules: crash point (97% payback for any target), multiplier over time
+    Gta.cs                       `.gta` rules: cars, wanted stars, chase moves, `GtaRun` (pure; every gamble pays back 97%)
+    GtaView.cs  GtaFlavor.cs     `.gta` screens and buttons / its words (districts, radio, cheat codes)
     HeistView.cs                 the heist dashboard text and buttons (planning, rooms, getaway, result)
     GangFight.cs                 `.gangfight` rules: session, elimination rounds, exact win chances, pot and rake
     GangFightView.cs             the gang fight dashboard: three inline columns (fighter, power, win chance) and Join/Start/Leave
@@ -60,12 +63,14 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
       BaseMultiplayerManager.cs   lobby/session base (largest game file); takes a GameContext, one lock for every change
       SlotMachineManager.cs        slot sessions, spin settlement (one or up to 50 at once) and result display
       RouletteManager.cs           roulette: bet parsing, remembered last bets, spin settlement
+      GtaManager.cs                `.gta` jobs: stake through BetManager, one move at a time under a gate, idle sweep, settles once
       CrashManager.cs              crash rounds: launch, live multiplier edits, cash out, settle through BetManager
       HeistManager.cs              heists: one live dashboard each, join/break in/deeper/run/split-or-betray buttons, timers, settles through RaidService
       GangFightManager.cs          gang fights: one lobby per channel, antes through BetManager, replays the rounds, pays the winner, card XP
       BlackjackManager.cs  DuckRaceManager.cs
     Models/
       BasePlayer.cs IPlayer.cs BlackjackPlayer.cs DuckRacePlayer.cs
+      GtaSession.cs              one open `.gta` job (rules state, message, street, log)
       GameContext.cs             who acts and where (from a typed command or a button click)
       Card.cs CardDeck.cs DiceRoller.cs RouletteBet.cs
       Heist/HeistSession.cs    heist rules (pure): crew, rooms, depth, bag, caught/escaped, split or betray

@@ -70,7 +70,7 @@ namespace DiscordBot.Managers
         private async Task HubComponent(SocketMessageComponent component, string action, string[] args)
         {
             var user = component.User;
-            if (component.GuildId == null && (action == "crash" || action == "slots" || action == "roulette" || action == "heist"))
+            if (component.GuildId == null && (action == "crash" || action == "gta" || action == "slots" || action == "roulette" || action == "heist"))
             {
                 await ReplyPrivately(component, "That's played in a server channel, not in DMs.");
                 return;
@@ -79,6 +79,9 @@ namespace DiscordBot.Managers
             {
                 case "crash":
                     await component.RespondWithModalAsync(AmountModal(HubId("crashamt"), "Launch a rocket", "Your bet"));
+                    return;
+                case "gta":
+                    await component.RespondWithModalAsync(AmountModal(HubId("gtaamt"), "Start a job", "Your stake"));
                     return;
                 case "slots":
                 {
@@ -135,7 +138,7 @@ namespace DiscordBot.Managers
                     return;
                 case "casino":
                     await component.FollowupAsync(embed: DiscordHelper.GetEmbedBuilder("🎰 Casino",
-                        $"Jackpot **{Money.Format(_coinService.JackpotPool)}**. Pick a game: slots and roulette open in the channel, crash, blackjack and the duck race ask for your bet.").Build(),
+                        $"Jackpot **{Money.Format(_coinService.JackpotPool)}**. Pick a game: slots and roulette open in the channel, crash, GTA, blackjack and the duck race ask for your bet.").Build(),
                         components: CasinoButtons(), ephemeral: true);
                     return;
                 case "jackpot":
@@ -169,7 +172,7 @@ namespace DiscordBot.Managers
 
         private async Task HubModal(SocketModal modal, string action, string[] args)
         {
-            if (action != "crashamt" || modal.Channel == null || modal.GuildId == null)
+            if ((action != "crashamt" && action != "gtaamt") || modal.Channel == null || modal.GuildId == null)
             {
                 await ReplyPrivately(modal, "That form doesn't do anything any more.");
                 return;
@@ -180,6 +183,13 @@ namespace DiscordBot.Managers
             if (!Money.TryParse(text, account.NetWorth, out double bet))
             {
                 await modal.FollowupAsync("That's not a bet. Try 1000, 10% or max.", ephemeral: true);
+                return;
+            }
+            if (action == "gtaamt")
+            {
+                await _gtaManager.Start(account, bet, modal.Channel);
+                MarkActiveFromInteraction(modal);
+                await modal.FollowupAsync("🚨 Your job is below.", ephemeral: true);
                 return;
             }
             await _crashManager.Launch(account, bet, null, modal.Channel);
@@ -219,6 +229,7 @@ namespace DiscordBot.Managers
             .WithButton("🎰 Slots", HubId("slots"), ButtonStyle.Success, row: 0)
             .WithButton("🎡 Roulette", HubId("roulette"), ButtonStyle.Success, row: 0)
             .WithButton("🚀 Crash…", HubId("crash"), ButtonStyle.Success, row: 0)
+            .WithButton("🚨 GTA…", HubId("gta"), ButtonStyle.Success, row: 0)
             .WithButton("🃏 Blackjack…", ComponentId.Build(_blackjackManager.ButtonPrefix, "join"), ButtonStyle.Primary, row: 1)
             .WithButton("🦆 Duck race…", ComponentId.Build(_duckRaceManager.ButtonPrefix, "join"), ButtonStyle.Primary, row: 1)
             .WithButton("💰 Jackpot", HubId("jackpot"), ButtonStyle.Secondary, row: 1)

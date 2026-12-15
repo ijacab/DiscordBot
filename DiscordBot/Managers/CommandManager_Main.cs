@@ -41,6 +41,7 @@ namespace DiscordBot.Managers
         private readonly SlotMachineManager _slotMachineManager;
         private readonly RouletteManager _rouletteManager;
         private readonly CrashManager _crashManager;
+        private readonly GtaManager _gtaManager;
         private readonly GPTService _gptService;
         private readonly ConvoService _convoService;
         private readonly ConvoCorpusService _convoCorpus;
@@ -56,7 +57,7 @@ namespace DiscordBot.Managers
 
         private static readonly HashSet<string> _moneyCommands = new HashSet<string>
         {
-            "roulette", "r", "blackjack", "bj", "duckrace", "duck", "slots", "slot", "crash", "gangfight", "gf",
+            "roulette", "r", "blackjack", "bj", "duckrace", "duck", "slots", "slot", "crash", "gta", "gangfight", "gf",
             "buy", "sell", "short", "cover", "donate", "buyproperty", "sellproperty", "raid", "train", "buycard", "lien"
         };
 
@@ -66,7 +67,7 @@ namespace DiscordBot.Managers
         public CommandManager(ILogger<CommandManager> logger, AppSettings appSettings,
             MappingService mappingService, ReminderService reminderService, CoinService coinService, StockService stockService, RaffleService raffleService, PropertyService propertyService, DebtService debtService, StockThreadService stockThreadService, DuckDuckGoService duckDuckGoService, FaceService faceService,
             BlackjackManager blackjackManager, BetManager betManager, DuckRaceManager duckRaceManager, HeistManager heistManager, GangFightManager gangFightManager, SlotMachineManager slotMachineManager, RouletteManager rouletteManager, GPTService gptService, ConvoService convoService, ConvoCorpusService convoCorpus,
-            TranslationService translationService, BanService banService, RaidService raidService, CrashManager crashManager)
+            TranslationService translationService, BanService banService, RaidService raidService, CrashManager crashManager, GtaManager gtaManager)
         {
             _logger = logger;
             _appSettings = appSettings;
@@ -90,6 +91,7 @@ namespace DiscordBot.Managers
             _slotMachineManager = slotMachineManager;
             _rouletteManager = rouletteManager;
             _crashManager = crashManager;
+            _gtaManager = gtaManager;
             _gptService = gptService;
             _convoService = convoService;
             _convoCorpus = convoCorpus;
@@ -116,6 +118,7 @@ namespace DiscordBot.Managers
                 new Command("dng", GameDungeon) { Hidden = true },
                 new Command("slots", GameSlots) { Description = $"A slot machine with buttons. Pull the lever with Spin, change the bet with Bet ½, Bet x2, Max or Bet…, and cash out when you're done. A 5x5 grid with 7 lines (the 5 rows and both diagonals): your bet is split over them and a line pays for 3, 4 or 5 of a kind from the left. Five 💎 on a line win the jackpot pool (at least x100 your bet). Spin x10 and Spin x50 play many spins at once. {BetManager.JackpotLossShare:P0} of every lost bet goes into the jackpot. Shorthand: `.slot`", Syntax = "`.slots` (bets 1% of your cash), `.slots 1000`, `.slots 10%`, `.slots max`, or add `x50` to play up to 50 spins at once, like `.slots 100 x50`" },
                 new Command("crash", GameCrash) { Description = $"🚀 A rocket climbs from 1.00x and blows up at a random point. Hit Cash out before it does and you get your bet times the multiplier; too slow and it's gone. Add a target like `2x` to cash out by itself. Tops out at {Games.CrashGame.MaxMultiplier:0}x and pays back {1 - Games.CrashGame.HouseEdge:P0} on average whatever you do.", Syntax = "`.crash` (the minimum bet), `.crash 1000`, `.crash 10% 2x`, `.crash max 1.5x`, `.crash help`" },
+                new Command("gta", GameGta) { Description = $"🚨 Grand Theft Auto: steal cars off the street for a bigger and bigger haul, shake the cops, and sell at the chop shop before you get caught. Bigger cars pay more but are harder to get away with, and every gamble pays back {DiscordBot.Games.GtaGame.Payback:P0} on average. `.gta help` explains it, `.gta garage` shows your collection.", Syntax = "`.gta` (the minimum bet), `.gta 1000`, `.gta max`, `.gta garage [@person]` or `.gta help`" },
                 new Command("slot", GameSlots) { Hidden = true, Syntax = "`.slots 1000`" },
                 new Command("leaderboard", LeaderboardWithHints) { Description = "Shows the money leaderboard. Shorthand: `.lb`. `.lb alltime` ranks the highest total worth anyone has ever reached, across seasons.", Syntax = "`.leaderboard` or `.leaderboard alltime`" },
                 new Command("lb", LeaderboardWithoutHints) { Description = "Shows the money leaderboard.", Syntax = "`.lb` or `.lb alltime`", Hidden = true },
@@ -412,6 +415,8 @@ namespace DiscordBot.Managers
                 if (_coinService.RecordPeaks(_worth.TotalWorth))
                     await _coinService.Update();
             });
+            //jobs nobody has touched for a few minutes are closed for their owners (their stake is held until then)
+            await Safely("idle gta jobs", () => _gtaManager.ExpireIdle(DateTime.UtcNow));
             await Safely("raffle", () => _raffleService.RunIfDue(client, _betManager.InitiatedBetUserIds));
             //kept power-ups go off by themselves the moment they can
             await Safely("kept power-ups", () => _raffleService.ActivateKeptAndAnnounce(client, _betManager.InitiatedBetUserIds));

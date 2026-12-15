@@ -67,6 +67,7 @@ namespace DiscordBot
             services.AddSingleton<SlotMachineManager>();
             services.AddSingleton<RouletteManager>();
             services.AddSingleton<CrashManager>();
+            services.AddSingleton<GtaManager>();
             services.AddScoped<DuckDuckGoService>(_ => new DuckDuckGoService());
             services.AddSingleton<BetManager>();
             services.AddSingleton<LocalFileService>();
