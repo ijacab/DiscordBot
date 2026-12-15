@@ -328,7 +328,7 @@ namespace DiscordBot.Managers
                     double cost = market.GetAverageCost(account.UserId, holding.Key);
                     string trend = cost <= 0 ? "➖" : stock.Price >= cost ? "📈" : "📉";
                     lines.Add($"{trend} **{holding.Key}** · {holding.Value:N0} shares · now ${Stock.FormatPrice(stock.Price)} each = {Money.Format(stock.Price * holding.Value)}");
-                    string payout = $"💰 sells for {Money.Format(SellPayout(stock, holding.Value))} after price impact, spread and tax";
+                    string payout = $"sells for {Money.Format(SellPayout(stock, holding.Value))}";
                     if (cost <= 0)
                         lines.Add($"  ↳ buy price unknown · {payout}");
                     else
@@ -342,7 +342,7 @@ namespace DiscordBot.Managers
                     lines.Add($"  ↳ sold at ${Stock.FormatPrice(held.Value.EntryPrice)} · worth {Money.Format(held.Value.EquityAt(stock.Price))} now · {Money.Signed(gain)} · closed if it reaches ${Stock.FormatPrice(held.Value.EntryPrice * 2)}");
                 }
                 if (holdings.Count > 0)
-                    lines.Add($"💰 Selling every stock right now would pay about {Money.Format(holdings.Sum(h => SellPayout(market.Find(h.Key), h.Value)))}, which is what you'd really get (the figures above use the quoted price).");
+                    lines.Add($"💰 Selling it all pays about {Money.Format(holdings.Sum(h => SellPayout(market.Find(h.Key), h.Value)))}");
                 if (holdings.Count > 0)
                     lines.Add(totalCost > 0
                         ? $"📊 All stocks: {Money.Signed(totalGain)} ({totalGain / totalCost * 100:+0.##;-0.##;0}%) on what you paid"

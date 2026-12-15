@@ -380,7 +380,7 @@ namespace DiscordBot.Managers
                 return own ? "No gang yet. A card drops in the active chats every hour or two: press **Claim** first to get it." : $"{account.Name} has no gang.";
 
             var crew = GangRules.Crew(account.Cards, now);
-            lines.Add($"**{ordered.Count}/{GangRules.MaxCards} cards** · heist crew power **{RaidRules.TotalPower(crew, account.Cards):0}** ({crew.Count} ready) · defence **{RaidRules.TotalPower(GangRules.Defenders(account.Cards), account.Cards):0}** plus your places' security");
+            lines.Add($"**{ordered.Count}/{GangRules.MaxCards} cards** · heist crew power **{RaidRules.TotalPower(crew, account.Cards):0}** ({crew.Count} ready) · defence **{RaidRules.TotalPower(GangRules.Defenders(account.Cards), account.Cards):0}** plus your places' security\n⚔️ Gang fight power **{GangFight.GangPower(account.Cards):0}** (every card, with the family bonus)");
             var families = GangRules.Families(ordered);
             if (families.Count > 0)
                 lines.Add($"👪 Family bonus ({GangRules.FamilyBonusPerRelative:0%} power per relative with the same surname): " +
@@ -437,13 +437,18 @@ namespace DiscordBot.Managers
             else await channel.SendMessageAsync(embed: embed.Build(), components: vote);
         }
 
-        /// <summary>`.train [N] [max]`: trains card N (your strongest when there's no number) a level, or as many as your cash pays for.</summary>
+        /// <summary>`.train [N] [max]`: trains card N (your strongest when there's no number) a level, or as many as your cash pays for. `.train max` alone trains the whole gang, highest level first.</summary>
         private async Task Train(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
             CoinAccount account = await _coinService.Get(message.Author.Id, message.Author.Username);
             bool max = args.Any(a => a.Equals("max", StringComparison.OrdinalIgnoreCase) || a.Equals("all", StringComparison.OrdinalIgnoreCase));
             var numbers = args.Where(a => int.TryParse(a.TrimStart('#'), out _)).ToList();
             if (args.Count > numbers.Count + (max ? 1 : 0)) throw new BadSyntaxException();
+            if (max && numbers.Count == 0)
+            {
+                await message.Channel.SendMessageAsync(await TrainAllText(account), components: GangButtons(account, DateTime.UtcNow));
+                return;
+            }
             var card = numbers.Count == 0 ? GangRules.Ordered(account.Cards).FirstOrDefault() : GangRules.At(account.Cards, int.Parse(numbers[0].TrimStart('#')));
             await message.Channel.SendMessageAsync(await TrainText(account, card, max), components: GangButtons(account, DateTime.UtcNow));
         }
@@ -457,6 +462,40 @@ namespace DiscordBot.Managers
             await _coinService.Update();
             string next = card.Level >= CardLevels.MaxLevel ? "Max level!" : $"Next level costs {RaidService.Money(CardLevels.TrainCost(card))}.";
             return $"🏋️ {account.Name} trained **{card.Name}** {before} → **{card.Level}** ({levels} level{(levels == 1 ? "" : "s")}) for {RaidService.Money(cost)}, into the jackpot. {next}";
+        }
+
+        /// <summary>
+        /// `.train max`: trains every card that isn't max level as far as your cash goes, the highest level first (ties in gang order). A card
+        /// whose next level you can't pay for is skipped, since a lower one may be cheaper.
+        /// </summary>
+        private async Task<string> TrainAllText(CoinAccount account)
+        {
+            var cards = GangRules.Ordered(account.Cards).Where(c => c.Level < CardLevels.MaxLevel).OrderByDescending(c => c.Level).ToList();
+            if (account.Cards.Count == 0) throw new BadInputException("You don't have a gang to train. Claim a card when one drops in chat.");
+            if (cards.Count == 0) throw new BadInputException($"Every card is already max level ({CardLevels.MaxLevel}).");
+
+            var lines = new List<string>();
+            double total = 0;
+            foreach (var card in cards)
+            {
+                int before = card.Level;
+                try
+                {
+                    var (levels, cost) = _raidService.Train(account, card, CardLevels.MaxLevel);
+                    total += cost;
+                    lines.Add($"**{card.Name}** {before} → **{card.Level}** · {RaidService.Money(cost)}");
+                }
+                catch (BadInputException) when (lines.Count > 0 || cards.Count > 1)
+                {
+                    //can't pay for this card's next level; the cards after it are lower, so cheaper
+                }
+            }
+            if (lines.Count == 0)
+                throw new BadInputException($"You can't afford the next level of any card. The cheapest is {RaidService.Money(cards.Min(c => CardLevels.TrainCost(c)))} and you have {RaidService.Money(Math.Max(0, account.NetWorth))} in cash.");
+
+            Challenges.Note(account, ChallengeKind.TrainCard, DateTime.UtcNow, size: total);
+            await _coinService.Update();
+            return $"🏋️ {account.Name} trained {lines.Count} card{(lines.Count == 1 ? "" : "s")} for {RaidService.Money(total)}, into the jackpot, highest level first:\n" + string.Join("\n", lines);
         }
 
         /// <summary>`.fuse common|rare|epic`: three of your weakest of that rarity become one card of the next.</summary>
@@ -553,7 +592,7 @@ namespace DiscordBot.Managers
             {
                 bool max = strongest.Level >= CardLevels.MaxLevel;
                 builder.WithButton(Trim(max ? "#1 is max level" : $"Train #1 · {RaidService.Money(CardLevels.TrainCost(strongest))}", 80), Id(MoneyComponents.Card, "train", owner), ButtonStyle.Success, disabled: max, row: 1);
-                builder.WithButton("Train #1 max", Id(MoneyComponents.Card, "trainmax", owner), ButtonStyle.Success, disabled: max, row: 1);
+                builder.WithButton("Train all max", Id(MoneyComponents.Card, "trainmax", owner), ButtonStyle.Success, disabled: account.Cards.All(c => c.Level >= CardLevels.MaxLevel), row: 1);
             }
             if (account.Cards.Count < GangRules.MaxCards)
             {
@@ -634,7 +673,9 @@ namespace DiscordBot.Managers
                 case "train":
                 case "trainmax":
                     await component.DeferAsync();
-                    await component.FollowupAsync(await TrainText(account, GangRules.Ordered(account.Cards).FirstOrDefault(), action == "trainmax"), allowedMentions: AllowedMentions.None);
+                    await component.FollowupAsync(action == "trainmax"
+                        ? await TrainAllText(account)
+                        : await TrainText(account, GangRules.Ordered(account.Cards).FirstOrDefault(), false), allowedMentions: AllowedMentions.None);
                     MarkActiveFromInteraction(component);
                     return;
                 case "buy":
