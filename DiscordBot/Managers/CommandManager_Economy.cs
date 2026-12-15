@@ -55,30 +55,28 @@ namespace DiscordBot.Managers
             bool prestigeDisabled = _appSettings.PrestigeDisabled;
             string today = DateTime.UtcNow.ToString("yyyyMMdd");
 
-            //one row a player: worth, then what it is made of (cash, stocks held, property after liens, debt)
+            //one row a player. Phones only fit about 30 characters a line, so the default is rank, name, worth and cash;
+            //`.lb full` adds what the rest is made of (stocks held, property after liens, debt) for a wide screen
+            bool full = args.Count > 0 && args[0].Equals("full", StringComparison.OrdinalIgnoreCase);
             string Part(double amount) => amount > 0 ? TextTable.Short(amount) : "-";
             var rows = new List<IReadOnlyList<string>>();
             int place = 0;
             foreach (var account in _worth.Ranked())
             {
                 place++;
-                string name = account.Name.Length > 12 ? account.Name.Substring(0, 11) + "…" : account.Name;
+                string name = account.Name.Length > 10 ? account.Name.Substring(0, 9) + "…" : account.Name;
                 if (account.MostRecentDateBonusMet == today) name += "*";
                 string who = $"{place,2} {(prestigeDisabled || account.PrestigeLevel == 0 ? "" : $"[P{account.PrestigeLevel}] ")}{name}";
-                rows.Add(new[]
-                {
-                    who,
-                    TextTable.Short(_worth.TotalWorth(account)),
-                    Part(account.NetWorth),
-                    Part(_stockService.GetPortfolioValue(account.UserId)),
-                    Part(_coinService.PropertyValue(account)),
-                    Part(account.Debt),
-                });
+                var row = new List<string> { who, TextTable.Short(_worth.TotalWorth(account)), Part(account.NetWorth) };
+                if (full)
+                    row.AddRange(new[] { Part(_stockService.GetPortfolioValue(account.UserId)), Part(_coinService.PropertyValue(account)), Part(account.Debt) });
+                rows.Add(row);
             }
-            var table = TextTable.Blocks(TextTable.Lines(new[] { "Player", "Worth", "Cash", "Stocks", "Prop", "Debt" }, rows, firstColumnMax: 24), 3_500);
+            var headers = full ? new[] { "Player", "Worth", "Cash", "Stocks", "Prop", "Debt" } : new[] { "Player", "Worth", "Cash" };
+            var table = TextTable.Blocks(TextTable.Lines(headers, rows, firstColumnMax: 24), 3_500);
 
             string footer = showHints
-                ? "`*` = hourly bonus on (bet half your cash or more today). $1,000 every hour. `.lb alltime` for records."
+                ? "`*` = hourly bonus on (bet half your cash or more today). $1,000 every hour. `.lb full` adds stocks, property and debt, `.lb alltime` records."
                 : null;
             for (int i = 0; i < table.Count; i++)
             {

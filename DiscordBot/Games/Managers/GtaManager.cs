@@ -113,10 +113,17 @@ namespace DiscordBot.Games.Managers
                 if (session.Finished) throw new BadInputException("That job's over.");
                 var (step, suspense, movesOn) = move(session); //an illegal move throws here and changes nothing
                 session.LastActivity = DateTime.UtcNow;
-                CoinAccount account = await _coinService.Get(userId, session.Name);
-                Record(account.Stats.Gta, step);
-                session.AddLog(GtaFlavor.Describe(step, _random));
-                if (step.Survived && movesOn) session.MoveOn(_random);
+                try
+                {
+                    //bookkeeping and wording: the move is already decided, so a failure here must not stop it being settled below
+                    Record((await _coinService.Get(userId, session.Name)).Stats.Gta, step);
+                    session.AddLog(GtaFlavor.Describe(step, _random));
+                    if (step.Survived && movesOn) session.MoveOn(_random);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Recording a GTA move for {User} failed", userId);
+                }
 
                 if (suspense != null && SuspenseDelay > TimeSpan.Zero)
                 {
@@ -153,10 +160,10 @@ namespace DiscordBot.Games.Managers
 
         private async Task SettleSold(GtaSession session, double paid, string why)
         {
+            paid = GtaGame.Cents(paid);
+            CoinAccount account = await _coinService.Get(session.UserId, session.Name); //before the job is closed, so a failure here leaves it to be retried
             session.Finished = true;
             _sessions.TryRemove(session.UserId, out _);
-            paid = GtaGame.Cents(paid);
-            CoinAccount account = await _coinService.Get(session.UserId, session.Name);
             account.Stats.Gta.Getaways++;
             account.Stats.Gta.BestHaul = Math.Max(account.Stats.Gta.BestHaul, paid);
             string extra = await Resolve(session, paid);
@@ -165,9 +172,9 @@ namespace DiscordBot.Games.Managers
 
         private async Task SettleBusted(GtaSession session)
         {
+            CoinAccount account = await _coinService.Get(session.UserId, session.Name);
             session.Finished = true;
             _sessions.TryRemove(session.UserId, out _);
-            CoinAccount account = await _coinService.Get(session.UserId, session.Name);
             account.Stats.Gta.Busts++;
             string extra = await Resolve(session, 0);
             await TryEdit(session, GtaView.Busted(session, account.NetWorth, extra), GtaView.Again(session.UserId, session.Run.Bet));
@@ -222,11 +229,16 @@ namespace DiscordBot.Games.Managers
         private async Task CloseIdle(GtaSession session)
         {
             var run = session.Run;
+            if (run.Busted) //a move that was caught but never got to settle
+            {
+                await SettleBusted(session);
+                return;
+            }
             if (!run.HasCar)
             {
+                await _betManager.CancelBet(session.UserId, session.Name, run.Bet);
                 session.Finished = true;
                 _sessions.TryRemove(session.UserId, out _);
-                await _betManager.CancelBet(session.UserId, session.Name, run.Bet);
                 CoinAccount account = await _coinService.Get(session.UserId, session.Name);
                 await TryEdit(session, GtaView.Refunded(session, account.NetWorth), GtaView.Again(session.UserId, run.Bet));
                 return;

@@ -78,7 +78,7 @@ namespace DiscordBot.Managers
             string output = MarketEvents.StatusLine(_coinService.GetAll()) is string running ? running + "\n" : "";
             //one table: a row a stock with its price and how it moved, the tiers as headings and the safe havens at the end
             var rows = new List<string>();
-            var head = new[] { "Stock", "Price", "Tick", "All time" };
+            var head = new[] { "Stock", "Price", "5m", "All" };
             string Change(double percent) => $"{percent:+0.0;-0.0;0.0}%";
             IReadOnlyList<string> Cells(Stock stock) => new[] { stock.Symbol, "$" + Stock.FormatPrice(stock.Price), Change(stock.PercentChange), Change(stock.AllTimeChange) };
 
@@ -324,7 +324,7 @@ namespace DiscordBot.Managers
                 double sharesValue = holdings.Sum(h => (market.Find(h.Key)?.Price ?? 0) * h.Value)
                     + shorts.Sum(x => x.Value.EquityAt(market.Find(x.Key)?.Price ?? x.Value.EntryPrice));
                 lines.Add($"\n📈 **Stocks {Money.Format(sharesValue)}**");
-                //holdings as one table (rows and columns), the biggest first: shares, price now, what it's worth, how it's doing on what you paid, and what it would really sell for
+                //holdings as one table, the biggest first: shares, what each would really sell for and how it's doing on what you paid (kept to a phone's width)
                 if (holdings.Count > 0)
                 {
                     var rows = holdings.OrderByDescending(h => (market.Find(h.Key)?.Price ?? 0) * h.Value).Select(holding =>
@@ -332,9 +332,9 @@ namespace DiscordBot.Managers
                         var stock = market.Find(holding.Key);
                         double cost = market.GetAverageCost(account.UserId, holding.Key);
                         string gain = cost <= 0 ? "?" : $"{(stock.Price - cost) / cost * 100:+0.#;-0.#;0}%";
-                        return (IReadOnlyList<string>)new[] { holding.Key, holding.Value.ToString("N0"), "$" + Stock.FormatPrice(stock.Price), TextTable.Short(stock.Price * holding.Value), gain, TextTable.Short(SellPayout(stock, holding.Value)) };
+                        return (IReadOnlyList<string>)new[] { holding.Key, TextTable.Count(holding.Value), TextTable.Short(SellPayout(stock, holding.Value)), gain };
                     });
-                    lines.AddRange(TextTable.Blocks(TextTable.Lines(new[] { "Stock", "Shares", "Price", "Worth", "Gain", "Sells for" }, rows, firstColumnMax: 10), 950)); //each block fits one embed field
+                    lines.AddRange(TextTable.Blocks(TextTable.Lines(new[] { "Stock", "Shares", "Sells", "Gain" }, rows, firstColumnMax: 7), 950)); //each block fits one embed field
                 }
                 if (shorts.Count > 0)
                 {
@@ -342,10 +342,10 @@ namespace DiscordBot.Managers
                     {
                         var stock = market.Find(held.Key);
                         double gain = held.Value.EquityAt(stock.Price) - held.Value.Margin;
-                        return (IReadOnlyList<string>)new[] { held.Key, held.Value.Shares.ToString("N0"), "$" + Stock.FormatPrice(held.Value.EntryPrice), "$" + Stock.FormatPrice(stock.Price), TextTable.Short(gain).Replace("$", gain >= 0 ? "+$" : "$"), "$" + Stock.FormatPrice(held.Value.EntryPrice * 2) };
+                        return (IReadOnlyList<string>)new[] { held.Key, TextTable.Count(held.Value.Shares), TextTable.Short(gain).Replace("$", gain >= 0 ? "+$" : "$"), "$" + Stock.FormatPrice(held.Value.EntryPrice * 2) };
                     });
                     lines.Add("🔻 **Shorts** (closed if the price reaches the limit)");
-                    lines.AddRange(TextTable.Blocks(TextTable.Lines(new[] { "Short", "Shares", "Sold at", "Now", "Gain", "Limit" }, rows, firstColumnMax: 10), 950));
+                    lines.AddRange(TextTable.Blocks(TextTable.Lines(new[] { "Short", "Shares", "Gain", "Limit" }, rows, firstColumnMax: 7), 950));
                 }
                 if (holdings.Count > 0)
                     lines.Add($"💰 Selling it all pays about {Money.Format(holdings.Sum(h => SellPayout(market.Find(h.Key), h.Value)))}");

@@ -63,21 +63,22 @@ namespace DiscordBot.Managers
             ulong messageId = component.Message.Id;
             int Number(int index) => args.Length > index && int.TryParse(args[index], out int n) ? n : -1;
 
-            Task move = action switch
+            //the move is only started after the click is acknowledged (Discord wants an answer within 3 seconds)
+            Func<Task> move = action switch
             {
-                "steal" => _gtaManager.Steal(userId, messageId, Number(1)),
-                "chase" => _gtaManager.Chase(userId, messageId, Number(1)),
-                "race" => _gtaManager.Race(userId, messageId),
-                "respray" => _gtaManager.Respray(userId, messageId),
-                "surrender" => _gtaManager.Surrender(userId, messageId),
-                "sell" => _gtaManager.Sell(userId, messageId),
+                "steal" => () => _gtaManager.Steal(userId, messageId, Number(1)),
+                "chase" => () => _gtaManager.Chase(userId, messageId, Number(1)),
+                "race" => () => _gtaManager.Race(userId, messageId),
+                "respray" => () => _gtaManager.Respray(userId, messageId),
+                "surrender" => () => _gtaManager.Surrender(userId, messageId),
+                "sell" => () => _gtaManager.Sell(userId, messageId),
                 _ => null,
             };
 
             if (move != null)
             {
                 await component.DeferAsync();
-                await move;
+                await move();
                 MarkActiveFromInteraction(component);
                 return;
             }

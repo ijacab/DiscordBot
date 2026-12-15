@@ -32,6 +32,19 @@ namespace DiscordBot.Services
             return $"{sign}${number}{units[unit]}";
         }
 
+        /// <summary>A count as a short figure: 3,180 stays as it is, 1,234,567 becomes 1.23M (so a column of share counts stays narrow).</summary>
+        public static string Count(double count)
+        {
+            if (count < 100_000) return count.ToString("N0");
+            return Short(count).Replace("$", "");
+        }
+
+        /// <summary>
+        /// Phones show about 30 characters of a code block before a line wraps and wrecks the columns. Tables built for every channel
+        /// keep each line to this, and wider ones are only sent when the player asks for them.
+        /// </summary>
+        public const int PhoneWidth = 30;
+
         /// <summary>
         /// Lines the rows up under the headers. The first column is left-aligned and cut to <paramref name="firstColumnMax"/> characters,
         /// the others are right-aligned. Returns the rows as lines, header first (not wrapped in a code block).

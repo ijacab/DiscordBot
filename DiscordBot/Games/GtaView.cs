@@ -40,7 +40,7 @@ namespace DiscordBot.Games
             {
                 text.AppendLine("🚨 **The cops are on you!** Shake them or give up:");
                 foreach (var move in GtaGame.ChaseMoves)
-                    text.AppendLine($"{move.Emoji} {move.Name} · {GtaGame.ChanceOf(move.Multiple):0%} to get away" + (move.Multiple > 1 ? $", haul x{move.Multiple:0.##}" : ""));
+                    text.AppendLine($"{move.Emoji} {move.Name} · {GtaGame.ChanceOf(move.Multiple):0.#%} to get away" + (move.Multiple > 1 ? $", haul x{move.Multiple:0.##}" : ""));
                 text.AppendLine($"🙌 Surrender · costs {GtaGame.SurrenderFee:0%} of the haul, certain");
                 text.AppendLine("Get caught and they take everything.");
             }
@@ -49,7 +49,7 @@ namespace DiscordBot.Games
                 text.AppendLine("**On the street** (a bigger car multiplies the haul more, and is harder to get away with):");
                 foreach (var car in s.Street)
                     text.AppendLine($"{car.Emoji} {car.Name} · x{car.Multiple:0.##} · {GtaGame.ChanceOf(car.Multiple):0.#%} to get away" + (car.Heat > 0 ? $" · +{car.Heat}⭐" : ""));
-                text.AppendLine($"Caught = lose the haul. The cops come at {GtaGame.WantedAt}⭐. 🏁 Race x{GtaGame.RaceMultiple:0.##} at {GtaGame.ChanceOf(GtaGame.RaceMultiple):0%}, 🎨 respray -{GtaGame.RespraySplash:0%} for one star.");
+                text.AppendLine($"Caught = lose the haul. The cops come at {GtaGame.WantedAt}⭐. 🏁 Race x{GtaGame.RaceMultiple:0.##} at {GtaGame.ChanceOf(GtaGame.RaceMultiple):0.#%}, 🎨 respray -{GtaGame.RespraySplash:0%} for one star.");
             }
             text.AppendLine();
             text.Append(s.Radio);

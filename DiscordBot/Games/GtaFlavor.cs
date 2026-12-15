@@ -40,14 +40,14 @@ namespace DiscordBot.Games
         {
             ["HESOYAM"] = "💸 Nice try. This isn't that kind of game, there's no cash cheat and no one will hand you $250,000.",
             ["LEAVEMEALONE"] = "🚔 The cops don't work like that. You want your stars gone, pay the Pay 'n' Spray or surrender like everyone else.",
-            ["AIWPRTON"] = "🚁 You don't get a helicopter for free. Steal one. (They're 1 in 25.)",
-            ["PANZER"] = "🪖 A tank, on the house? Steal one, and be quick, they're 1.6% a go.",
+            ["AIWPRTON"] = $"🚁 You don't get a helicopter for free. Steal one ({GtaGame.ChanceOf(GtaGame.Cars[6].Multiple):0.#%} a go).",
+            ["PANZER"] = $"🪖 A tank, on the house? Steal one, and be quick, it's {GtaGame.ChanceOf(GtaGame.Cars[7].Multiple):0.#%} a go.",
             ["ROCKETMAN"] = "🎒 You strap a jetpack on and promptly fall off the roof. The bet is yours either way.",
             ["BAGOWNZIT"] = "🔫 Not a gun game. Unfortunately for you, the cops don't know that.",
             ["ASPIRINE"] = "💊 You feel a little better. Nothing else changed.",
             ["UZUMYMW"] = "🎰 Every cheat code is a scam, but that one's ours. Go and play `.gta`.",
             ["JUMPJET"] = "✈️ You've read the wrong guide. This one has no planes, just cars and bad ideas.",
-            ["TURTLEMAN"] = "🐢 Slow and steady doesn't pay. Take the scooter, x1.3 and a clear conscience.",
+            ["TURTLEMAN"] = $"🐢 Slow and steady doesn't pay. Take the scooter, x{GtaGame.Cars[0].Multiple:0.##} and a clear conscience.",
         };
 
         public static string District(Random random) => _districts[random.Next(_districts.Length)];

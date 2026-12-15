@@ -390,5 +390,20 @@ namespace Tests
             Assert.Equal(1, t.Account.Stats.Gta.Surrenders);
             Assert.False(t.Gta.IsPlaying(79_007));
         }
+
+        [Fact]
+        public async Task ACaughtJobThatNeverSettled_IsSettledAsLost_NotRefunded()
+        {
+            var t = Setup(79_008);
+            await t.Gta.Start(t.Account, 1_000, t.Channel.Object);
+            t.Gta.SessionOf(79_008).Run.Steal(Car(0), 0.99); //caught, but the settle step never ran
+
+            await t.Gta.ExpireIdle(DateTime.UtcNow + GtaGame.IdleLimit + TimeSpan.FromSeconds(1));
+
+            Assert.Equal(9_000, t.Account.NetWorth, 2);
+            Assert.Equal(1, t.Account.Stats.Gta.Busts);
+            Assert.False(t.Gta.IsPlaying(79_008));
+            Assert.DoesNotContain(79_008UL, t.Bets.InitiatedBetUserIds.ToList());
+        }
     }
 }
