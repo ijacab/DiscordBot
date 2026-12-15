@@ -227,6 +227,8 @@ namespace DiscordBot.Models
 
             /// <summary>Money owed, from power-ups that take more than the player's cash. Counts against net worth and grows with interest.</summary>
             public double Debt { get; set; }
+            /// <summary>How much debt `.scortdebt` has put on this account (`.scortdebtrevert` clears it). Only for the record; the debt itself is <see cref="Debt"/>.</summary>
+            public double ImposedDebt { get; set; }
             /// <summary>Saved opposite to <see cref="AutoSellForDebt"/> so that it is on for everyone by default, including accounts saved before it was.</summary>
             public bool AutoSellDisabled { get; set; }
             /// <summary>On by default (`.autosell off` to stop it): stocks and then property are sold every minute to pay off any debt (<see cref="Services.DebtService"/>).</summary>

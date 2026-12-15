@@ -105,6 +105,15 @@ namespace DiscordBot.Models
             from.NetWorth -= amount;
         }
 
+        /// <summary>Puts debt on an account out of nowhere (the `.scortdebt` joke command): no cash moves and nothing goes to the jackpot.</summary>
+        public static void ImposeDebt(CoinAccount account, double amount)
+        {
+            EnsureValid(amount);
+            account.Debt = Math.Round(account.Debt + amount, 2);
+            account.ImposedDebt = Math.Round(account.ImposedDebt + amount, 2);
+            account.Stats.PeakDebt = Math.Max(account.Stats.PeakDebt, account.Debt);
+        }
+
         /// <summary>Charges a cost that has to be paid: cash first, and whatever cash can't cover goes on their debt.</summary>
         public static double Charge(CoinAccount from, double amount)
         {

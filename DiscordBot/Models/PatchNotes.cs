@@ -65,6 +65,7 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-19", "🔥 `.fuse legendary`: 3 plain Legendary cards at max level become one foil Legendary back at level 0."),
             new PatchNote("2026-12-18", "🏋️ `.train max` now trains your whole gang, highest level first. `.gang` shows your gang fight power, and `.portfolio` is shorter about what stocks sell for."),
             new PatchNote("2026-12-17", "🎰 `.slots` is now 5x5 with 7 lines (rows and diagonals); 5 💎 on a line wins the jackpot. Spin x10 or x50 with one press, or `.slots 100 x50`."),
             new PatchNote("2026-12-16", "📊 New `.stocksp`: property price graphs. Houses and businesses over time, every kind's price and change, or `.stocksp cafe 7d` for one. History starts fresh each season."),

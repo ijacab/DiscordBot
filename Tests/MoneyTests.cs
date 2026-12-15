@@ -12,6 +12,18 @@ namespace Tests
 {
     public class MoneyTests
     {
+        [Fact]
+        public void ImposeDebt_AddsDebtAndKeepsTheCount_WithoutTouchingCash()
+        {
+            var account = new CoinAccount { UserId = 91001, Name = "x", NetWorth = 500, Debt = 100 };
+            Money.ImposeDebt(account, 1_000);
+            Money.ImposeDebt(account, 250.5);
+            Assert.Equal(1_350.5, account.Debt, 2);
+            Assert.Equal(1_250.5, account.ImposedDebt, 2);
+            Assert.Equal(500, account.NetWorth, 2);
+            Assert.Throws<BadInputException>(() => Money.ImposeDebt(account, double.NaN));
+        }
+
         [Theory]
         [InlineData("1000", 1000)]
         [InlineData("1,000", 1000)]

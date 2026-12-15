@@ -95,7 +95,8 @@ namespace DiscordBot.Games.Models.Cards
         /// </summary>
         public static (List<BattlePerson> Used, BattlePerson Made) Fuse(List<BattlePerson> cards, CardRarity rarity, Random random)
         {
-            if (rarity >= CardRarity.Legendary) throw new BadInputException($"{rarity} is as good as fusing gets: there's nothing to fuse them into.");
+            if (rarity == CardRarity.Legendary) return FuseToFoil(cards, random);
+            if (rarity > CardRarity.Legendary) throw new BadInputException($"{rarity} is as good as fusing gets: there's nothing to fuse them into.");
             var used = Ordered(cards.Where(c => c.Rarity == rarity)).AsEnumerable().Reverse().Take(FuseCount).ToList();
             if (used.Count < FuseCount)
                 throw new BadInputException($"Fusing takes {FuseCount} {rarity} cards and you have {used.Count}.");
@@ -103,6 +104,24 @@ namespace DiscordBot.Games.Models.Cards
             made.Rarity = rarity + 1;
             made.Level = used.Min(c => c.Level);
             made.Foil = used.Any(c => c.Foil);
+            foreach (var card in used) cards.Remove(card);
+            cards.Add(made);
+            return (used, made);
+        }
+
+        /// <summary>
+        /// Legendary is the top rarity, so fusing it turns <see cref="FuseCount"/> max level plain Legendary cards into one foil Legendary at level 0
+        /// (the level resets, so it is a long way back up). Foil cards and cards under max level don't count.
+        /// </summary>
+        public static (List<BattlePerson> Used, BattlePerson Made) FuseToFoil(List<BattlePerson> cards, Random random)
+        {
+            var used = Ordered(cards.Where(c => c.Rarity == CardRarity.Legendary && !c.Foil && c.Level >= CardLevels.MaxLevel)).Take(FuseCount).ToList();
+            if (used.Count < FuseCount)
+                throw new BadInputException($"Fusing Legendaries takes {FuseCount} plain Legendary cards at max level ({CardLevels.MaxLevel}), and you have {used.Count}. The result is a foil Legendary back at level 0.");
+            var made = BattlePerson.Pull(random);
+            made.Rarity = CardRarity.Legendary;
+            made.Level = 0;
+            made.Foil = true;
             foreach (var card in used) cards.Remove(card);
             cards.Add(made);
             return (used, made);

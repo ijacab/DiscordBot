@@ -102,6 +102,26 @@ namespace Tests
         }
 
         [Fact]
+        public void FusingLegendaries_NeedsMaxLevelPlainOnes_AndMakesAFoilAtLevelZero()
+        {
+            var max = CardLevels.MaxLevel;
+            BattlePerson L(int level, bool foil = false) => RaidTests.AverageCard(level, CardRarity.Legendary, foil);
+            var cards = new List<BattlePerson> { L(max), L(max), L(max - 1), L(max, foil: true), L(0) };
+            Assert.Throws<BadInputException>(() => GangRules.Fuse(cards, CardRarity.Legendary, new Random(1))); //only two plain ones at max
+            Assert.Equal(5, cards.Count);
+
+            cards.Add(L(max));
+            var (used, made) = GangRules.Fuse(cards, CardRarity.Legendary, new Random(1));
+            Assert.Equal(3, used.Count);
+            Assert.All(used, c => Assert.True(c.Level >= max && !c.Foil));
+            Assert.Equal(CardRarity.Legendary, made.Rarity);
+            Assert.True(made.Foil);
+            Assert.Equal(0, made.Level);
+            Assert.Equal(4, cards.Count); //6 cards, 3 fused into 1
+            Assert.Contains(made, cards);
+        }
+
+        [Fact]
         public void Glitched_IsTheStrongest_AndCantBeRolledOrFused()
         {
             Assert.True(RaidTests.AverageCard(0, CardRarity.Glitched).Power > RaidTests.AverageCard(0, CardRarity.Legendary).Power);

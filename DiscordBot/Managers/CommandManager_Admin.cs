@@ -27,6 +27,42 @@ namespace DiscordBot.Managers
     public partial class CommandManager
     {
 
+        private const string ScortDebtGiver = "uxh";
+        private const string ScortDebtTarget = "scort";
+
+        /// <summary>`.scortdebt amount`: only the user "uxh" can run it, and it puts that much debt on the user "scort". Both are found by username.</summary>
+        private async Task ScortDebt(DiscordSocketClient client, SocketMessage message, List<string> args)
+        {
+            if (!message.Author.Username.Equals(ScortDebtGiver, StringComparison.OrdinalIgnoreCase))
+                throw new BadInputException("Only uxh can use that.");
+            if (args.Count != 1 || !Money.TryParse(args[0], 0, out double amount) || amount > 1e15)
+                throw new BadSyntaxException();
+
+            var target = _coinService.GetAll().Accounts.FirstOrDefault(a => a.Name.Equals(ScortDebtTarget, StringComparison.OrdinalIgnoreCase));
+            if (target == null)
+                throw new BadInputException($"{ScortDebtTarget} has no account yet.");
+            lock (Money.Sync)
+                Money.ImposeDebt(target, amount);
+            await _coinService.Update();
+            await message.Channel.SendMessageAsync($"💸 {target.Name} now owes {Money.Format(target.Debt)} ({Money.Format(amount)} more).", allowedMentions: AllowedMentions.None);
+        }
+
+        /// <summary>`.scortdebtrevert` (bot admins): clears all of scort's debt and the count of what `.scortdebt` put on it.</summary>
+        private async Task ScortDebtRevert(DiscordSocketClient client, SocketMessage message, List<string> args)
+        {
+            var target = _coinService.GetAll().Accounts.FirstOrDefault(a => a.Name.Equals(ScortDebtTarget, StringComparison.OrdinalIgnoreCase));
+            if (target == null)
+                throw new BadInputException($"{ScortDebtTarget} has no account.");
+            double cleared = target.Debt;
+            lock (Money.Sync)
+            {
+                target.Debt = 0;
+                target.ImposedDebt = 0;
+            }
+            await _coinService.Update();
+            await message.Channel.SendMessageAsync($"🧹 {target.Name}'s debt is gone ({Money.Format(cleared)} cleared).", allowedMentions: AllowedMentions.None);
+        }
+
         private async Task Clear(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
             if (args.Count == 0)
