@@ -27,20 +27,20 @@ namespace DiscordBot.Managers
     public partial class CommandManager
     {
 
-        private const string ScortDebtGiver = "uxh";
-        private const string ScortDebtTarget = "scort";
+        private const ulong ScortDebtGiverId = 191119827551780864; //uxh (Wang)
+        private const ulong ScortDebtTargetId = 66056020786425856; //scort
 
-        /// <summary>`.scortdebt amount`: only the user "uxh" can run it, and it puts that much debt on the user "scort". Both are found by username.</summary>
+        /// <summary>`.scortdebt amount`: only uxh can run it, and it puts that much debt on scort. Both are matched by Discord id.</summary>
         private async Task ScortDebt(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
-            if (!message.Author.Username.Equals(ScortDebtGiver, StringComparison.OrdinalIgnoreCase))
+            if (message.Author.Id != ScortDebtGiverId)
                 throw new BadInputException("Only uxh can use that.");
             if (args.Count != 1 || !Money.TryParse(args[0], 0, out double amount) || amount > 1e15)
                 throw new BadSyntaxException();
 
-            var target = _coinService.GetAll().Accounts.FirstOrDefault(a => a.Name.Equals(ScortDebtTarget, StringComparison.OrdinalIgnoreCase));
+            var target = _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == ScortDebtTargetId);
             if (target == null)
-                throw new BadInputException($"{ScortDebtTarget} has no account yet.");
+                throw new BadInputException("scort has no account yet.");
             lock (Money.Sync)
                 Money.ImposeDebt(target, amount);
             await _coinService.Update();
@@ -50,9 +50,9 @@ namespace DiscordBot.Managers
         /// <summary>`.scortdebtrevert` (bot admins): clears all of scort's debt and the count of what `.scortdebt` put on it.</summary>
         private async Task ScortDebtRevert(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
-            var target = _coinService.GetAll().Accounts.FirstOrDefault(a => a.Name.Equals(ScortDebtTarget, StringComparison.OrdinalIgnoreCase));
+            var target = _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == ScortDebtTargetId);
             if (target == null)
-                throw new BadInputException($"{ScortDebtTarget} has no account.");
+                throw new BadInputException("scort has no account.");
             double cleared = target.Debt;
             lock (Money.Sync)
             {
