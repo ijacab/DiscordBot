@@ -21,6 +21,7 @@ namespace DiscordBot.Games.Managers
         public int Spins { get; set; }
         public double SessionNet { get; set; }
         public SlotSymbol[][] LastWindow { get; set; }
+        public IReadOnlyList<LineWin> LastWins { get; set; }
         public DateTime LastUsed { get; set; } = DateTime.UtcNow;
         /// <summary>Held for the whole of a spin, so a double click can't start two.</summary>
         public SemaphoreSlim Gate { get; } = new SemaphoreSlim(1, 1);
@@ -37,10 +38,30 @@ namespace DiscordBot.Games.Managers
         public string[] Notes { get; init; }
     }
 
+    /// <summary>The totals of spins played in one go (see <see cref="SlotMachineManager.SpinMany"/>).</summary>
+    public sealed class SlotBatch
+    {
+        public int Asked { get; set; }
+        public int Spins { get; set; }
+        public double TotalBet { get; set; }
+        public double TotalPaid { get; set; }
+        public int WinningSpins { get; set; }
+        public SlotResult BestWin { get; set; }
+        /// <summary>What the best spin paid, as a multiple of its bet.</summary>
+        public double BestMultiple { get; set; }
+        public int Jackpots { get; set; }
+        public double JackpotPaid { get; set; }
+        /// <summary>Why it played fewer spins than asked, or null.</summary>
+        public string StoppedBecause { get; set; }
+        public string[] Notes { get; set; } = Array.Empty<string>();
+        /// <summary>The last settled spin, whose grid the machine shows.</summary>
+        public SlotSpin Last { get; set; }
+    }
+
     /// <summary>
     /// The slot machine's sessions and money. A spin takes the bet, spins and settles through <see cref="BetManager"/> before
     /// anything is drawn, so a failed edit or a restart half-way through can't lose money or leave a bet open.
-    /// The result is then shown by editing one message, instantly. Losses go into the jackpot like any other bet, and three diamonds
+    /// The result is then shown by editing one message, instantly. Losses go into the jackpot like any other bet, and five diamonds on a line
     /// take the pool.
     /// </summary>
     public class SlotMachineManager
@@ -48,6 +69,8 @@ namespace DiscordBot.Games.Managers
         public static readonly TimeSpan IdleLimit = TimeSpan.FromMinutes(30);
         /// <summary>The share of cash a new machine bets by default.</summary>
         public const double DefaultBetShare = 0.01;
+        /// <summary>The most spins one press (or `.slots 100 x50`) plays.</summary>
+        public const int MaxSpinsAtOnce = 50;
 
         private readonly CoinService _coinService;
         private readonly BetManager _betManager;
@@ -109,6 +132,7 @@ namespace DiscordBot.Games.Managers
         public SlotScreen Idle(SlotSession session, double cash, string status = null) => new SlotScreen
         {
             Window = session.LastWindow,
+            Wins = session.LastWins,
             Status = status ?? (session.Spins == 0 ? "Pick your bet and pull the lever." : "Spin again, or change your bet."),
             Colour = Discord.Color.DarkGrey,
             Name = session.Name,
@@ -139,9 +163,10 @@ namespace DiscordBot.Games.Managers
                 if (result.Jackpot)
                 {
                     //the pool pays, up to the cap; if it holds less than the floor, the floor is still paid
-                    baseWinnings = SlotMachine.JackpotPayout(bet, _coinService.JackpotPool);
-                    double fromPool = _coinService.RemoveFromJackpot(baseWinnings);
+                    double jackpotPay = SlotMachine.JackpotPayout(bet, _coinService.JackpotPool);
+                    double fromPool = _coinService.RemoveFromJackpot(jackpotPay);
                     account.PrizeMoney += fromPool; //the jackpot's money can't go back into it (ResolveBet pays it out next); a floor top-up is new money
+                    baseWinnings = jackpotPay + Math.Floor(bet * result.Multiple); //the other lines that paid on the same spin
                 }
                 else
                 {
@@ -168,6 +193,7 @@ namespace DiscordBot.Games.Managers
             session.Spins++;
             session.SessionNet += resolved.TotalWinnings - bet;
             session.LastWindow = result.Window;
+            session.LastWins = result.Wins;
             session.LastUsed = DateTime.UtcNow;
 
             return new SlotSpin
@@ -201,13 +227,103 @@ namespace DiscordBot.Games.Managers
             }
         }
 
+        /// <summary>
+        /// Plays several spins in a row on the machine message, then shows the totals and the last grid with one edit.
+        /// Returns false if this machine is already spinning.
+        /// </summary>
+        public async Task<bool> PlayMany(IUserMessage message, SlotSession session, int count, bool gateHeld = false)
+        {
+            if (!gateHeld && !await session.Gate.WaitAsync(0))
+                return false;
+            try
+            {
+                SlotBatch batch = await SpinMany(session, count);
+                var (status, colour) = SlotView.BatchOutcome(batch);
+                await ShowScreen(message, session, new SlotScreen
+                {
+                    Window = batch.Last.Result.Window,
+                    Wins = batch.Last.Result.Wins,
+                    Status = status,
+                    Colour = colour,
+                    Name = session.Name,
+                    Bet = session.Bet,
+                    Cash = batch.Last.Cash,
+                    Spins = session.Spins,
+                    SessionNet = session.SessionNet,
+                    Notes = batch.Notes,
+                });
+                return true;
+            }
+            finally
+            {
+                session.Gate.Release();
+            }
+        }
+
+        /// <summary>
+        /// Settles up to <see cref="MaxSpinsAtOnce"/> spins one after another, each one a real bet through <see cref="Spin"/>, so the
+        /// daily roll, jackpot caps, stats and challenges work as they do for single spins. It stops at a jackpot, when the cash
+        /// runs out or when a bet gets opened elsewhere. The first spin's refusal is thrown, as for a single spin.
+        /// </summary>
+        public async Task<SlotBatch> SpinMany(SlotSession session, int count, Random random = null)
+        {
+            count = Math.Clamp(count, 1, MaxSpinsAtOnce);
+            var batch = new SlotBatch { Asked = count };
+            var notes = new List<string>();
+            for (int i = 0; i < count; i++)
+            {
+                SlotSpin spin;
+                try
+                {
+                    spin = await Spin(session, random);
+                }
+                catch (BadInputException ex) when (i > 0)
+                {
+                    batch.StoppedBecause = ex.Message;
+                    break;
+                }
+                catch (Exception ex) when (i > 0)
+                {
+                    //the spins before this one are settled, so show them rather than hide them behind an error
+                    _logger.LogError(ex, "Slots: spin {Spin} of {Count} failed: {Message}", i + 1, count, ex.Message);
+                    batch.StoppedBecause = "Something went wrong, so it stopped here.";
+                    break;
+                }
+
+                batch.Spins++;
+                batch.TotalBet += spin.Bet;
+                batch.TotalPaid += spin.TotalPaid;
+                batch.Last = spin;
+                notes.AddRange(spin.Notes);
+                if (spin.TotalPaid > spin.Bet)
+                    batch.WinningSpins++;
+                double multiple = spin.TotalPaid / spin.Bet;
+                if (batch.BestWin == null || multiple > batch.BestMultiple)
+                {
+                    batch.BestWin = spin.Result;
+                    batch.BestMultiple = multiple;
+                }
+                if (spin.Result.Jackpot)
+                {
+                    batch.Jackpots++;
+                    batch.JackpotPaid += spin.TotalPaid;
+                    if (i < count - 1)
+                        batch.StoppedBecause = "Stopped at the jackpot.";
+                    break;
+                }
+            }
+            batch.Notes = notes.Where(n => !string.IsNullOrEmpty(n)).Distinct().ToArray();
+            return batch;
+        }
+
         /// <summary>Shows the result in one edit of the machine message.</summary>
-        private async Task Show(IUserMessage message, SlotSession session, SlotSpin spin)
+        private Task Show(IUserMessage message, SlotSession session, SlotSpin spin)
         {
             var (status, colour) = SlotView.Outcome(spin.Result, spin.Bet, spin.TotalPaid, spin.Bonus);
-            var final = new SlotScreen
+            return ShowScreen(message, session, new SlotScreen
             {
                 Window = spin.Result.Window,
+                Wins = spin.Result.Wins,
                 Status = status,
                 Colour = colour,
                 Name = session.Name,
@@ -216,9 +332,14 @@ namespace DiscordBot.Games.Managers
                 Spins = session.Spins,
                 SessionNet = session.SessionNet,
                 Notes = spin.Notes,
-            };
+            });
+        }
+
+        private async Task ShowScreen(IUserMessage message, SlotSession session, SlotScreen final)
+        {
+            double cash = final.Cash;
             var embed = SlotView.Build(final);
-            var buttons = SlotView.Buttons(session.UserId, session.Bet, spin.Cash);
+            var buttons = SlotView.Buttons(session.UserId, session.Bet, cash);
             try
             {
                 await message.ModifyAsync(m =>

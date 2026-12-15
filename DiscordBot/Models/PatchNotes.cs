@@ -65,6 +65,7 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-17", "🎰 `.slots` is now 5x5 with 7 lines (rows and diagonals); 5 💎 on a line wins the jackpot. Spin x10 or x50 with one press, or `.slots 100 x50`."),
             new PatchNote("2026-12-16", "📊 New `.stocksp`: property price graphs. Houses and businesses over time, every kind's price and change, or `.stocksp cafe 7d` for one. History starts fresh each season."),
             new PatchNote("2026-12-15", "💥 A short that hits its 2x limit now pings you with the price it closed at and the margin lost. Shorts are only checked each 5-minute tick, so a fast boom can pass the limit."),
             new PatchNote("2026-12-15", "🃏 `.gangfight`: short on cash? Join all-in (down to a tenth of the ante). Like a poker side pot, you win from each gang only what you put in, and unmatched stakes come back."),

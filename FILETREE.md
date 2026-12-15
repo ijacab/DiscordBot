@@ -48,7 +48,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
   Games/
     BaseMultiplayerGame.cs     game base class
     BlackjackView.cs           the blackjack table embed (lobby, hands, results), edited in place
-    SlotMachine.cs  SlotView.cs   slot machine rules (reels, paytable, jackpot payout) and its embed/buttons
+    SlotMachine.cs  SlotView.cs   5x5 slot machine rules (7 lines, run pays, jackpot payout) and its embed/buttons
     RouletteView.cs               the roulette result message and buttons (pure text and ids), bet scaling
     Blackjack.cs  Roulette.cs     game rules
     DuckRace.cs                  duck race rules (5 ducks, winner-takes-all)
@@ -58,7 +58,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     GangFightView.cs             the gang fight dashboard: three inline columns (fighter, power, win chance) and Join/Start/Leave
     Managers/
       BaseMultiplayerManager.cs   lobby/session base (largest game file); takes a GameContext, one lock for every change
-      SlotMachineManager.cs        slot sessions, spin settlement and result display
+      SlotMachineManager.cs        slot sessions, spin settlement (one or up to 50 at once) and result display
       RouletteManager.cs           roulette: bet parsing, remembered last bets, spin settlement
       CrashManager.cs              crash rounds: launch, live multiplier edits, cash out, settle through BetManager
       HeistManager.cs              heists: one live dashboard each, join/break in/deeper/run/split-or-betray buttons, timers, settles through RaidService

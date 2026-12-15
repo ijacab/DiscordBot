@@ -246,7 +246,7 @@ namespace DiscordBot.Services
                 .Row("All-in rolls made", N(s.JackpotRolls))
                 .Row("Jackpots won", N(s.JackpotsWon))
                 .Row("Won from the pool", M(s.JackpotMoneyWon))
-                .Row("Slot jackpots (💎💎💎)", N(s.SlotJackpotsHit))
+                .Row("Slot jackpots (5 💎 on a line)", N(s.SlotJackpotsHit))
                 .Row("Your lost bets that fed the pool", M(s.MoneyFedToJackpot))
                 .Row("Dungeon buy-ins lost", M(s.DungeonBuyInsLost))
                 .Heading("First gamble of the day")

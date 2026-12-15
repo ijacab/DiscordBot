@@ -1,5 +1,6 @@
 ﻿using Discord;
 using Discord.WebSocket;
+using Microsoft.Extensions.Logging;
 using DiscordBot.Exceptions;
 using DiscordBot.Games;
 using DiscordBot.Games.Managers;
@@ -19,6 +20,7 @@ namespace DiscordBot.Managers
     public partial class CommandManager
     {
         private const string MachineClosed = "That machine has closed. Type `.slots` to open a new one.";
+        private const string StillSpinning = "Hold on, it's still spinning.";
         private const string NotYourMachine = "That's someone else's machine. Type `.slots` to get your own.";
 
         private async Task GameSlots(DiscordSocketClient client, SocketMessage message, List<string> args)
@@ -26,6 +28,17 @@ namespace DiscordBot.Managers
             CoinAccount account = await _coinService.Get(message.Author.Id, message.Author.Username);
             if (Math.Floor(account.NetWorth) < 1)
                 throw new BadInputException("You're out of cash to bet. Wait for the hourly $1,000.");
+
+            //`x50` at the end plays that many spins at once
+            int spinsAtOnce = 0;
+            string countArg = args.LastOrDefault();
+            if (countArg != null && countArg.Length > 1 && char.ToLowerInvariant(countArg[0]) == 'x' && int.TryParse(countArg.AsSpan(1), out int spinCount))
+            {
+                if (spinCount < 1 || spinCount > SlotMachineManager.MaxSpinsAtOnce)
+                    throw new BadInputException($"You can spin 1 to {SlotMachineManager.MaxSpinsAtOnce} times at once, like `.slots 100 x50`.");
+                spinsAtOnce = spinCount;
+                args = args.Take(args.Count - 1).ToList();
+            }
 
             double bet;
             if (args.Count == 0)
@@ -36,11 +49,44 @@ namespace DiscordBot.Managers
                 throw new BadSyntaxException();
 
             SlotSession session = _slotMachineManager.Open(account.UserId, message.Author.Username, bet);
-            var posted = await message.Channel.SendMessageAsync(
-                embed: SlotView.Build(_slotMachineManager.Idle(session, account.NetWorth)),
-                components: SlotView.Buttons(account.UserId, bet, account.NetWorth));
-            _slotMachineManager.Attach(posted.Id, session);
+            if (spinsAtOnce > 0)
+                await session.Gate.WaitAsync(); //held from the start, so a click on the new machine can't take the spins' place
+            IUserMessage posted;
+            try
+            {
+                posted = await message.Channel.SendMessageAsync(
+                    embed: SlotView.Build(_slotMachineManager.Idle(session, account.NetWorth)),
+                    components: SlotView.Buttons(account.UserId, bet, account.NetWorth));
+                _slotMachineManager.Attach(posted.Id, session);
+            }
+            catch
+            {
+                if (spinsAtOnce > 0)
+                    session.Gate.Release();
+                throw;
+            }
             await TryDeleteMessageAsync(message); //the machine is the answer, so the typed command is only clutter
+
+            if (spinsAtOnce > 0)
+            {
+                //off the gateway task, so a run of spins never holds the heartbeats
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await _slotMachineManager.PlayMany(posted, session, spinsAtOnce, gateHeld: true);
+                    }
+                    catch (BadInputException ex)
+                    {
+                        try { await posted.Channel.SendMessageAsync(ex.Message); }
+                        catch (Exception sendEx) { _logger.LogWarning(sendEx, "Slots: couldn't say why the spins stopped: {Message}", sendEx.Message); }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Slots: {Count} spins failed: {Message}", spinsAtOnce, ex.Message);
+                    }
+                });
+            }
         }
 
         private async Task SlotComponent(SocketMessageComponent component, string action, string[] args)
@@ -61,6 +107,12 @@ namespace DiscordBot.Managers
                 return;
             }
 
+            if (action != "spin" && action != "spin10" && action != "spin50" && session.Gate.CurrentCount == 0)
+            {
+                await ReplyPrivately(component, StillSpinning); //a change mid-run would change the bet of the spins left
+                return;
+            }
+
             if (action == "bet")
             {
                 await component.RespondWithModalAsync(AmountModal(ComponentId.Build(MoneyComponents.Slots, "betamt", ownerId.ToString()), "Set your bet", "Bet per spin"));
@@ -71,9 +123,13 @@ namespace DiscordBot.Managers
             await component.DeferAsync();
             IUserMessage message = component.Message;
 
-            if (action == "spin")
+            if (action == "spin" || action == "spin10" || action == "spin50")
             {
-                if (!await _slotMachineManager.Play(message, session))
+                int count = action == "spin10" ? SlotView.SpinTen : action == "spin50" ? SlotView.SpinFifty : 1;
+                bool played = count == 1
+                    ? await _slotMachineManager.Play(message, session)
+                    : await _slotMachineManager.PlayMany(message, session, count);
+                if (!played)
                     await component.FollowupAsync("Hold on, it's still spinning.", ephemeral: true);
                 else
                     MarkActiveFromInteraction(component);
@@ -116,6 +172,12 @@ namespace DiscordBot.Managers
             if (!ButtonOwner.Allows(ownerId, modal.User.Id))
             {
                 await ReplyPrivately(modal, NotYourMachine);
+                return;
+            }
+
+            if (session.Gate.CurrentCount == 0)
+            {
+                await ReplyPrivately(modal, StillSpinning);
                 return;
             }
 
