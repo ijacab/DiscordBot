@@ -356,10 +356,11 @@ namespace DiscordBot.Managers
             }
 
             //what closed without them doing it (a short at its limit, a removed call or put paid out): otherwise it just vanishes
-            if (own && market.RecentSettled.TryGetValue(account.UserId, out var closed) && closed.Count > 0)
+            var closed = own ? market.RecentSettledFor(account.UserId, DateTime.UtcNow) : null;
+            if (closed != null && closed.Count > 0)
             {
-                lines.Add("\n📜 **Recently closed**");
-                lines.AddRange(closed.Take(StockMarket.RecentSettledKept).Select(c => "· " + c));
+                lines.Add("\n📜 **Closed in the last 24h**");
+                lines.AddRange(closed.Select(c => "· " + c));
             }
 
             //property: a total, then a line per type owned (houses first, then businesses, in catalog order)

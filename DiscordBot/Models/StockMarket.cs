@@ -49,6 +49,8 @@ namespace DiscordBot.Models
     {
         /// <summary>How many settled option results are kept per user.</summary>
         public const int RecentSettledKept = 5;
+        /// <summary>How long a settled result stays on the portfolio.</summary>
+        public static readonly TimeSpan RecentSettledWindow = TimeSpan.FromHours(24);
 
         public List<Stock> Stocks { get; set; } = new List<Stock>();
         /// <summary>userId -> (symbol -> whole shares owned)</summary>
@@ -63,6 +65,8 @@ namespace DiscordBot.Models
         public List<LeveragedBet> Bets { get; set; } = new List<LeveragedBet>();
         /// <summary>userId -> text of their last few settled options, newest first.</summary>
         public Dictionary<ulong, List<string>> RecentSettled { get; set; } = new Dictionary<ulong, List<string>>();
+        /// <summary>userId -> UTC ticks each <see cref="RecentSettled"/> entry was added, in the same order (0 for entries saved before this existed, which are never shown).</summary>
+        public Dictionary<ulong, List<long>> RecentSettledTicks { get; set; } = new Dictionary<ulong, List<long>>();
         /// <summary>Number of 5 minute periods since the unix epoch that prices were last updated for.</summary>
         public long LastTickSlot { get; set; }
         /// <summary>The market event jump last put on these stocks (<see cref="MarketEvents.StampOf"/>), saved with the prices, so a restart between saving them and clearing the pending jump can't apply it twice.</summary>
@@ -187,13 +191,34 @@ namespace DiscordBot.Models
         public int PositionCount(ulong userId) =>
             GetHoldings(userId).Count(h => h.Value > 0) + GetShorts(userId).Count;
 
-        public void AddSettledResult(ulong userId, string text)
+        public void AddSettledResult(ulong userId, string text, DateTime? utcNow = null)
         {
             if (!RecentSettled.TryGetValue(userId, out var results))
                 RecentSettled[userId] = results = new List<string>();
+            if (!RecentSettledTicks.TryGetValue(userId, out var ticks))
+                RecentSettledTicks[userId] = ticks = new List<long>();
+            while (ticks.Count < results.Count) ticks.Add(0); //older saves have no times: those entries are the oldest
+            if (ticks.Count > results.Count) ticks.RemoveRange(results.Count, ticks.Count - results.Count);
             results.Insert(0, text);
+            ticks.Insert(0, (utcNow ?? DateTime.UtcNow).Ticks);
             if (results.Count > RecentSettledKept)
+            {
                 results.RemoveRange(RecentSettledKept, results.Count - RecentSettledKept);
+                ticks.RemoveRange(RecentSettledKept, ticks.Count - RecentSettledKept);
+            }
+        }
+
+        /// <summary>What closed on its own for the player in the last <see cref="RecentSettledWindow"/>, newest first.</summary>
+        public List<string> RecentSettledFor(ulong userId, DateTime utcNow)
+        {
+            var shown = new List<string>();
+            if (!RecentSettled.TryGetValue(userId, out var results)) return shown;
+            RecentSettledTicks.TryGetValue(userId, out var ticks);
+            long since = (utcNow - RecentSettledWindow).Ticks;
+            for (int i = 0; i < results.Count && i < RecentSettledKept; i++)
+                if (ticks != null && i < ticks.Count && ticks[i] >= since)
+                    shown.Add(results[i]);
+            return shown;
         }
 
         /// <summary>Shares at their quote, plus short positions at their equity and open options at what they would pay now.</summary>

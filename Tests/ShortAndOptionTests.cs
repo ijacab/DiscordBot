@@ -3,6 +3,7 @@ using DiscordBot.Models;
 using DiscordBot.Services;
 using SixLabors.ImageSharp.PixelFormats;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Xunit;
 
@@ -377,6 +378,40 @@ namespace Tests
             var kept = market.RecentSettled[1];
             Assert.Equal(StockMarket.RecentSettledKept, kept.Count);
             Assert.Equal($"result {StockMarket.RecentSettledKept + 2}", kept[0]);
+            Assert.Equal(kept.Count, market.RecentSettledTicks[1].Count);
+        }
+
+        [Fact]
+        public void RecentSettledFor_ShowsOnlyTheLast24Hours()
+        {
+            var market = StockMarket.CreateDefault();
+            var now = new DateTime(2030, 1, 5, 12, 0, 0, DateTimeKind.Utc);
+            market.AddSettledResult(1, "two days old", now.AddHours(-48));
+            market.AddSettledResult(1, "yesterday edge", now.AddHours(-23));
+            market.AddSettledResult(1, "just now", now.AddMinutes(-1));
+            market.AddSettledResult(2, "someone else", now);
+
+            Assert.Equal(new[] { "just now", "yesterday edge" }, market.RecentSettledFor(1, now));
+            Assert.Equal(new[] { "someone else" }, market.RecentSettledFor(2, now));
+            Assert.Empty(market.RecentSettledFor(3, now));
+            Assert.Empty(market.RecentSettledFor(1, now.AddHours(25))); //a day later it is all gone
+        }
+
+        [Fact]
+        public void RecentSettled_FromAnOldSaveWithNoTimes_IsHidden_AndNewOnesStillLineUp()
+        {
+            var market = StockMarket.CreateDefault();
+            var now = DateTime.UtcNow;
+            market.RecentSettled[1] = new List<string> { "old a", "old b" }; //saved before times were kept
+            Assert.Empty(market.RecentSettledFor(1, now));
+
+            market.AddSettledResult(1, "new", now);
+            Assert.Equal(new[] { "new" }, market.RecentSettledFor(1, now));
+            Assert.Equal(3, market.RecentSettled[1].Count);
+            Assert.Equal(3, market.RecentSettledTicks[1].Count);
+
+            var roundTrip = Newtonsoft.Json.JsonConvert.DeserializeObject<StockMarket>(Newtonsoft.Json.JsonConvert.SerializeObject(market));
+            Assert.Equal(new[] { "new" }, roundTrip.RecentSettledFor(1, now));
         }
     }
 }
