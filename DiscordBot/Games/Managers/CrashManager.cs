@@ -45,6 +45,13 @@ namespace DiscordBot.Games.Managers
         private readonly ILogger<CrashManager> _logger;
         private readonly ConcurrentDictionary<ulong, CrashRound> _rounds = new ConcurrentDictionary<ulong, CrashRound>();
 
+        /// <summary>This many frames in a row that Discord refused end the round (at the clock), so a dead message can't keep it open.</summary>
+        public const int MaxFailedFrames = 5;
+        /// <summary>How often the message is edited. Tests make it short.</summary>
+        public TimeSpan TickEvery { get; set; } = CrashGame.TickEvery;
+        /// <summary>The clock the rocket climbs by. Tests set their own.</summary>
+        public Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
+
         public CrashManager(CoinService coinService, BetManager betManager, ILogger<CrashManager> logger)
         {
             _coinService = coinService;
@@ -65,7 +72,7 @@ namespace DiscordBot.Games.Managers
                 Bet = bet,
                 CrashAt = CrashGame.CrashPoint((random ?? Random.Shared).NextDouble()),
                 AutoCashOut = autoCashOut,
-                LaunchedAt = DateTime.UtcNow,
+                LaunchedAt = Now(),
             };
             _rounds[account.UserId] = round;
             try
@@ -83,16 +90,26 @@ namespace DiscordBot.Games.Managers
         {
             try
             {
+                int failedFrames = 0;
                 while (!round.Finished)
                 {
-                    await Task.Delay(CrashGame.TickEvery);
-                    double now = CrashGame.MultiplierAt(DateTime.UtcNow - round.LaunchedAt);
+                    await Task.Delay(TickEvery);
+                    double now = CrashGame.MultiplierAt(Now() - round.LaunchedAt);
                     if (now >= round.CrashAt || (round.AutoCashOut.HasValue && now >= round.AutoCashOut.Value) || now >= CrashGame.MaxMultiplier)
                     {
                         await Settle(round, clicked: false);
                         return;
                     }
-                    await Tick(round, now);
+                    try
+                    {
+                        await Tick(round, now);
+                        failedFrames = 0;
+                    }
+                    catch (Exception ex) when (++failedFrames < MaxFailedFrames)
+                    {
+                        //one refused edit (a rate limit, a hiccup) is skipped: the player's click still pays the last frame that arrived
+                        _logger.LogWarning(ex, "Crash frame for {User} failed ({Count} in a row)", round.UserId, failedFrames);
+                    }
                 }
             }
             catch (Exception ex)
@@ -122,10 +139,18 @@ namespace DiscordBot.Games.Managers
             }
         }
 
-        /// <summary>The Cash out button. False when there's no rocket of theirs in the air.</summary>
-        public async Task<bool> CashOut(ulong userId)
+        /// <summary>True while the player has a rocket in the air.</summary>
+        public bool IsFlying(ulong userId) => _rounds.ContainsKey(userId);
+
+        /// <summary>
+        /// The Cash out button. It only ever ends the clicker's own rocket (rounds are keyed by player, so someone else pressing a
+        /// button can't touch it), and when the click names a message it must be that rocket's message, so a button from an
+        /// earlier flight can't cash a new one. False when there's nothing of theirs to cash out.
+        /// </summary>
+        public async Task<bool> CashOut(ulong userId, ulong? messageId = null)
         {
             if (!_rounds.TryGetValue(userId, out var round)) return false;
+            if (messageId.HasValue && round.Message != null && round.Message.Id != messageId.Value) return false;
             await Settle(round, clicked: true);
             return true;
         }
@@ -144,7 +169,7 @@ namespace DiscordBot.Games.Managers
                 round.Finished = true;
                 _rounds.TryRemove(round.UserId, out _);
 
-                double now = CrashGame.MultiplierAt(DateTime.UtcNow - round.LaunchedAt);
+                double now = CrashGame.MultiplierAt(Now() - round.LaunchedAt);
                 double? cashedAt = CashedAt(round, now, clicked);
                 double winnings = cashedAt.HasValue ? Math.Floor(round.Bet * cashedAt.Value * 100) / 100 : 0;
                 await _betManager.ResolveBet(round.UserId, round.Name, round.Bet, winnings, game: "Crash");

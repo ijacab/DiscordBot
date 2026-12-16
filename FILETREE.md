@@ -138,7 +138,7 @@ Common/                        shared net10.0 lib
 
 WebAlerter/                    StrawmanChecker.cs, Models/StrawmanTrade.cs
 
-Tests/                         xunit: CryptoLifecycleTests (coin lifespans, collapse, buy limit), ChallengeTests, HeistTests (heists, the Vault, card drops), ShortTests, JackpotPrizeTests, MarketEventTests, JackpotUncappedTests, SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
+Tests/                         xunit: CrashManagerTests (rocket flights with a fake clock), ButtonAccessTests (other players pressing buttons), CryptoLifecycleTests (coin lifespans, collapse, buy limit), ChallengeTests, HeistTests (heists, the Vault, card drops), ShortTests, JackpotPrizeTests, MarketEventTests, JackpotUncappedTests, SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
 ```
 
 ## Where to look

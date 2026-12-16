@@ -47,7 +47,7 @@ namespace DiscordBot.Managers
             {
                 case "out":
                     await component.DeferAsync();
-                    if (!await _crashManager.CashOut(component.User.Id))
+                    if (!await _crashManager.CashOut(component.User.Id, component.Message.Id))
                         await ReplyPrivately(component, "That rocket's already gone.");
                     return;
                 case "again":
