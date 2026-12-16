@@ -4,6 +4,7 @@ using DiscordBot.Exceptions;
 using DiscordBot.Games;
 using DiscordBot.Games.Managers;
 using DiscordBot.Models;
+using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -37,7 +38,23 @@ namespace DiscordBot.Managers
                     throw new BadInputException($"Auto cash-out is a multiplier like `2x`, from 1.01x to {CrashGame.MaxMultiplier:0}x.");
                 target = t;
             }
-            await _crashManager.Launch(account, bet, target, message.Channel);
+            //off the gateway task: it posts the rocket, which can wait on Discord. The checks above ran here, so typos still answer at once
+            var channel = message.Channel;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await _crashManager.Launch(account, bet, target, channel);
+                }
+                catch (BadInputException ex)
+                {
+                    await channel.SendMessageAsync(ex.Message, allowedMentions: AllowedMentions.None);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Launching a crash round failed");
+                }
+            });
         }
 
         private async Task CrashComponent(SocketMessageComponent component, string action, string[] args)

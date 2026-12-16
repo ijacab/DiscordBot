@@ -40,6 +40,7 @@ namespace Tests
                 var account = new CoinAccount { UserId = userId, Name = "pilot" + userId, NetWorth = cash };
                 account.JackpotRollHour = DateTime.UtcNow.Ticks / TimeSpan.TicksPerHour; //no random jackpot rolls on the settled bet
                 account.JackpotRollsThisHour = BetManager.JackpotRollsPerHour;
+                account.LastGambleDate = DateTime.UtcNow.ToString("yyyyMMdd"); //no first-gamble daily roll to muddy the sums
                 Coins.GetAll().Accounts.Add(account);
                 return account;
             }
@@ -93,6 +94,13 @@ namespace Tests
             return pad.Messages.Keys.Max();
         }
 
+        /// <summary>Waits (up to 5 s) for something the background loop does, instead of sleeping a guessed time.</summary>
+        private static async Task Until(Func<bool> condition)
+        {
+            for (int i = 0; i < 500 && !condition(); i++) await Task.Delay(10);
+            Assert.True(condition(), "timed out waiting");
+        }
+
         private static int Edits(Mock<IUserMessage> message) =>
             message.Invocations.Count(i => i.Method.Name == nameof(IUserMessage.ModifyAsync));
 
@@ -123,9 +131,8 @@ namespace Tests
             for (int i = 0; i < 5; i++)
                 await pad.Crash.CashOut(81_999, message);
             pad.Clock += TimeSpan.FromSeconds(5);
-            await Task.Delay(120);
+            await Until(() => Edits(pad.Messages[message]) >= 2); //it kept climbing after other people pressed its button
 
-            Assert.True(Edits(pad.Messages[message]) >= 2, "the rocket kept climbing after other people pressed its button");
             Assert.True(pad.Crash.IsFlying(81_011));
         }
 
@@ -136,19 +143,15 @@ namespace Tests
             var me = pad.Add(81_021);
             ulong message = await Launch(pad, me, 1_000, crashAt: 50);
             pad.Clock += TimeSpan.FromSeconds(4);
-            await Task.Delay(100); //a frame or two reaches the channel
+            await Until(() => Edits(pad.Messages[message]) >= 1); //a frame reaches the channel
 
-            var round = RoundShown(pad, message);
             Assert.True(await pad.Crash.CashOut(81_021, message));
 
             Assert.False(pad.Crash.IsFlying(81_021));
             Assert.DoesNotContain(81_021UL, pad.Bets.InitiatedBetUserIds.ToList());
             Assert.True(me.NetWorth > 9_000, "cashed out above the stake");
-            Assert.InRange(me.NetWorth, 9_000 + 1_000 * 1.0, 9_000 + 1_000 * CrashGame.MultiplierAt(TimeSpan.FromSeconds(4)) + 0.01);
-            Assert.NotNull(round);
+            Assert.InRange(me.NetWorth, 9_000 + 1_000 * 1.0 + 1, 9_000 + 1_000 * CrashGame.MultiplierAt(TimeSpan.FromSeconds(4)) + 0.01); //above the stake: a climbing frame was shown
         }
-
-        private static string RoundShown(Pad pad, ulong message) => pad.Messages[message].Invocations.Count > 0 ? "edited" : null;
 
         [Fact]
         public async Task CashingOutTwice_PaysOnce()
@@ -157,7 +160,7 @@ namespace Tests
             var me = pad.Add(81_031);
             ulong message = await Launch(pad, me, 1_000, crashAt: 50);
             pad.Clock += TimeSpan.FromSeconds(3);
-            await Task.Delay(80);
+            await Until(() => Edits(pad.Messages[message]) >= 1);
 
             Assert.True(await pad.Crash.CashOut(81_031, message));
             double afterFirst = me.NetWorth;
@@ -173,12 +176,12 @@ namespace Tests
             for (ulong other = 81_042; other < 81_050; other++) pad.Add(other);
             ulong message = await Launch(pad, me, 1_000, crashAt: 50);
             pad.Clock += TimeSpan.FromSeconds(3);
-            await Task.Delay(80);
+            await Until(() => Edits(pad.Messages[message]) >= 1);
 
             var clicks = Enumerable.Range(0, 16).Select(i => Task.Run(() => pad.Crash.CashOut(i % 2 == 0 ? 81_041UL : 81_042UL + (ulong)(i % 7), message))).ToList();
             bool[] results = await Task.WhenAll(clicks);
 
-            Assert.Equal(1, results.Count(r => r)); //only the owner's first click did anything
+            Assert.Equal(1, results.Count(r => r)); //only one click settled it: the rest were refused or too late
             Assert.Equal(1, pad.Messages[message].Invocations.Count(i => i.Method.Name == nameof(IUserMessage.ModifyAsync) && FinalEmbed(i)));
             Assert.DoesNotContain(81_041UL, pad.Bets.InitiatedBetUserIds.ToList());
             Assert.All(Enumerable.Range(81_042, 7), id => Assert.Equal(10_000, pad.Coins.GetAll().Accounts.First(a => a.UserId == (ulong)id).NetWorth, 2));
@@ -215,7 +218,7 @@ namespace Tests
             ulong ma = await Launch(pad, a, 1_000, crashAt: 50);
             ulong mb = await Launch(pad, b, 2_000, crashAt: 50);
             pad.Clock += TimeSpan.FromSeconds(4);
-            await Task.Delay(80);
+            await Until(() => Edits(pad.Messages[ma]) >= 1 && Edits(pad.Messages[mb]) >= 1);
 
             Assert.True(await pad.Crash.CashOut(81_061, ma));
             Assert.False(pad.Crash.IsFlying(81_061));
@@ -235,12 +238,14 @@ namespace Tests
             var a = pad.Add(81_071);
             var b = pad.Add(81_072);
             ulong ma = await Launch(pad, a, 1_000, crashAt: 50);
-            await Launch(pad, b, 1_000, crashAt: 50);
+            ulong mb = await Launch(pad, b, 1_000, crashAt: 50);
             pad.Messages[ma].Setup(m => m.ModifyAsync(It.IsAny<Action<MessageProperties>>(), It.IsAny<RequestOptions>())).Throws(new InvalidOperationException("gone"));
             pad.Clock += TimeSpan.FromSeconds(2);
-            await Task.Delay(60);
+            await Until(() => Edits(pad.Messages[mb]) >= 2); //b keeps getting frames while a's edits are refused
 
             Assert.True(pad.Crash.IsFlying(81_072));
+            Assert.True(await pad.Crash.CashOut(81_072, mb));
+            Assert.True(b.NetWorth > 9_000);
         }
 
         [Fact]
@@ -262,9 +267,8 @@ namespace Tests
             var me = pad.Add(81_091);
             ulong message = await Launch(pad, me, 1_000, crashAt: 1.2);
             pad.Clock += TimeSpan.FromSeconds(60); //well past the crash point
-            await Task.Delay(120);
+            await Until(() => !pad.Crash.IsFlying(81_091) && !pad.Bets.InitiatedBetUserIds.Contains(81_091UL));
 
-            Assert.False(pad.Crash.IsFlying(81_091));
             Assert.DoesNotContain(81_091UL, pad.Bets.InitiatedBetUserIds.ToList());
             Assert.Equal(9_000, me.NetWorth, 2);
             Assert.True(pad.Coins.GetAll().JackpotPool > 0, "a lost bet feeds the jackpot");
@@ -279,9 +283,8 @@ namespace Tests
             var me = pad.Add(81_101);
             await Launch(pad, me, 1_000, crashAt: 50, auto: 2.0);
             pad.Clock += TimeSpan.FromSeconds(10); //e^(0.12 x 10) = 3.3x
-            await Task.Delay(120);
+            await Until(() => !pad.Crash.IsFlying(81_101) && !pad.Bets.InitiatedBetUserIds.Contains(81_101UL));
 
-            Assert.False(pad.Crash.IsFlying(81_101));
             Assert.Equal(9_000 + 2_000, me.NetWorth, 2);
         }
 
@@ -296,7 +299,7 @@ namespace Tests
                 .Returns(Task.FromException(new InvalidOperationException("rate limited")))
                 .Returns(Task.CompletedTask).Returns(Task.CompletedTask).Returns(Task.CompletedTask).Returns(Task.CompletedTask);
             pad.Clock += TimeSpan.FromSeconds(3);
-            await Task.Delay(120);
+            await Until(() => Edits(edits) >= 3); //the refused frame and the ones after it
 
             Assert.True(pad.Crash.IsFlying(81_111), "a single failed frame must not settle the round");
             Assert.True(await pad.Crash.CashOut(81_111, message));
@@ -310,27 +313,46 @@ namespace Tests
             ulong message = await Launch(pad, me, 1_000, crashAt: 50);
             pad.Messages[message].Setup(m => m.ModifyAsync(It.IsAny<Action<MessageProperties>>(), It.IsAny<RequestOptions>())).Returns(Task.FromException(new InvalidOperationException("deleted")));
             pad.Clock += TimeSpan.FromSeconds(3);
-            await Task.Delay(400);
+            await Until(() => !pad.Crash.IsFlying(81_121) && !pad.Bets.InitiatedBetUserIds.Contains(81_121UL)); //it doesn't hang open forever
 
-            Assert.False(pad.Crash.IsFlying(81_121)); //it doesn't hang open forever
             Assert.DoesNotContain(81_121UL, pad.Bets.InitiatedBetUserIds.ToList());
         }
 
         [Fact]
-        public async Task WhenTheLaunchMessageFails_TheRoundStillSettles()
+        public async Task WhenTheLaunchMessageFails_TheStakeIsReturned_AndNoRoundOpens()
         {
             var pad = Setup();
             var me = pad.Add(81_131);
             pad.Channel.Setup(c => c.SendMessageAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<Embed>(), It.IsAny<RequestOptions>(), It.IsAny<AllowedMentions>(),
                     It.IsAny<MessageReference>(), It.IsAny<MessageComponent>(), It.IsAny<ISticker[]>(), It.IsAny<Embed[]>(), It.IsAny<MessageFlags>(), It.IsAny<PollProperties>()))
                 .ThrowsAsync(new InvalidOperationException("no permission"));
-            await pad.Crash.Launch(me, 1_000, 1.5, pad.Channel.Object, Crashing(50));
-            pad.Clock += TimeSpan.FromSeconds(10);
-            await Task.Delay(120);
+
+            await Assert.ThrowsAsync<BadInputException>(() => pad.Crash.Launch(me, 1_000, 1.5, pad.Channel.Object, Crashing(50)));
 
             Assert.False(pad.Crash.IsFlying(81_131));
             Assert.DoesNotContain(81_131UL, pad.Bets.InitiatedBetUserIds.ToList());
-            Assert.Equal(9_000 + 1_500, me.NetWorth, 2);
+            Assert.Equal(10_000, me.NetWorth, 2);
+            Assert.Equal(0, pad.Coins.GetAll().JackpotPool, 2);
+            Assert.False(await pad.Crash.CashOut(81_131, 12345)); //no button exists to press
+        }
+
+        [Fact]
+        public async Task AFinalScreenThatFailsOnce_IsRetried_AndTheMoneyIsPaidOnce()
+        {
+            var pad = Setup();
+            var me = pad.Add(81_151);
+            ulong message = await Launch(pad, me, 1_000, crashAt: 50);
+            pad.Clock += TimeSpan.FromSeconds(3);
+            await Until(() => Edits(pad.Messages[message]) >= 1);
+            pad.Messages[message].SetupSequence(m => m.ModifyAsync(It.IsAny<Action<MessageProperties>>(), It.IsAny<RequestOptions>()))
+                .Returns(Task.FromException(new InvalidOperationException("hiccup")))
+                .Returns(Task.CompletedTask);
+
+            Assert.True(await pad.Crash.CashOut(81_151, message));
+
+            Assert.Equal(1, pad.Messages[message].Invocations.Count(i => i.Method.Name == nameof(IUserMessage.ModifyAsync) && FinalEmbed(i)) - 1); //the first final edit was refused, the retry went through
+            Assert.False(await pad.Crash.CashOut(81_151, message));
+            Assert.True(me.NetWorth > 9_000);
         }
 
         // ---- the buttons

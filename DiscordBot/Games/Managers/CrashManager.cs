@@ -74,15 +74,19 @@ namespace DiscordBot.Games.Managers
                 AutoCashOut = autoCashOut,
                 LaunchedAt = Now(),
             };
-            _rounds[account.UserId] = round;
             try
             {
                 round.Message = await channel.SendMessageAsync(embed: Flying(round, 1.00), components: CashOutButton(round));
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Crash message failed; settling at once");
+                //no message means no Cash out button, so the player could never play the round: give the stake back
+                _logger.LogWarning(ex, "Crash message failed; refunding the stake");
+                await _betManager.CancelBet(account.UserId, account.Name, bet);
+                throw new BadInputException("I couldn't post the rocket here (check my Send Messages and Embed Links permissions). Your bet was returned.");
             }
+            //only now can a button exist, so a click from an older flight can't reach this round while its message is still being sent
+            _rounds[account.UserId] = round;
             _ = Task.Run(() => Fly(round));
         }
 
@@ -151,8 +155,7 @@ namespace DiscordBot.Games.Managers
         {
             if (!_rounds.TryGetValue(userId, out var round)) return false;
             if (messageId.HasValue && round.Message != null && round.Message.Id != messageId.Value) return false;
-            await Settle(round, clicked: true);
-            return true;
+            return await Settle(round, clicked: true);
         }
 
         /// <summary>
@@ -160,12 +163,12 @@ namespace DiscordBot.Games.Managers
         /// as long as that frame was below the crash point; a crash is only revealed by the next frame, so a click in between
         /// still pays what was on screen. The loop ends it at the auto cash-out, the cap or the crash, all by the clock.
         /// </summary>
-        private async Task Settle(CrashRound round, bool clicked)
+        private async Task<bool> Settle(CrashRound round, bool clicked)
         {
             await round.Gate.WaitAsync();
             try
             {
-                if (round.Finished) return;
+                if (round.Finished) return false;
                 round.Finished = true;
                 _rounds.TryRemove(round.UserId, out _);
 
@@ -179,12 +182,27 @@ namespace DiscordBot.Games.Managers
                 if (round.Message != null)
                 {
                     var embed = cashedAt.HasValue ? Landed(round, cashedAt.Value, winnings, account.NetWorth, extra) : Crashed(round, account.NetWorth, extra);
-                    await round.Message.ModifyAsync(m => { m.Embed = embed; m.Components = AgainButton(round); });
+                    //the final screen is what takes the live button away, so a refused edit is tried once more
+                    for (int attempt = 1; ; attempt++)
+                    {
+                        try
+                        {
+                            await round.Message.ModifyAsync(m => { m.Embed = embed; m.Components = AgainButton(round); });
+                            break;
+                        }
+                        catch (Exception ex) when (attempt < 2)
+                        {
+                            _logger.LogWarning(ex, "Final crash screen for {User} failed; trying again", round.UserId);
+                            await Task.Delay(500);
+                        }
+                    }
                 }
+                return true;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Settling a crash round for {User} failed", round.UserId);
+                return true; //the round is over (and its bet closed or logged) either way
             }
             finally
             {
