@@ -132,12 +132,12 @@ namespace DiscordBot.Games
             return new EmbedBuilder().WithTitle($"🏠 {name}'s garage").WithDescription(text.ToString()).WithColor(Color.DarkBlue).Build();
         }
 
-        public static string Help => $"🚨 **Grand Theft Auto**: `.gta 1000` puts $1,000 up and drops you on a street of parked cars. "
-            + "Pick one to steal: get away and your haul is multiplied by the car's number, get caught and the cops take the lot. "
-            + $"Bigger cars pay more but are harder to get away with, and add wanted stars. At {GtaGame.WantedAt}⭐ the cops are on you: shake them (back alleys, roadblock or bridge jump, all gambles) "
-            + $"or surrender for {GtaGame.SurrenderFee:0%} of the haul. A 🎨 respray ({GtaGame.RespraySplash:0%}) takes a star off before that, 🏁 a street race doubles the haul or loses it, "
-            + $"and the 💰 chop shop pays out. The haul tops out at {GtaGame.MaxMultiple:0}x the stake. A job left alone for {GtaGame.IdleLimit.TotalMinutes:0} minutes is sold off for you. "
-            + $"`.gta` alone bets the minimum ({Money.MinBetShare:P0} of your cash). `.gta garage [@person]` is the collection. "
-            + $"Every gamble pays back {GtaGame.Payback:P0} on average, however you play it.";
+        public static string Help => $"🚨 **Grand Theft Auto**: `.gta 1000` puts $1,000 up and drops you on a street of parked cars.\n\n"
+            + "Pick one to steal. Get away and your haul is multiplied by the car's number; get caught and the cops take the lot. Bigger cars pay more but are harder to get away with, and add wanted stars.\n\n"
+            + $"At {GtaGame.WantedAt}⭐ the cops are on you: shake them (back alleys, roadblock or bridge jump, all gambles) or surrender for {GtaGame.SurrenderFee:0%} of the haul. "
+            + $"A 🎨 respray ({GtaGame.RespraySplash:0%}) takes a star off first, a 🏁 street race doubles the haul or loses it, and the 💰 chop shop pays out.\n\n"
+            + $"The haul tops out at {GtaGame.MaxMultiple:0}x the stake. A job left alone for {GtaGame.IdleLimit.TotalMinutes:0} minutes is sold for you. "
+            + $"`.gta` alone bets the minimum ({Money.MinBetShare:P0} of your cash); `.gta garage [@person]` shows the collection.\n\n"
+            + $"Every gamble pays back {GtaGame.Payback:P0} on average, however you play.";
     }
 }

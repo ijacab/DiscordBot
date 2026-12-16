@@ -50,7 +50,7 @@ namespace DiscordBot.Games
                 (s.IsRevenge ? $" (🔥 +{RaidRules.RevengeBonus:0%})" : ""));
             if (s.IsVault)
             {
-                lines.Add($"**The Vault**: {s.Rooms.Count} rooms, each **{M(s.Rooms[0].Loot)}** of the jackpot. Stake {RaidRules.VaultStakeShare:0%} of your worth (at least {M(RaidRules.VaultMinStake)}); if you're caught it goes into the jackpot.");
+                lines.Add($"**The Vault**: {s.Rooms.Count} rooms, each **{M(s.Rooms[0].Loot)}** of the jackpot. Stake {RaidRules.VaultStakeShare:0%} of your worth (at least {M(RaidRules.VaultMinStake)}). Caught, it goes to the jackpot.");
             }
             else
             {

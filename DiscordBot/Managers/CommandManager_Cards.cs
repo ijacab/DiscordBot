@@ -380,7 +380,7 @@ namespace DiscordBot.Managers
                 return own ? "No gang yet. A card drops in the active chats every hour or two: press **Claim** first to get it." : $"{account.Name} has no gang.";
 
             var crew = GangRules.Crew(account.Cards, now);
-            lines.Add($"**{ordered.Count}/{GangRules.MaxCards} cards** · heist crew power **{RaidRules.TotalPower(crew, account.Cards):0}** ({crew.Count} ready) · defence **{RaidRules.TotalPower(GangRules.Defenders(account.Cards), account.Cards):0}** plus your places' security\n⚔️ Gang fight power **{GangFight.GangPower(account.Cards):0}** (every card, with the family bonus)");
+            lines.Add($"**{ordered.Count}/{GangRules.MaxCards} cards** · heist crew power **{RaidRules.TotalPower(crew, account.Cards):0}** ({crew.Count} ready) · defence **{RaidRules.TotalPower(GangRules.Defenders(account.Cards), account.Cards):0}** plus your places' security\n⚔️ Gang fight power **{GangFight.GangPower(account.Cards):0}**");
             var families = GangRules.Families(ordered);
             if (families.Count > 0)
                 lines.Add($"👪 Family bonus ({GangRules.FamilyBonusPerRelative:0%} power per relative with the same surname): " +
@@ -400,7 +400,7 @@ namespace DiscordBot.Managers
                 lines.Add($"`{i + 1,2}` {card.Line()}{rest}");
             }
             if (own)
-                lines.Add($"\n`.gang N` shows a card · `.train N` / `.train N max` · `.fuse common` ({GangRules.FuseCount} into one better) · `.scrap N into M` (XP) · `.trade @someone N for M` · `.raid @someone`");
+                lines.Add("\n`.gang N` · `.train N` · `.fuse common` · `.scrap N into M` · `.trade @someone N for M` · `.raid @someone`");
             var s = account.Stats;
             lines.Add($"Raids won {s.RaidsWon} / lost {s.RaidsLost} · defences won {s.DefencesWon} / lost {s.DefencesLost}" + (account.RaidStreak >= 2 ? $" · 🔥 {account.RaidStreak} jobs in a row" : ""));
             return string.Join("\n", lines);

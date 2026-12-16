@@ -82,5 +82,6 @@ The owner wants these exactly as they are. Reviewers and agents must not report 
 - Hardcoded admin/bot IDs live in `CommandManager_Main.cs` (`_adminIds`, `_botId`); blacklists in `appsettings.json` (`AppSettings.cs`).
 - Discord message limit 2000 chars (`_messageCharLimit`); keep replies under it. Embeds are capped at 6000 chars total and 1024 per field, so long lists go through `TextPaginator.Paginate` (`Common/Helpers/TextPaginator.cs`) and send one embed per message, as `.help` does.
 - `mappings.json` / `reminders.json` are runtime data copied to output.
+- Player-facing text: short, with a blank line (`\n\n`) between ideas rather than one long paragraph. A command `Description` starts with a one-sentence summary (`.help` shows only that), then paragraphs for the details.
 - Patch notes: a significant change gets a one-line entry at the top of `PatchNotes.All` (`Models/PatchNotes.cs`); `.patchnotes` shows them.
 - Branch `gambling-rework` is active; `master` is the deploy branch.

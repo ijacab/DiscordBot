@@ -147,7 +147,7 @@ namespace DiscordBot.Models
             new PowerUpDefinition { Id = PowerUpIds.SafetyNet, Name = "Safety Net", Weight = Common, Kind = PowerUpKind.Charges, Charges = SafetyNetCharges, Duration = HoldTime,
                 Description = "Your next losing bet refunds 75% of what you lost." },
             new PowerUpDefinition { Id = PowerUpIds.Shield, Name = "Shield", Weight = Uncommon, Kind = PowerUpKind.Charges, Charges = ShieldCharges, Duration = ShieldDuration,
-                Description = "Absorbs the next 2 attacks on you (daily roll steal, shells, pickpockets, Musical Chairs, a heist that gets away) for up to 48 hours. An absorbed attack is used up and takes nothing. Catch-up items still get through." },
+                Description = "Absorbs the next 2 attacks on you (roll steal, shells, pickpockets, Musical Chairs, a heist that gets away) for up to 48 hours. Catch-up items still get through." },
             new PowerUpDefinition { Id = PowerUpIds.Stimulus, Name = "Stimulus", Weight = Common, Kind = PowerUpKind.Instant,
                 Description = "Get 10% of your net worth, at least $5,000." },
             new PowerUpDefinition { Id = PowerUpIds.JackpotDip, Name = "Jackpot Dip", Weight = Rare, Kind = PowerUpKind.Instant,
@@ -171,7 +171,7 @@ namespace DiscordBot.Models
 
             //catch-up
             new PowerUpDefinition { Id = PowerUpIds.TaxTheRich, Name = "Tax the Rich", Weight = Uncommon, Kind = PowerUpKind.Instant, Category = PowerUpCategory.CatchUp,
-                Description = "The top 3 each pay 10% of their net worth, shared evenly between every other active player, you included. Can't be dodged; what they can't pay in cash goes on their debt." },
+                Description = "The top 3 each pay 10% of their net worth, shared among every other active player, you included. Can't be dodged." },
             new PowerUpDefinition { Id = PowerUpIds.PotShare, Name = "Pot Share", Weight = Rare, Kind = PowerUpKind.Instant, Category = PowerUpCategory.CatchUp,
                 Description = $"Take {PotSharePercent:0%} of the jackpot and split it evenly between the poorest half of active players, you included. Not for the top of the leaderboard." },
         };

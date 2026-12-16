@@ -65,6 +65,7 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-22", "✂️ Shorter help and result texts, split into paragraphs: `.help` pages, buy/sell/short lines, `.gang`, `.raid`, `.jackpot`, `.gta help`, roulette and lobbies."),
             new PatchNote("2026-12-22", "📱 `.lb`, `.stocks` and `.portfolio` tables are narrower so they stay lined up on a phone. `.lb full` adds stocks, property and debt."),
             new PatchNote("2026-12-22", "🚨 New game `.gta`: steal cars for a bigger haul, shake the cops (3⭐), race, respray, then sell at the chop shop before you get caught. `.gta garage` is your collection."),
             new PatchNote("2026-12-21", "📊 `.lb`, `.stocks` and your `.portfolio` stocks and shorts are now neat tables (rows and columns, short figures like $1.2M) with less text around them."),

@@ -20,9 +20,9 @@ namespace DiscordBot.Games
         {
             var embed = new EmbedBuilder().WithTitle("🥊 Gang fight");
             var lines = new List<string>();
-            lines.Add($"Ante **{M(s.Ante)}** · pot **{M(s.Pot)}**. Every gang fights with all its cards, one gang is taken out each round (the weakest most often), and the last one standing wins the pot less {GangFight.RakeShare:0%} for the jackpot.");
+            lines.Add($"Ante **{M(s.Ante)}** · pot **{M(s.Pot)}**. Every gang fights with all its cards. One is taken out each round (the weakest most often); the last wins the pot less {GangFight.RakeShare:0%} for the jackpot.");
             if (s.Fighters.Any(f => f.Stake < s.Ante))
-                lines.Add("🃏 Some are in short (all-in): a gang wins from each other gang only as much as it put in itself, and the rest of the stakes comes back.");
+                lines.Add("🃏 Short stacks (all-in) win only what they put in; the rest comes back.");
 
             //three columns: who, how strong, and how likely to win. Fighters taken out show their place instead
             var chances = GangFight.WinChances(s.Fighters.Select(f => f.Power).ToList());
@@ -50,7 +50,7 @@ namespace DiscordBot.Games
             switch (s.Stage)
             {
                 case GangFightStage.Lobby:
-                    lines.Add($"**Join** to put in {M(s.Ante)}, or all your cash if you have less, down to a tenth of the ante (2 to {GangFight.MaxFighters} gangs). 👑 {Format.Sanitize(s.Host?.Name ?? "?")} can **start** it now, or it starts <t:{new DateTimeOffset(DateTime.SpecifyKind(s.Deadline, DateTimeKind.Utc)).ToUnixTimeSeconds()}:R>. Win chances change as people join.");
+                    lines.Add($"**Join** with {M(s.Ante)} (or all your cash if less, down to a tenth of the ante). 2 to {GangFight.MaxFighters} gangs.\n👑 {Format.Sanitize(s.Host?.Name ?? "?")} can **start** it now, or it starts <t:{new DateTimeOffset(DateTime.SpecifyKind(s.Deadline, DateTimeKind.Utc)).ToUnixTimeSeconds()}:R>.");
                     break;
                 case GangFightStage.Fighting:
                     lines.Add(RoundLog(s));
@@ -63,7 +63,7 @@ namespace DiscordBot.Games
                         lines.Add(RoundLog(s));
                         var w = s.Winner;
                         if (w != null && s.Result != null)
-                            lines.Add($"🏆 **{Format.Sanitize(w.Name)}** wins **{M(s.Result.Payout)}** (**{Signed(s.Result.Payout - s.Result.WinnerMatched)}** on what was at risk). {M(s.Result.Rake)} went into the jackpot. Every other gang loses what was matched" + (s.Result.Refunded.Count > 0 ? "; stakes nobody could match came back: " + string.Join(", ", s.Result.Refunded) + "." : "."));
+                            lines.Add($"🏆 **{Format.Sanitize(w.Name)}** wins **{M(s.Result.Payout)}** (**{Signed(s.Result.Payout - s.Result.WinnerMatched)}** on what was at risk). {M(s.Result.Rake)} went to the jackpot." + (s.Result.Refunded.Count > 0 ? "\nUnmatched stakes came back: " + string.Join(", ", s.Result.Refunded) + "." : "."));
                         if (s.Result != null)
                         {
                             if (s.Result.Notes.Count > 0) lines.Add(string.Join("\n", s.Result.Notes));

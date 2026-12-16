@@ -335,10 +335,10 @@ namespace DiscordBot.Managers
                 yours = $" You hold {holdings}, so a win pays **{share:P0}** ({Money.Format(Math.Floor(_coinService.JackpotPool * share))}).";
             }
             return $"🎰 **Jackpot: {Money.Format(_coinService.JackpotPool)}**\n"
-                + $"**Fills from** {BetManager.JackpotLossShare:P0} of lost bets, taxes and debt repayments.\n"
-                + $"**Win it:** bet all your cash (`max`) up to ${BetManager.JackpotSmallBetLimit:N0}, or {BetManager.JackpotBigBetShare:P0} of it or more above that, for a {BetManager.JackpotWinChance:P0} roll ({BetManager.JackpotRollsPerHour} an hour). Five 💎 on `.slots` win it too.\n"
-                + $"**Your cut:** each property and stock position takes some off: 1 / (1 + {BetManager.JackpotHoldingPenalty:0.00} x holdings) of the pot.{yours}\n"
-                + "Power-ups (Jackpot Dip, Pot Share, Scratchie) and the 🏦 Vault also take from it. Winnings can't go back in.";
+                + $"**Fills from** {BetManager.JackpotLossShare:P0} of lost bets, taxes and debt repayments.\n\n"
+                + $"**Win it:** bet all your cash (`max`) up to ${BetManager.JackpotSmallBetLimit:N0}, or {BetManager.JackpotBigBetShare:P0}+ of it above that, for a {BetManager.JackpotWinChance:P0} roll ({BetManager.JackpotRollsPerHour} an hour). Five 💎 on `.slots` win it too.\n\n"
+                + $"**Your cut:** each property and stock position takes some off: 1 / (1 + {BetManager.JackpotHoldingPenalty:0.00} x holdings) of the pot.{yours}\n\n"
+                + "Power-ups and the 🏦 Vault also draw from it. Winnings can't go back in.";
         }
 
         private async Task Stats(DiscordSocketClient client, SocketMessage message, List<string> args)

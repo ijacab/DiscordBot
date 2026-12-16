@@ -74,9 +74,9 @@ namespace DiscordBot.Games
         public static string PayTable()
         {
             string Row(SlotSymbol s) => $"{SlotMachine.Emoji(s)} x{SlotMachine.PayFor(s, 3):0} · x{SlotMachine.PayFor(s, 4):0} · x{SlotMachine.PayFor(s, 5):0}";
-            return "Your bet is split over 7 lines: the 5 rows and both diagonals. A line pays for 3, 4 or 5 of a kind in a row from the left (x its share of the bet).\n"
+            return "Your bet is split over 7 lines (5 rows, 2 diagonals). A line pays for 3, 4 or 5 of a kind from the left.\n\n"
                 + string.Join("\n", new[] { SlotSymbol.Seven, SlotSymbol.Star, SlotSymbol.Bell, SlotSymbol.Grape, SlotSymbol.Orange, SlotSymbol.Lemon, SlotSymbol.Cherry }.Select(Row)) + "\n"
-                + $"💎 x{SlotMachine.PayFor(SlotSymbol.Diamond, 3):0} · x{SlotMachine.PayFor(SlotSymbol.Diamond, 4):0} · 💎💎💎💎💎 **JACKPOT**: takes the pool, from x{SlotMachine.JackpotFloorMultiple:0} up to x{SlotMachine.JackpotCapMultiple:0} your whole bet\n"
+                + $"💎 x{SlotMachine.PayFor(SlotSymbol.Diamond, 3):0} · x{SlotMachine.PayFor(SlotSymbol.Diamond, 4):0} · 💎💎💎💎💎 **JACKPOT** (x{SlotMachine.JackpotFloorMultiple:0} to x{SlotMachine.JackpotCapMultiple:0} your bet)\n"
                 + $"🍒🍒 x{SlotMachine.TwoCherriesMultiple:0} · 🍒 on the left reel x{SlotMachine.LeftCherryMultiple:0.#}";
         }
 

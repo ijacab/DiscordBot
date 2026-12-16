@@ -344,7 +344,7 @@ namespace DiscordBot.Managers
             EnsureNotBetting(userId, "trading stocks");
             CoinAccount account = await _coinService.Get(userId, username);
             var (stock, shares, cost) = _stockService.Buy(account, symbol, amount);
-            return ($"{mention} bought {shares} share(s) of {stock.Symbol} at an average ${Stock.FormatPrice(cost / shares)} for ${FormatHelper.GetCommaNumber(cost)}. {stock.Symbol} is now ${Stock.FormatPrice(stock.Price)}. Cash is now ${FormatHelper.GetCommaNumber(account.NetWorth)}.", stock.Symbol);
+            return ($"{mention} bought {shares} {stock.Symbol} at ${Stock.FormatPrice(cost / shares)} each for ${FormatHelper.GetCommaNumber(cost)}.\n{stock.Symbol} is now ${Stock.FormatPrice(stock.Price)} · cash ${FormatHelper.GetCommaNumber(account.NetWorth)}", stock.Symbol);
         }
 
         /// <summary>Sells for a player and returns the public line, for `.sell` and the Sell buttons.</summary>
@@ -353,7 +353,7 @@ namespace DiscordBot.Managers
             EnsureNotBetting(userId, "trading stocks");
             CoinAccount account = await _coinService.Get(userId, username);
             var (stock, shares, gross, tax) = _stockService.Sell(account, symbol, amount);
-            return ($"{mention} sold {shares} share(s) of {stock.Symbol} at an average ${Stock.FormatPrice(gross / shares)} for ${FormatHelper.GetCommaNumber(gross)}, less ${FormatHelper.GetCommaNumber(tax)} sell tax (goes to the jackpot). {stock.Symbol} is now ${Stock.FormatPrice(stock.Price)}. Cash is now ${FormatHelper.GetCommaNumber(account.NetWorth)}.", stock.Symbol);
+            return ($"{mention} sold {shares} {stock.Symbol} at ${Stock.FormatPrice(gross / shares)} each for ${FormatHelper.GetCommaNumber(gross)}, less ${FormatHelper.GetCommaNumber(tax)} tax (to the jackpot).\n{stock.Symbol} is now ${Stock.FormatPrice(stock.Price)} · cash ${FormatHelper.GetCommaNumber(account.NetWorth)}", stock.Symbol);
         }
 
         /// <summary>Shorts for a player and returns the public line, for `.short` and the Short button.</summary>
@@ -364,7 +364,7 @@ namespace DiscordBot.Managers
             var (stock, shares, margin, tax) = _stockService.Short(account, symbol, amount);
             var position = _stockService.GetMarket().GetShort(account.UserId, stock.Symbol);
             double closeAt = (position?.EntryPrice ?? margin / shares) * Stock.ShortLiquidationMultiple;
-            return ($"{mention} shorted {shares} share(s) of {stock.Symbol} at an average ${Stock.FormatPrice(margin / shares)}: ${FormatHelper.GetCommaNumber(margin)} held as margin, plus ${FormatHelper.GetCommaNumber(tax)} tax (goes to the jackpot). You win what it falls, and lose what it rises; at ${Stock.FormatPrice(closeAt)} the short is closed and the margin lost. Cash is now ${FormatHelper.GetCommaNumber(account.NetWorth)}.", stock.Symbol);
+            return ($"{mention} shorted {shares} {stock.Symbol} at ${Stock.FormatPrice(margin / shares)} each. ${FormatHelper.GetCommaNumber(margin)} is held as margin, plus ${FormatHelper.GetCommaNumber(tax)} tax (to the jackpot).\nYou win what it falls and lose what it rises. At ${Stock.FormatPrice(closeAt)} the short closes and the margin is lost.\nCash ${FormatHelper.GetCommaNumber(account.NetWorth)}", stock.Symbol);
         }
 
         /// <summary>Covers a short for a player and returns the public line, for `.cover` and the Cover button.</summary>
@@ -373,7 +373,7 @@ namespace DiscordBot.Managers
             EnsureNotBetting(userId, "trading stocks");
             CoinAccount account = await _coinService.Get(userId, username);
             var (stock, shares, returned, profit) = _stockService.Cover(account, symbol, amount);
-            return ($"{mention} covered {shares} share(s) of {stock.Symbol} and got back ${FormatHelper.GetCommaNumber(returned)} ({SignedMoney(profit)}). {stock.Symbol} is now ${Stock.FormatPrice(stock.Price)}. Cash is now ${FormatHelper.GetCommaNumber(account.NetWorth)}.", stock.Symbol);
+            return ($"{mention} covered {shares} {stock.Symbol} and got back ${FormatHelper.GetCommaNumber(returned)} ({SignedMoney(profit)}).\n{stock.Symbol} is now ${Stock.FormatPrice(stock.Price)} · cash ${FormatHelper.GetCommaNumber(account.NetWorth)}", stock.Symbol);
         }
 
         /// <summary>Refuses while the player has a bet open, so a bet's stake can't be spent twice.</summary>

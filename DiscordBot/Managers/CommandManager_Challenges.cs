@@ -31,10 +31,9 @@ namespace DiscordBot.Managers
             var lines = account.Challenges.Select(Challenges.Describe).ToList();
             var next = new DateTime(account.ChallengeSetUtcTicks, DateTimeKind.Utc) + Challenges.SetLength - now;
             lines.Add("");
-            lines.Add($"Each pays what you put into it (the bets, the buy, the stake, the loot) up to **{Money.Format(Challenges.Reward(worth))}** ({Challenges.RewardShare:0%} of your worth), " +
-                $"at least {Money.Format(Challenges.MinReward)}; a card drop or a power-up pays it in full. All three add a streak bonus of " +
-                $"{Challenges.StreakBonusPerSet:0%} of your worth per set in a row (up to {Challenges.MaxStreak}, and at most what the three paid). Streak: **{account.ChallengeStreak}**.");
-            lines.Add($"New challenges in {(next.TotalHours >= 1 ? $"{(int)next.TotalHours}h {next.Minutes}m" : $"{Math.Max(1, (int)Math.Ceiling(next.TotalMinutes))}m")} (on your own clock, not midnight). Keep the streak by finishing a set within {Challenges.StreakWindow.TotalHours:0}h of the last.");
+            lines.Add($"Each pays what you put into it, up to **{Money.Format(Challenges.Reward(worth))}** ({Challenges.RewardShare:0%} of your worth) and at least {Money.Format(Challenges.MinReward)}. A card drop or power-up pays in full.");
+            lines.Add($"All three add a streak bonus of {Challenges.StreakBonusPerSet:0%} of your worth per set in a row (up to {Challenges.MaxStreak}). Streak: **{account.ChallengeStreak}**.");
+            lines.Add($"New challenges in {(next.TotalHours >= 1 ? $"{(int)next.TotalHours}h {next.Minutes}m" : $"{Math.Max(1, (int)Math.Ceiling(next.TotalMinutes))}m")} (on your own clock, not midnight). Keep the streak: finish a set within {Challenges.StreakWindow.TotalHours:0}h of the last.");
             return string.Join("\n", lines);
         }
 

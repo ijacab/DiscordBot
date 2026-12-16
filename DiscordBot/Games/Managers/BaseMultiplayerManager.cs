@@ -127,7 +127,7 @@ namespace DiscordBot.Games.Managers
         /// <summary>Someone created or joined the lobby. By default a new message each time.</summary>
         protected virtual Task AnnounceLobby(TGame game, TPlayer player, GameContext context, bool created)
         {
-            string how = $"If anyone else wants to join they need to press Join… or type `.{BaseCommand} betAmount` to join where 'betAmount' is the amount you want to bet. For example `.{BaseCommand} 1000`.\nPress Start or type `.{BaseCommand} start` to start the game.";
+            string how = $"Press **Join…** or type `.{BaseCommand} 1000` (your bet) to join.\n\nPress **Start** or type `.{BaseCommand} start` to begin.";
             return context.SendEmbed($"{GameName} game {(created ? "created" : "joined")}", how, LobbyButtons());
         }
 

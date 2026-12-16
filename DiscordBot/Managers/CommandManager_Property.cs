@@ -55,10 +55,9 @@ namespace DiscordBot.Managers
             if (account.Properties.Count > MaxPropertyLines)
                 output += $"…and {account.Properties.Count - MaxPropertyLines} more.\n";
 
-            output += $"\nRent and takings go to your cash each hour after the agency's {PropertyCatalog.AgencyFeeRate:0%} and a {PropertyCatalog.VacancyRate:0%} vacancy allowance; " +
-                $"rates and upkeep ({PropertyCatalog.HoldingCostPerHour:0.##%} of value an hour for houses, {PropertyCatalog.BusinessHoldingCostPerHour:0.##%} for businesses) come out with it. " +
-                $"Businesses earn more, their takings swing {PropertyCatalog.BusinessIncomeSwing:0%} either way each hour, and their prices boom and crash harder. " +
-                $"Buying costs {PropertyCatalog.StampDutyRate:0.#%} stamp duty and conveyancing, and selling costs {PropertyCatalog.SellingCostRate:0.#%}. `.sell property N` sells. `.stocksp` graphs the prices.";
+            output += $"\nRent is paid hourly after a {PropertyCatalog.AgencyFeeRate:0%} agency fee and {PropertyCatalog.VacancyRate:0%} vacancy. Upkeep comes out with it ({PropertyCatalog.HoldingCostPerHour:0.##%} of value an hour for houses, {PropertyCatalog.BusinessHoldingCostPerHour:0.##%} for businesses).\n\n" +
+                $"Businesses earn more, but takings swing {PropertyCatalog.BusinessIncomeSwing:0%} either way each hour and prices boom and crash harder.\n\n" +
+                $"Buying costs {PropertyCatalog.StampDutyRate:0.#%} stamp duty; selling costs {PropertyCatalog.SellingCostRate:0.#%}. `.sell property N` sells, `.stocksp` graphs prices.";
             await message.Channel.SendMessageAsync(embed: DiscordHelper.GetEmbedBuilder("Property", output).Build(), components: PropertyBuyButton(index));
         }
 
@@ -211,7 +210,7 @@ namespace DiscordBot.Managers
                 throw new BadInputException("That's not an amount. Try `.lien 1 5000` or `.lien 1 max`.");
             var (_, moved) = await _propertyService.MoveDebtToLien(account, number, move);
             await message.Channel.SendMessageAsync($"🏦 {message.Author.Mention} moved {Money.Format(moved)} of your debt onto your {PropertyCatalog.DisplayName(holding.Kind).ToLower()} as a lien. " +
-                $"It grows {PropertyCatalog.LienHourlyInterest:0%} an hour instead of {CoinAccount.HourlyDebtInterest:0%}, and is paid off when you sell it. `.lien pay {number}` clears it. You still owe {Money.Format(account.Debt)}.");
+                $"It grows {PropertyCatalog.LienHourlyInterest:0%} an hour instead of {CoinAccount.HourlyDebtInterest:0%} and is paid from the sale if you sell. `.lien pay {number}` clears it. You still owe {Money.Format(account.Debt)}.");
         }
 
         private static string LienText(CoinAccount account, double index)
