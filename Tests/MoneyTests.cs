@@ -137,7 +137,7 @@ namespace Tests
                 Assert.DoesNotContain(pair.Key, listed);   //never put them back
                 Assert.Contains(pair.Value, listed);       //the note they resolve to still exists
                 //a server whose marker is a retired note still hears about everything newer than the note it resolves to
-                var fresh = PatchNotes.NewSince(pair.Key, 100);
+                var fresh = PatchNotes.NewSince(pair.Key, 1000); //every note newer than the retired one, not capped at a number of posts
                 Assert.NotEmpty(fresh);
                 Assert.All(fresh, n => Assert.DoesNotContain(PatchNotes.KeyOf(n), PatchNotes.Retired.Keys));
                 Assert.Equal(PatchNotes.CountSince(pair.Value), fresh.Count);

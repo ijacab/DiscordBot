@@ -60,7 +60,7 @@ namespace DiscordBot.Services
         }
 
         /// <summary>Why <paramref name="member"/> has no crew to send right now (no gang, all resting, out of jobs this hour), or null.</summary>
-        private static string CrewRefusal(CoinAccount member, DateTime now)
+        private static string CrewRefusal(CoinAccount member, DateTime now, bool hourlyLimit = true)
         {
             if (member.Cards.Count == 0) return "You need a gang to rob anyone. Grab a card when one drops in chat.";
             if (GangRules.Crew(member.Cards, now).Count == 0)
@@ -68,7 +68,7 @@ namespace DiscordBot.Services
                 long ready = member.Cards.Min(c => c.RestedUntilUtcTicks);
                 return $"Your whole gang is lying low after the last job. The first is ready in {Wait(new DateTime(ready, DateTimeKind.Utc) - now)}.";
             }
-            if (member.RecentRaidUtcTicks.Count >= RaidRules.RaidsPerHour)
+            if (hourlyLimit && member.RecentRaidUtcTicks.Count >= RaidRules.RaidsPerHour)
             {
                 long next = member.RecentRaidUtcTicks.Min() + TimeSpan.TicksPerHour;
                 return $"You've done {RaidRules.RaidsPerHour} jobs this hour. The next one is in {Wait(new DateTime(next, DateTimeKind.Utc) - now)}.";
@@ -80,7 +80,7 @@ namespace DiscordBot.Services
         public string VaultRefusal(CoinAccount member, DateTime now, double stake)
         {
             Prune(member, now);
-            string crew = CrewRefusal(member, now);
+            string crew = CrewRefusal(member, now, hourlyLimit: false); //the Vault doesn't use up the hour's raid jobs
             if (crew != null) return crew;
             if (member.NetWorth < stake)
                 return $"The Vault needs a {Money(stake)} stake in cash ({RaidRules.VaultStakeShare:0%} of your worth, lost to the jackpot if you're caught), and you have {Money(Math.Max(0, member.NetWorth))}.";
@@ -283,7 +283,7 @@ namespace DiscordBot.Services
                     member.Power = fresh.Power;
                     member.CrewCardIds = fresh.CrewCardIds;
                     member.LeadCardId = fresh.LeadCardId;
-                    account.RecentRaidUtcTicks.Add(now.Ticks);
+                    if (!session.IsVault) account.RecentRaidUtcTicks.Add(now.Ticks); //the Vault isn't a raid, so it doesn't use up one of the hour's jobs
                     Challenges.Note(account, ChallengeKind.JoinJob, now, size: session.IsVault ? session.StakeOf(member) : Math.Min(session.StakeOf(member), session.Stake)); //what they put in, never more than the usual stake, so raising can't farm the reward
                     if (target != null) account.LastRaidOnUtcTicks[target.UserId] = now.Ticks;
                     foreach (var card in account.Cards.Where(c => member.CrewCardIds.Contains(c.Id)))

@@ -380,11 +380,14 @@ namespace DiscordBot.Managers
             await Safely("patch notes", () => AnnouncePatchNotesIfNew(client));
             _ = Safely("patch note thread cleanup", () => CleanPatchNotesFromThreadsOnce(client)); //once, in the background
 
-            //any spare cash goes straight to debt, then players with auto-sell on sell assets for what's left
+            //any spare cash goes straight to debt, then debt is put on property as liens (cash pays those down too), and only debt
+            //no property can take is left for players with auto-sell on to sell assets for
             await Safely("debt", async () =>
             {
                 await _coinService.RepayDebtsFromCash(_betManager.InitiatedBetUserIds);
-                foreach (var line in await _debtService.AutoSellForDebts(_betManager.InitiatedBetUserIds))
+                var lienLines = await _debtService.MoveDebtOntoLiens(_betManager.InitiatedBetUserIds);
+                await _debtService.PayLiensFromCash(_betManager.InitiatedBetUserIds);
+                foreach (var line in lienLines.Concat(await _debtService.AutoSellForDebts(_betManager.InitiatedBetUserIds)))
                 {
                     var debtChannel = _coinService.RecentChannels().Select(id => client.GetChannel(id) as IMessageChannel).FirstOrDefault(c => c != null && !_coinService.IsQuietChannel(c));
                     if (debtChannel != null) await debtChannel.SendMessageAsync(line);

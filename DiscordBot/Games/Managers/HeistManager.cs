@@ -27,6 +27,8 @@ namespace DiscordBot.Games.Managers
     public class HeistManager
     {
         public static readonly TimeSpan PlanningTime = TimeSpan.FromSeconds(90);
+        /// <summary>How often the Vault dashboard is reposted to the bottom of its channel.</summary>
+        public static readonly TimeSpan VaultRepostEvery = TimeSpan.FromMinutes(1);
         public static readonly TimeSpan DecideTime = TimeSpan.FromSeconds(60);
         public static readonly TimeSpan GetawayTime = TimeSpan.FromSeconds(30);
 
@@ -153,6 +155,7 @@ namespace DiscordBot.Games.Managers
                     }
                 }
                 Schedule(live, RaidRules.VaultPlanningTime);
+                KeepVaultInView(live);
                 return true;
             }
             finally
@@ -439,6 +442,39 @@ namespace DiscordBot.Games.Managers
         }
 
         /// <summary>
+        /// Reposts the Vault dashboard every <see cref="VaultRepostEvery"/> (a new message at the bottom, the old one deleted) so gambling
+        /// can't bury it. Runs until the Vault is over (<see cref="Finish"/> removes it from the heists).
+        /// </summary>
+        private void KeepVaultInView(Live live)
+        {
+            if (!live.Session.IsVault) return;
+            _ = Task.Run(async () =>
+            {
+                while (true)
+                {
+                    await Task.Delay(VaultRepostEvery);
+                    lock (_sync)
+                        if (!_heists.ContainsKey(live.Session.Id)) return;
+                    await live.Gate.WaitAsync();
+                    try
+                    {
+                        lock (_sync)
+                            if (!_heists.ContainsKey(live.Session.Id)) return;
+                        await Publish(live, bump: true);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogWarning(ex, "Couldn't repost the Vault dashboard");
+                    }
+                    finally
+                    {
+                        live.Gate.Release();
+                    }
+                }
+            });
+        }
+
+        /// <summary>
         /// A timer step failed: the heist ends with no money moved, so its crew aren't stuck "already in a job" and its target "already being
         /// robbed" until a restart.
         /// </summary>
@@ -466,7 +502,7 @@ namespace DiscordBot.Games.Managers
         }
 
         /// <param name="ended">The heist was abandoned mid-way: no countdown, no buttons.</param>
-        private async Task Publish(Live live, RaidService.HeistSettlement settled = null, string note = null, bool ended = false)
+        private async Task Publish(Live live, RaidService.HeistSettlement settled = null, string note = null, bool ended = false, bool bump = false)
         {
             var s = live.Session;
             var frame = live.Dashboard.NewFrame();
@@ -477,7 +513,9 @@ namespace DiscordBot.Games.Managers
             if (live.Picture != null) embed.WithImageUrl(frame.Add("heist", live.Picture));
             try
             {
-                await live.Dashboard.PublishAsync(frame, new[] { embed.Build() }, ended ? new ComponentBuilder().Build() : HeistView.Buttons(s));
+                var components = ended ? new ComponentBuilder().Build() : HeistView.Buttons(s);
+                if (bump) await live.Dashboard.BumpAsync(frame, new[] { embed.Build() }, components); //a new message at the bottom, the old one deleted
+                else await live.Dashboard.PublishAsync(frame, new[] { embed.Build() }, components);
             }
             catch (Exception ex)
             {

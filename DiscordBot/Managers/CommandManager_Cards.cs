@@ -449,15 +449,25 @@ namespace DiscordBot.Managers
                 await message.Channel.SendMessageAsync(await TrainAllText(account), components: GangButtons(account, DateTime.UtcNow));
                 return;
             }
+            if (numbers.Count == 2 && max) throw new BadSyntaxException();
             var card = numbers.Count == 0 ? GangRules.Ordered(account.Cards).FirstOrDefault() : GangRules.At(account.Cards, int.Parse(numbers[0].TrimStart('#')));
-            await message.Channel.SendMessageAsync(await TrainText(account, card, max), components: GangButtons(account, DateTime.UtcNow));
+            int? toLevel = numbers.Count == 2 ? int.Parse(numbers[1].TrimStart('#')) : null; //`.train N level`: train card N up to that level
+            await message.Channel.SendMessageAsync(await TrainText(account, card, max, toLevel), components: GangButtons(account, DateTime.UtcNow));
         }
 
-        private async Task<string> TrainText(CoinAccount account, BattlePerson card, bool max)
+        private async Task<string> TrainText(CoinAccount account, BattlePerson card, bool max, int? toLevel = null)
         {
             if (card == null) throw new BadInputException("You don't have a gang to train. Claim a card when one drops in chat.");
             int before = card.Level;
-            var (levels, cost) = _raidService.Train(account, card, max ? CardLevels.MaxLevel : 1);
+            int levelsWanted = 1;
+            if (toLevel is int target)
+            {
+                if (target < 1 || target > CardLevels.MaxLevel) throw new BadInputException($"Level must be between 1 and {CardLevels.MaxLevel}.");
+                if (target <= card.Level) throw new BadInputException($"{card.Name} is already level {card.Level}.");
+                levelsWanted = target - card.Level;
+            }
+            else if (max) levelsWanted = CardLevels.MaxLevel;
+            var (levels, cost) = _raidService.Train(account, card, levelsWanted);
             Challenges.Note(account, ChallengeKind.TrainCard, DateTime.UtcNow, size: cost);
             await _coinService.Update();
             string next = card.Level >= CardLevels.MaxLevel ? "Max level!" : $"Next level costs {RaidService.Money(CardLevels.TrainCost(card))}.";

@@ -154,6 +154,8 @@ namespace DiscordBot.Models
         public int LastEventId { get; set; }
         /// <summary>The latest events that started (newest first, at most <see cref="MarketEvents.MaxRecent"/>), for `.news`.</summary>
         public List<string> RecentEvents { get; set; } = new List<string>();
+        /// <summary>The last few crypto listings (a new coin after one collapsed), newest first, shown by `.news`.</summary>
+        public List<string> RecentCryptoNews { get; set; } = new List<string>();
         /// <summary>Set once every gang's cards that shared a face have been given new ones (<c>CommandManager.RepairDuplicateFacesOnce</c>).</summary>
         public bool CardFaceRepairDone { get; set; }
         /// <summary>
