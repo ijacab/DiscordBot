@@ -36,6 +36,35 @@ namespace DiscordBot.Services
             return chunks;
         }
 
+        /// <summary>
+        /// Sends a heading, <paramref name="sections"/> each in their own block with a divider between them, and a small-print
+        /// <paramref name="footer"/>. Falls back to plain split text when everything together is too long for one message.
+        /// </summary>
+        public static async Task SendSectionsAsync(IMessageChannel channel, string title, IReadOnlyList<string> sections, string footer = null, ComponentBuilder rows = null, Color? accent = null)
+        {
+            sections = sections.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+            int total = (title?.Length ?? 0) + (footer?.Length ?? 0) + sections.Sum(s => s.Length);
+            if (total > MaxChunkChars)
+            {
+                await SendAsync(channel, title, string.Join("\n\n", sections) + (footer != null ? "\n\n-# " + footer : ""), rows, accent);
+                return;
+            }
+            var container = new ContainerBuilder().WithAccentColor(accent ?? Color.DarkPurple);
+            if (!string.IsNullOrEmpty(title))
+                container.AddComponent(new TextDisplayBuilder($"### {title}"));
+            for (int i = 0; i < sections.Count; i++)
+            {
+                if (i > 0) container.AddComponent(new SeparatorBuilder(true, SeparatorSpacingSize.Small));
+                container.AddComponent(new TextDisplayBuilder(sections[i]));
+            }
+            if (!string.IsNullOrEmpty(footer))
+                container.AddComponent(new TextDisplayBuilder("-# " + footer)); //small grey print
+            if (rows != null)
+                foreach (var row in rows.ActionRows)
+                    container.AddComponent(row);
+            await channel.SendMessageAsync(components: new ComponentBuilderV2().AddComponent(container).Build(), flags: MessageFlags.ComponentsV2);
+        }
+
         /// <summary>Sends <paramref name="body"/> under <paramref name="title"/>. The buttons or menus in <paramref name="rows"/> go under the last message.</summary>
         public static async Task SendAsync(IMessageChannel channel, string title, string body, ComponentBuilder rows = null, Color? accent = null)
         {

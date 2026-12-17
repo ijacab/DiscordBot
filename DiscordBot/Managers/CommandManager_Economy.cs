@@ -82,19 +82,14 @@ namespace DiscordBot.Managers
                     parts.Add($"💳 -${FormatHelper.GetCommaNumber(account.Debt)}");
                 output += $"  ↳ {string.Join(" · ", parts)}\n";
             }
+            //the how-it-works hints are small print under the players, not more body text
+            string hints = null;
             if (showHints && prestigeDisabled)
-            {
-                output += $"\n*Each day you will get $1000. If you bet over 50% in a single bet that day you will also get an hourly bonus of {Constants.InterestPercentage}% net worth each hour for the rest of the day (UTC). Your leaderboard entry will show \\* symbol if you are currently receiving the bonus.*\n";
-                output += "\n*The more money you win from playing in a day, the more money you make from further wins (via a bonus), up to a maxmium of 3x winnings bonus.*";
-            }
+                hints = $"You get $1,000 every hour. Bet half your cash or more in one bet that day and you also get {Constants.InterestPercentage}% of your net worth each hour for the rest of the day (UTC); the * by your name shows it's on. The more you win in a day, the bigger the bonus on further wins, up to 3x.";
             else if (showHints)
-            {
-                output += $"\n*Each day you will get $1000 x P level. If you bet over 50% in a single bet that day, and bet a minimum of P level bets you will also get an hourly bonus $1000 x P level + (up to) {Constants.InterestPercentage}% net worth each hour for the rest of the day (UTC). Your leaderboard entry will show \\* symbol if you are currently receiving the bonus.*\n";
-                output += "\n*The more money you win from playing in a day, the more money you make from further wins (via a bonus), up to a maxmium of 3x winnings bonus.*\n";
-                output += $"\n*Type .prestige to level up your account if you have enough money (it will reset your money to ${FormatHelper.GetCommaNumber(_startingAmount)}). People who are lower prestige than you cannot donate to you.*";
-            }
+                hints = $"You get $1,000 x P level every hour. Bet half your cash or more in one bet that day (and at least P level bets) and you also get $1,000 x P level + up to {Constants.InterestPercentage}% of your net worth each hour for the rest of the day (UTC); the * by your name shows it's on. The more you win in a day, the bigger the bonus on further wins, up to 3x. .prestige levels you up (resets your money to ${FormatHelper.GetCommaNumber(_startingAmount)}); lower prestige players can't donate to you.";
 
-            await ComponentsV2Text.SendAsync(message.Channel, "Leaderboard", output);
+            await ComponentsV2Text.SendSectionsAsync(message.Channel, "Leaderboard", new[] { output.TrimEnd('\n') }, hints);
         }
 
         /// <summary>The highest total worth each player has ever reached, across seasons.</summary>

@@ -79,7 +79,7 @@ namespace DiscordBot.Managers
             //gold and bonds barely move, so their flat lines are left off (their prices are in the list and `.stocks GOLD` still graphs them)
             await SendMarketChart(message, market.Stocks.Where(s => s.Role == StockRole.Normal));
 
-            string output = MarketEvents.StatusLine(_coinService.GetAll()) is string running ? running + "\n" : "";
+            string running = MarketEvents.StatusLine(_coinService.GetAll());
             //one table: a row a stock with its price and how it moved, the tiers as headings and the safe havens at the end
             var rows = new List<string>();
             var head = new[] { "Stock", "Price", "5m", allTime ? "All" : "1d" };
@@ -102,9 +102,9 @@ namespace DiscordBot.Managers
                 for (int i = 0; i < stocks.Count; i++)
                     lines.Add(all[row++]);
             }
-            output += TextTable.Block(lines) + "\n*Every 5 minutes. 1d is the last day, `.stocks all` shows all time. Safe havens: gold rises in a crash, bonds pay a steady yield. `.stocks SYMBOL` graphs one (`SYMBOL all` for all time, or `48h`), `.buy`/`.sell` and `.short`/`.cover` trade.*";
-
-            await ComponentsV2Text.SendAsync(message.Channel, "Stock Market", output, StockPickMenu(StockTickerCard.Ordered(market.Stocks)));
+            //the market event, the table and a small-print footer are separate blocks (a long event line ran into the table in one box)
+            string footer = "Updates every 5 minutes. 1d = the last day; .stocks all shows all time. .stocks SYMBOL graphs one (SYMBOL all, or 48h). Gold rises in a crash and bonds pay a steady yield. Trade with .buy .sell .short .cover or the menu.";
+            await ComponentsV2Text.SendSectionsAsync(message.Channel, "Stock Market", new[] { running, TextTable.Block(lines) }, footer, StockPickMenu(StockTickerCard.Ordered(market.Stocks)));
         }
 
         /// <summary>The % change over the last day of ticks (the same window `.stocks SYMBOL` graphs by default), or 0 with no history.</summary>
