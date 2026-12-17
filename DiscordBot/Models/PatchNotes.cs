@@ -72,6 +72,7 @@ namespace DiscordBot.Models
             new PatchNote("2026-12-22", "💸 Selling is cheaper: the spread is 0.25% (was 0.5%) and the sell tax 0.5% (was 1%)."),
             new PatchNote("2026-12-22", "📰 `.news` lists new coins that replace a collapsed one."),
             new PatchNote("2026-12-22", "📜 `.portfolio` shows stocks as text again, each with the price you bought at. `.lb` is the old per-player layout, one short line each."),
+            new PatchNote("2026-12-22", "🧩 `.stocks` and `.lb` are now Discord Components V2 boxes: a heading and text under it, with the stock menu under `.stocks`. Other replies are unchanged for now."),
             new PatchNote("2026-12-22", "📜 `.portfolio` only lists what closed on its own (a short at its limit, a delisted coin) in the last 24 hours, instead of the last few ever."),
             new PatchNote("2026-12-22", "🚀 Crash no longer ends early when Discord refuses one frame, and a Cash out button from an older rocket can't cash a new one. Other players pressing your buttons never touches your game."),
             new PatchNote("2026-12-22", "✂️ Shorter help and result texts, split into paragraphs: `.help` pages, buy/sell/short lines, `.gang`, `.raid`, `.jackpot`, `.gta help`, roulette and lobbies."),

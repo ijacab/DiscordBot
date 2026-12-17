@@ -104,8 +104,7 @@ namespace DiscordBot.Managers
             }
             output += TextTable.Block(lines) + "\n*Every 5 minutes. 1d is the last day, `.stocks all` shows all time. Safe havens: gold rises in a crash, bonds pay a steady yield. `.stocks SYMBOL` graphs one (`SYMBOL all` for all time, or `48h`), `.buy`/`.sell` and `.short`/`.cover` trade.*";
 
-            await message.Channel.SendMessageAsync(embed: new EmbedBuilder().WithTitle("Stock Market").WithDescription(output).WithColor(Color.DarkPurple).Build(),
-                components: StockPickMenu(StockTickerCard.Ordered(market.Stocks)));
+            await ComponentsV2Text.SendAsync(message.Channel, "Stock Market", output, StockPickMenu(StockTickerCard.Ordered(market.Stocks)));
         }
 
         /// <summary>The % change over the last day of ticks (the same window `.stocks SYMBOL` graphs by default), or 0 with no history.</summary>

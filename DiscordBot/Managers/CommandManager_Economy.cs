@@ -94,7 +94,7 @@ namespace DiscordBot.Managers
                 output += $"\n*Type .prestige to level up your account if you have enough money (it will reset your money to ${FormatHelper.GetCommaNumber(_startingAmount)}). People who are lower prestige than you cannot donate to you.*";
             }
 
-            await message.SendRichEmbedMessage("Leaderboard", output);
+            await ComponentsV2Text.SendAsync(message.Channel, "Leaderboard", output);
         }
 
         /// <summary>The highest total worth each player has ever reached, across seasons.</summary>
