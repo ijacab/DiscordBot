@@ -65,6 +65,7 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-22", "📈 `.stocks` is a clean list (a field per tier, no code block) that fits phones. Heists no longer make you wait after a stake change, and `.crash` updates 0.8s slower."),
             new PatchNote("2026-12-22", "📜 `.portfolio` only lists what closed on its own (a short at its limit, a delisted coin) in the last 24 hours, instead of the last few ever."),
             new PatchNote("2026-12-22", "🚀 Crash no longer ends early when Discord refuses one frame, and a Cash out button from an older rocket can't cash a new one. Other players pressing your buttons never touches your game."),
             new PatchNote("2026-12-22", "✂️ Shorter help and result texts, split into paragraphs: `.help` pages, buy/sell/short lines, `.gang`, `.raid`, `.jackpot`, `.gta help`, roulette and lobbies."),

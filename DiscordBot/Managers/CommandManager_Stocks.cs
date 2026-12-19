@@ -75,32 +75,20 @@ namespace DiscordBot.Managers
             //gold and bonds barely move, so their flat lines are left off (their prices are in the list and `.stocks GOLD` still graphs them)
             await SendMarketChart(message, market.Stocks.Where(s => s.Role == StockRole.Normal));
 
-            string output = MarketEvents.StatusLine(_coinService.GetAll()) is string running ? running + "\n" : "";
-            //one table: a row a stock with its price and how it moved, the tiers as headings and the safe havens at the end
-            var rows = new List<string>();
-            var head = new[] { "Stock", "Price", "5m", "All" };
+            //no code block: a phone wraps wide tables. One field a tier, a line a stock that wraps cleanly
+            string output = MarketEvents.StatusLine(_coinService.GetAll()) is string running ? running + "\n\n" : "";
+            output += "*Updates every 5 minutes. `.stocks SYMBOL 48h` graphs one; `.buy`, `.sell`, `.short` and `.cover` trade.*";
             string Change(double percent) => $"{percent:+0.0;-0.0;0.0}%";
-            IReadOnlyList<string> Cells(Stock stock) => new[] { stock.Symbol, "$" + Stock.FormatPrice(stock.Price), Change(stock.PercentChange), Change(stock.AllTimeChange) };
+            string Line(Stock stock) => $"{(stock.PercentChange > 0 ? "🟢" : stock.PercentChange < 0 ? "🔴" : "⚪")} **{stock.Symbol}** ${Stock.FormatPrice(stock.Price)}\n5m {Change(stock.PercentChange)} · all {Change(stock.AllTimeChange)}";
 
-            var sections = new List<(string Title, List<Stock> Stocks)>();
+            var embed = new EmbedBuilder().WithTitle("📈 Stock Market").WithDescription(output).WithColor(Color.DarkPurple);
             foreach (var tier in market.Stocks.Where(s => s.Role == StockRole.Normal).GroupBy(s => s.RiskTier).OrderBy(g => g.Key))
-                sections.Add((tier.Key == Stock.CryptoTier ? $"Tier {tier.Key} · crypto" : $"Tier {tier.Key}", tier.OrderBy(s => s.Symbol).ToList()));
+                embed.AddField(tier.Key == Stock.CryptoTier ? $"Tier {tier.Key} · crypto" : $"Tier {tier.Key}", string.Join("\n\n", tier.OrderBy(s => s.Symbol).Select(Line)), inline: true);
             var havens = market.Stocks.Where(s => s.Role != StockRole.Normal).ToList();
             if (havens.Count > 0)
-                sections.Add(("Safe havens", havens));
+                embed.AddField("Safe havens", string.Join("\n\n", havens.Select(Line)), inline: true);
 
-            var all = TextTable.Lines(head, sections.SelectMany(sec => sec.Stocks).Select(Cells), firstColumnMax: 10);
-            int row = 1; //all[0] is the header
-            var lines = new List<string> { all[0] };
-            foreach (var (title, stocks) in sections)
-            {
-                lines.Add($"-- {title} --");
-                for (int i = 0; i < stocks.Count; i++)
-                    lines.Add(all[row++]);
-            }
-            output += TextTable.Block(lines) + "\n*Every 5 minutes. Safe havens: gold rises in a crash, bonds pay a steady yield. `.stocks SYMBOL 48h` graphs one, `.buy`/`.sell` and `.short`/`.cover` trade.*";
-
-            await message.Channel.SendMessageAsync(embed: new EmbedBuilder().WithTitle("Stock Market").WithDescription(output).WithColor(Color.DarkPurple).Build(),
+            await message.Channel.SendMessageAsync(embed: embed.Build(),
                 components: StockPickMenu(StockTickerCard.Ordered(market.Stocks)));
         }
 
