@@ -58,14 +58,18 @@ namespace DiscordBot.Managers
         {
             var market = _stockService.GetMarket();
             if (args.Count > 2) throw new BadSyntaxException();
-            if (args.Count >= 1)
+            //`.stocks all` is the table with all-time changes; plain `.stocks` shows the last day
+            bool allTime = args.Count == 1 && args[0].Equals("all", StringComparison.OrdinalIgnoreCase);
+            if (args.Count >= 1 && !allTime)
             {
                 var chosen = market.Find(args[0]) ?? throw new BadInputException($"There's no stock called {args[0].ToUpper()}.");
-                TimeSpan? window = null;
+                //`.stocks SYMBOL` graphs the last day, `.stocks SYMBOL all` the whole history, `.stocks SYMBOL 48h` any window
+                TimeSpan? window = TimeSpan.FromDays(1);
                 if (args.Count == 2)
                 {
-                    if (!DurationParser.TryParseWindow(args[1], StockTickerCard.Tick, out TimeSpan parsed)) throw new BadSyntaxException();
-                    window = parsed;
+                    if (args[1].Equals("all", StringComparison.OrdinalIgnoreCase)) window = null;
+                    else if (!DurationParser.TryParseWindow(args[1], StockTickerCard.Tick, out TimeSpan parsed)) throw new BadSyntaxException();
+                    else window = parsed;
                 }
                 await StockGraph(message, chosen, window);
                 return;
@@ -75,21 +79,40 @@ namespace DiscordBot.Managers
             //gold and bonds barely move, so their flat lines are left off (their prices are in the list and `.stocks GOLD` still graphs them)
             await SendMarketChart(message, market.Stocks.Where(s => s.Role == StockRole.Normal));
 
-            //no code block: a phone wraps wide tables. One field a tier, a line a stock that wraps cleanly
-            string output = MarketEvents.StatusLine(_coinService.GetAll()) is string running ? running + "\n\n" : "";
-            output += "*Updates every 5 minutes. `.stocks SYMBOL 48h` graphs one; `.buy`, `.sell`, `.short` and `.cover` trade.*";
+            string running = MarketEvents.StatusLine(_coinService.GetAll());
+            //one table: a row a stock with its price and how it moved, the tiers as headings and the safe havens at the end
+            var rows = new List<string>();
+            var head = new[] { "Stock", "Price", "5m", allTime ? "All" : "1d" };
             string Change(double percent) => $"{percent:+0.0;-0.0;0.0}%";
-            string Line(Stock stock) => $"{(stock.PercentChange > 0 ? "🟢" : stock.PercentChange < 0 ? "🔴" : "⚪")} **{stock.Symbol}** ${Stock.FormatPrice(stock.Price)}\n5m {Change(stock.PercentChange)} · all {Change(stock.AllTimeChange)}";
+            IReadOnlyList<string> Cells(Stock stock) => new[] { stock.Symbol, "$" + Stock.FormatPrice(stock.Price), Change(stock.PercentChange), Change(allTime ? stock.AllTimeChange : DayChange(stock)) };
 
-            var embed = new EmbedBuilder().WithTitle("📈 Stock Market").WithDescription(output).WithColor(Color.DarkPurple);
+            var sections = new List<(string Title, List<Stock> Stocks)>();
             foreach (var tier in market.Stocks.Where(s => s.Role == StockRole.Normal).GroupBy(s => s.RiskTier).OrderBy(g => g.Key))
-                embed.AddField(tier.Key == Stock.CryptoTier ? $"Tier {tier.Key} · crypto" : $"Tier {tier.Key}", string.Join("\n\n", tier.OrderBy(s => s.Symbol).Select(Line)), inline: true);
+                sections.Add((tier.Key == Stock.CryptoTier ? $"Tier {tier.Key} · crypto" : $"Tier {tier.Key}", tier.OrderBy(s => s.Symbol).ToList()));
             var havens = market.Stocks.Where(s => s.Role != StockRole.Normal).ToList();
             if (havens.Count > 0)
-                embed.AddField("Safe havens", string.Join("\n\n", havens.Select(Line)), inline: true);
+                sections.Add(("Safe havens", havens));
 
-            await message.Channel.SendMessageAsync(embed: embed.Build(),
-                components: StockPickMenu(StockTickerCard.Ordered(market.Stocks)));
+            var all = TextTable.Lines(head, sections.SelectMany(sec => sec.Stocks).Select(Cells), firstColumnMax: 10);
+            int row = 1; //all[0] is the header
+            var lines = new List<string> { all[0] };
+            foreach (var (title, stocks) in sections)
+            {
+                lines.Add($"-- {title} --");
+                for (int i = 0; i < stocks.Count; i++)
+                    lines.Add(all[row++]);
+            }
+            //the market event, the table and a small-print footer are separate blocks (a long event line ran into the table in one box)
+            string footer = "Updates every 5 minutes. 1d = the last day; .stocks all shows all time. .stocks SYMBOL graphs one (SYMBOL all, or 48h). Gold rises in a crash and bonds pay a steady yield. Trade with .buy .sell .short .cover or the menu.";
+            await ComponentsV2Text.SendSectionsAsync(message.Channel, "Stock Market", new[] { running, TextTable.Block(lines) }, footer, StockPickMenu(StockTickerCard.Ordered(market.Stocks)));
+        }
+
+        /// <summary>The % change over the last day of ticks (the same window `.stocks SYMBOL` graphs by default), or 0 with no history.</summary>
+        private static double DayChange(Stock stock)
+        {
+            var points = StockTickerCard.Window(stock.History, TimeSpan.FromDays(1));
+            if (points.Count == 0 || points[0] <= 0) return 0;
+            return (points[points.Count - 1] - points[0]) / points[0] * 100;
         }
 
         /// <summary>
@@ -166,6 +189,8 @@ namespace DiscordBot.Managers
             var recent = data.RecentEvents.ToList().Skip(data.PendingJumpId != 0 ? 1 : 0).ToList();
             if (recent.Count > 0)
                 lines.Add("**Latest events**\n" + string.Join("\n", recent));
+            if (data.RecentCryptoNews.Count > 0)
+                lines.Add("**New coins**\n" + string.Join("\n", data.RecentCryptoNews));
             lines.Add("*Events move some investments and not others: stocks by risk tier, crypto, gold, bonds, houses and businesses. Each is good or bad news for different holdings.*");
             return string.Join("\n\n", lines);
         }
@@ -312,28 +337,25 @@ namespace DiscordBot.Managers
                 double sharesValue = holdings.Sum(h => (market.Find(h.Key)?.Price ?? 0) * h.Value)
                     + shorts.Sum(x => x.Value.EquityAt(market.Find(x.Key)?.Price ?? x.Value.EntryPrice));
                 lines.Add($"\n📈 **Stocks {Money.Format(sharesValue)}**");
-                //holdings as one table, the biggest first: shares, what each would really sell for and how it's doing on what you paid (kept to a phone's width)
-                if (holdings.Count > 0)
+                //holdings, biggest first: two short lines each (what you hold and what it's worth, then what you paid and how it's doing, and what it sells for)
+                foreach (var holding in holdings.OrderByDescending(h => (market.Find(h.Key)?.Price ?? 0) * h.Value))
                 {
-                    var rows = holdings.OrderByDescending(h => (market.Find(h.Key)?.Price ?? 0) * h.Value).Select(holding =>
-                    {
-                        var stock = market.Find(holding.Key);
-                        double cost = market.GetAverageCost(account.UserId, holding.Key);
-                        string gain = cost <= 0 ? "?" : $"{(stock.Price - cost) / cost * 100:+0.#;-0.#;0}%";
-                        return (IReadOnlyList<string>)new[] { holding.Key, TextTable.Count(holding.Value), TextTable.Short(SellPayout(stock, holding.Value)), gain };
-                    });
-                    lines.AddRange(TextTable.Blocks(TextTable.Lines(new[] { "Stock", "Shares", "Sells", "Gain" }, rows, firstColumnMax: 7), 950)); //each block fits one embed field
+                    var stock = market.Find(holding.Key);
+                    double cost = market.GetAverageCost(account.UserId, holding.Key);
+                    string trend = cost <= 0 ? "➖" : stock.Price >= cost ? "📈" : "📉";
+                    lines.Add($"{trend} **{holding.Key}** · {holding.Value:N0} shares · now ${Stock.FormatPrice(stock.Price)} each = {Money.Format(stock.Price * holding.Value)}");
+                    string payout = $"sells for {Money.Format(SellPayout(stock, holding.Value))}";
+                    if (cost <= 0)
+                        lines.Add($"  ↳ buy price unknown · {payout}");
+                    else
+                        lines.Add($"  ↳ bought at ${Stock.FormatPrice(cost)} · {Money.Signed((stock.Price - cost) * holding.Value)} ({(stock.Price - cost) / cost * 100:+0.##;-0.##;0}%) · {payout}");
                 }
-                if (shorts.Count > 0)
+                foreach (var held in shorts.OrderBy(x => x.Key))
                 {
-                    var rows = shorts.OrderBy(x => x.Key).Select(held =>
-                    {
-                        var stock = market.Find(held.Key);
-                        double gain = held.Value.EquityAt(stock.Price) - held.Value.Margin;
-                        return (IReadOnlyList<string>)new[] { held.Key, TextTable.Count(held.Value.Shares), TextTable.Short(gain).Replace("$", gain >= 0 ? "+$" : "$"), "$" + Stock.FormatPrice(held.Value.EntryPrice * 2) };
-                    });
-                    lines.Add("🔻 **Shorts** (closed if the price reaches the limit)");
-                    lines.AddRange(TextTable.Blocks(TextTable.Lines(new[] { "Short", "Shares", "Gain", "Limit" }, rows, firstColumnMax: 7), 950));
+                    var stock = market.Find(held.Key);
+                    double gain = held.Value.EquityAt(stock.Price) - held.Value.Margin;
+                    lines.Add($"{(gain >= 0 ? "📈" : "📉")} **{held.Key}** · short {held.Value.Shares:N0} shares · now ${Stock.FormatPrice(stock.Price)} each");
+                    lines.Add($"  ↳ sold at ${Stock.FormatPrice(held.Value.EntryPrice)} · worth {Money.Format(held.Value.EquityAt(stock.Price))} now · {Money.Signed(gain)} · closed if it reaches ${Stock.FormatPrice(held.Value.EntryPrice * 2)}");
                 }
                 if (holdings.Count > 0)
                     lines.Add($"💰 Selling it all pays about {Money.Format(holdings.Sum(h => SellPayout(market.Find(h.Key), h.Value)))}");

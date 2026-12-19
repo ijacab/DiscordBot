@@ -65,7 +65,15 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
-            new PatchNote("2026-12-22", "📈 `.stocks` is a clean list (a field per tier, no code block) that fits phones. Heists no longer make you wait after a stake change, and `.crash` updates 0.8s slower."),
+            new PatchNote("2026-12-22", "🏋️ `.train 3 10` trains card 3 up to level 10 with your cash (as far as it pays)."),
+            new PatchNote("2026-12-22", "🏠 Debt that cash doesn't clear goes onto your property as a lien every minute, and cash pays the lien down. Auto-sell only sells when no property can take it."),
+            new PatchNote("2026-12-22", "📊 `.stocks SYMBOL` graphs the last day, `.stocks SYMBOL all` the whole history. `.stocks` shows a 1d column, `.stocks all` the all-time one."),
+            new PatchNote("2026-12-22", "🏦 A Vault job no longer uses up one of your 3 jobs an hour, and its dashboard is reposted to the bottom of the channel every minute, so gambling doesn't bury it."),
+            new PatchNote("2026-12-22", "💸 Selling is cheaper: the spread is 0.25% (was 0.5%) and the sell tax 0.5% (was 1%)."),
+            new PatchNote("2026-12-22", "📰 `.news` lists new coins that replace a collapsed one."),
+            new PatchNote("2026-12-22", "📜 `.portfolio` shows stocks as text again, each with the price you bought at. `.lb` is the old per-player layout, one short line each."),
+            new PatchNote("2026-12-22", "🧩 `.stocks` and `.lb` are now Discord Components V2 boxes: a heading and text under it, with the stock menu under `.stocks`. Other replies are unchanged for now."),
+            new PatchNote("2026-12-22", "⏱️ Heists no longer make you wait after a stake change, and `.crash` updates 0.8s slower."),
             new PatchNote("2026-12-22", "📜 `.portfolio` only lists what closed on its own (a short at its limit, a delisted coin) in the last 24 hours, instead of the last few ever."),
             new PatchNote("2026-12-22", "🚀 Crash no longer ends early when Discord refuses one frame, and a Cash out button from an older rocket can't cash a new one. Other players pressing your buttons never touches your game."),
             new PatchNote("2026-12-22", "✂️ Shorter help and result texts, split into paragraphs: `.help` pages, buy/sell/short lines, `.gang`, `.raid`, `.jackpot`, `.gta help`, roulette and lobbies."),

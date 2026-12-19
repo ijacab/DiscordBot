@@ -95,6 +95,52 @@ namespace DiscordBot.Services
         }
 
         /// <summary>
+        /// Called every minute, after spare cash has gone to debt: moves what's still owed onto the player's properties as liens
+        /// (each up to <see cref="PropertyCatalog.LienMaxShare"/> of its sale value). Only debt no property can take is left for auto-sell.
+        /// Returns one line per move. Players with a bet open are skipped.
+        /// </summary>
+        public async Task<List<string>> MoveDebtOntoLiens(IEnumerable<ulong> skipUserIds)
+        {
+            var skip = new HashSet<ulong>(skipUserIds);
+            var lines = new List<string>();
+            foreach (var account in _coinService.GetAll().Accounts.Where(a => a.Debt > 0 && a.Properties.Count > 0 && !skip.Contains(a.UserId)).ToList())
+            {
+                double movedTotal = 0;
+                for (int number = 1; number <= account.Properties.Count && account.Debt > 0; number++)
+                {
+                    try
+                    {
+                        var (_, moved) = await _propertyService.MoveDebtToLien(account, number, account.Debt);
+                        movedTotal += moved;
+                    }
+                    catch (BadInputException) { } //this one can't take more lien; try the next
+                }
+                if (movedTotal > 0)
+                    lines.Add($"🏠 {account.Name}: ${FormatHelper.GetCommaNumber(Math.Round(movedTotal, 2))} of debt moved onto your property as a lien." +
+                        (account.Debt > 0 ? $" ${FormatHelper.GetCommaNumber(account.Debt)} still owed." : " Debt cleared."));
+            }
+            return lines;
+        }
+
+        /// <summary>Called every minute: any cash the player has goes to paying their liens down, largest first (`.lien pay` does it by hand).</summary>
+        public async Task PayLiensFromCash(IEnumerable<ulong> skipUserIds)
+        {
+            var skip = new HashSet<ulong>(skipUserIds);
+            foreach (var account in _coinService.GetAll().Accounts.Where(a => a.Properties.Any(p => p.Lien > 0) && a.NetWorth >= 1 && !skip.Contains(a.UserId)).ToList())
+            {
+                for (int number = 1; number <= account.Properties.Count && account.NetWorth >= 1; number++)
+                {
+                    if (account.Properties[number - 1].Lien <= 0) continue;
+                    try
+                    {
+                        await _propertyService.PayLien(account, number, account.Properties[number - 1].Lien);
+                    }
+                    catch (BadInputException) { break; } //out of cash, or the lien has gone
+                }
+            }
+        }
+
+        /// <summary>
         /// Called every minute, after spare cash has gone to debt. Sells for every player with auto-sell on and debt left,
         /// except those with a bet open. Returns one line per player that something was sold for.
         /// </summary>

@@ -826,6 +826,16 @@ namespace Tests
         }
 
         [Fact]
+        public void JoiningTheVault_DoesNotUseUpAnHoursRaidJob_AndIsNotStoppedByThree()
+        {
+            var (_, raids, crew) = VaultSetup(1, 1_000_000);
+            var s = raids.PlanVault(1_000_000);
+            crew[0].RecentRaidUtcTicks.AddRange(new long[] { Now.Ticks, Now.Ticks, Now.Ticks }); //three heists this hour
+            raids.JoinHeist(s, crew[0], null, Now); //the Vault isn't a raid, so it still goes
+            Assert.Equal(3, crew[0].RecentRaidUtcTicks.Count);
+        }
+
+        [Fact]
         public void AVaultLeaderWhoCantGoAtTheBreakIn_IsDropped_AndTheNextMemberLeads()
         {
             var (_, raids, crew) = VaultSetup(2, 1_000_000, 0.0);

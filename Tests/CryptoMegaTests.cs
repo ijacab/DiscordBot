@@ -150,7 +150,7 @@ namespace Tests
             Assert.Equal(0.0134, coin.Price);
             Assert.Equal(0.1235, Stock.RoundPrice(0.12349), 6);
             Assert.Equal(12.35, Stock.RoundPrice(12.3456), 6);
-            Assert.True(coin.PreviewTrade(10).Fill > 0.0134); //bought at the real price, not rounded down to a cent
+            Assert.True(coin.PreviewTrade(10).Fill >= 0.0134); //bought at the real price or dearer, never rounded down below it
 
             Assert.Equal("0.0134", Stock.FormatPrice(0.0134));
             Assert.Equal("12.35", Stock.FormatPrice(12.3456));

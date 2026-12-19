@@ -185,6 +185,9 @@ namespace DiscordBot.Services
                     }
                     var next = _market.SpawnCrypto(_random, coin.Symbol);
                     _news.Add(CollapseHeadline(coin, exposure, next));
+                    //also kept for `.news`, which otherwise shows only market events
+                    data.RecentCryptoNews.Insert(0, $"🚀 **{next.Symbol}** ({next.Name}) listed at ${Stock.FormatPrice(next.Price)} after {coin.Symbol} collapsed.");
+                    if (data.RecentCryptoNews.Count > 5) data.RecentCryptoNews.RemoveRange(5, data.RecentCryptoNews.Count - 5);
                     continue;
                 }
                 if (coin.IsCollapsing) continue;

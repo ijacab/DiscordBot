@@ -40,14 +40,14 @@ namespace DiscordBot.Managers
         }
 
         /// <summary>A menu under `.stocks` to open one stock's card privately, with its trade buttons.</summary>
-        private static MessageComponent StockPickMenu(IEnumerable<Stock> stocks)
+        private static ComponentBuilder StockPickMenu(IEnumerable<Stock> stocks)
         {
             var menu = new SelectMenuBuilder()
                 .WithCustomId(Id(MoneyComponents.Stock, "pick"))
                 .WithPlaceholder("Trade a stock…");
             foreach (var stock in stocks.Take(25))
                 menu.AddOption(Trim($"{stock.Symbol} · ${Stock.FormatPrice(stock.Price)}", 100), stock.Symbol, Trim(stock.Name, 100));
-            return menu.Options.Count == 0 ? null : new ComponentBuilder().WithSelectMenu(menu).Build();
+            return menu.Options.Count == 0 ? null : new ComponentBuilder().WithSelectMenu(menu);
         }
 
         /// <summary>A menu of everything for sale with today's price. Picking one buys it for whoever picked (`prop:buykind`).</summary>
