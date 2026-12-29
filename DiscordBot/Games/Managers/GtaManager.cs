@@ -47,8 +47,9 @@ namespace DiscordBot.Games.Managers
         {
             if (_sessions.ContainsKey(account.UserId))
                 throw new BadInputException("You've already got a job going. Finish it at the chop shop first.");
+            double share = Money.ShareOf(bet, account.NetWorth);
             await _betManager.InitiateBet(account, bet);
-            var session = new GtaSession(account.UserId, account.Name, bet, channel, _random);
+            var session = new GtaSession(account.UserId, account.Name, bet, channel, _random) { BetShare = share };
             _sessions[account.UserId] = session;
             try
             {
@@ -167,7 +168,7 @@ namespace DiscordBot.Games.Managers
             account.Stats.Gta.Getaways++;
             account.Stats.Gta.BestHaul = Math.Max(account.Stats.Gta.BestHaul, paid);
             string extra = await Resolve(session, paid);
-            await TryEdit(session, GtaView.Sold(session, paid, account.NetWorth, extra, why), GtaView.Again(session.UserId, session.Run.Bet));
+            await TryEdit(session, GtaView.Sold(session, paid, account.NetWorth, extra, why), GtaView.Again(session.UserId, session.BetShare));
         }
 
         private async Task SettleBusted(GtaSession session)
@@ -177,7 +178,7 @@ namespace DiscordBot.Games.Managers
             _sessions.TryRemove(session.UserId, out _);
             account.Stats.Gta.Busts++;
             string extra = await Resolve(session, 0);
-            await TryEdit(session, GtaView.Busted(session, account.NetWorth, extra), GtaView.Again(session.UserId, session.Run.Bet));
+            await TryEdit(session, GtaView.Busted(session, account.NetWorth, extra), GtaView.Again(session.UserId, session.BetShare));
         }
 
         /// <summary>The one place the job's money moves: the stake is settled as a normal bet that paid <paramref name="paid"/>.</summary>
@@ -240,7 +241,7 @@ namespace DiscordBot.Games.Managers
                 session.Finished = true;
                 _sessions.TryRemove(session.UserId, out _);
                 CoinAccount account = await _coinService.Get(session.UserId, session.Name);
-                await TryEdit(session, GtaView.Refunded(session, account.NetWorth), GtaView.Again(session.UserId, run.Bet));
+                await TryEdit(session, GtaView.Refunded(session, account.NetWorth), GtaView.Again(session.UserId, session.BetShare));
                 return;
             }
             if (run.Hunted)

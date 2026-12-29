@@ -26,7 +26,7 @@ namespace DiscordBot.Managers
             }
             if (first == "garage")
             {
-                await GtaGarage(message);
+                await GtaGarage(message, string.Join(" ", args.Skip(1)));
                 return;
             }
             if (first == "cheat")
@@ -44,15 +44,12 @@ namespace DiscordBot.Managers
             await _gtaManager.Start(account, bet, message.Channel);
         }
 
-        /// <summary>`.gta garage [@person]`: the cars someone has stolen. Looking up another player never creates an account.</summary>
-        private async Task GtaGarage(SocketMessage message)
+        /// <summary>`.gta garage [name]`: the cars someone has stolen. Looking up another player never creates an account.</summary>
+        private async Task GtaGarage(SocketMessage message, string who)
         {
-            var other = message.MentionedUsers.FirstOrDefault(u => !u.IsBot);
-            CoinAccount account = other == null
+            CoinAccount account = who.Length == 0
                 ? await _coinService.Get(message.Author.Id, message.Author.Username)
-                : _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == other.Id);
-            if (account == null)
-                throw new BadInputException("They've never played, so their garage is empty.");
+                : FindAccount(message, who);
             await message.Channel.SendMessageAsync(embed: GtaView.Garage(account.Name, account.Stats.Gta), allowedMentions: AllowedMentions.None);
         }
 
@@ -83,12 +80,11 @@ namespace DiscordBot.Managers
                 return;
             }
 
-            if (action == "again" && args.Length > 1 && double.TryParse(args[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double bet)
-                && double.IsFinite(bet) && bet >= 1 && component.Channel != null)
+            if (action == "repeat" && args.Length > 1 && Money.TryReadShare(args[1], out double share) && component.Channel != null)
             {
                 await component.DeferAsync();
                 CoinAccount account = await _coinService.Get(userId, component.User.Username);
-                await _gtaManager.Start(account, Math.Min(bet, Math.Floor(account.NetWorth)), component.Channel);
+                await _gtaManager.Start(account, Money.FromShare(share, account.NetWorth), component.Channel);
                 MarkActiveFromInteraction(component);
                 return;
             }

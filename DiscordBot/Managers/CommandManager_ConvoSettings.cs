@@ -78,11 +78,7 @@ namespace DiscordBot.Managers
                 return;
             }
 
-            //people tagged, or typed as a user id
-            var targets = message.MentionedUsers.Where(u => !u.IsBot).Select(u => u.Id).ToList();
-            foreach (string word in args.Skip(1))
-                if (ulong.TryParse(word, out ulong id) && id > 1_000_000 && !targets.Contains(id))
-                    targets.Add(id);
+            var targets = args.Skip(1).Select(word => FindPersonId(message, word, wholeName: true) ?? throw new BadInputException(UnknownPlayer)).Distinct().ToList();
             if (targets.Count == 0)
                 throw new BadInputException($"Who? `.convoset {args[0].ToLowerInvariant()} @someone`.");
 

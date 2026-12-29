@@ -203,6 +203,17 @@ namespace Tests
         }
 
         [Fact]
+        public void ScaleTo_LosesNothingToRounding()
+        {
+            for (int spots = 1; spots <= 6; spots++)
+                for (int wanted = spots; wanted < 500; wanted += 7)
+                {
+                    var bets = Enumerable.Range(1, spots).Select(i => new RouletteChoice { Choice = i.ToString(), Amount = 40 }).ToList();
+                    Assert.Equal(wanted, RouletteView.ScaleTo(bets, wanted).Sum(b => b.Amount));
+                }
+        }
+
+        [Fact]
         public void ParseBets_AcceptsAllYourCash_EvenWithCents()
         {
             var bets = RouletteManager.ParseBets(new[] { "red", "max" }, 166_471_371.37);
@@ -275,9 +286,13 @@ namespace Tests
                 Assert.True(net >= 1_000);
             Assert.Contains("Your cash is now", RouletteView.Text(result, "<@5>", true));
 
-            Assert.True(roulette.TryLastBets(5, out var last)); //Spin again plays these
+            Assert.True(roulette.TryLastBets(5, 10_000, out var last)); //Spin again plays these
             Assert.Equal(new[] { 1_000.0 }, last.Select(b => b.Amount));
-            Assert.False(roulette.TryLastBets(99, out _)); //somebody else has none of their own
+            Assert.True(roulette.TryLastBets(5, 50_000, out var richer)); //at the same share of the cash
+            Assert.Equal(new[] { 5_000.0 }, richer.Select(b => b.Amount));
+            Assert.True(roulette.TryLastBets(5, 1_234.5, out var poorer)); //rounded, never under the 10% a spin takes
+            Assert.Equal(new[] { 124.0 }, poorer.Select(b => b.Amount));
+            Assert.False(roulette.TryLastBets(99, 10_000, out _)); //somebody else has none of their own
         }
 
         [Fact]
@@ -294,8 +309,8 @@ namespace Tests
             await roulette.Spin(1, "a", RouletteManager.ParseBets(new[] { "red", "1000" }, 10_000));
             await roulette.Spin(2, "b", RouletteManager.ParseBets(new[] { "17", "2000" }, 10_000));
 
-            roulette.TryLastBets(1, out var first);
-            roulette.TryLastBets(2, out var second);
+            roulette.TryLastBets(1, 10_000, out var first);
+            roulette.TryLastBets(2, 10_000, out var second);
             Assert.Equal("red", first[0].Choice);
             Assert.Equal("17", second[0].Choice);
         }

@@ -25,8 +25,6 @@ namespace DiscordBot.Games.Models.Cards
         public bool Foil { get; set; }
         public int Wins { get; set; }
         public int Losses { get; set; }
-        /// <summary>After a raid the card lies low until then (UTC ticks) and can't be sent on another (<see cref="GangRules.RestTime"/>). Defending never tires it.</summary>
-        public long RestedUntilUtcTicks { get; set; }
         /// <summary>Everyone who voted this card's face glitched (<see cref="GangRules.VoteGlitch"/>).</summary>
         public System.Collections.Generic.List<ulong> GlitchVoterIds { get; set; } = new System.Collections.Generic.List<ulong>();
 
@@ -34,8 +32,6 @@ namespace DiscordBot.Games.Models.Cards
         [JsonIgnore] public double Power => CardLevels.PowerOf(Rarity, Level) * (Foil ? 1 + GangRules.FoilBonus : 1);
 
         [JsonIgnore] public string Emoji => Foil ? "✨" : GangRules.RarityEmoji(Rarity);
-
-        public bool IsResting(DateTime now) => RestedUntilUtcTicks > now.Ticks;
 
         /// <summary>Used when loading a saved card: nothing is rolled, the saved values are read back.</summary>
         public BattlePerson()

@@ -313,7 +313,7 @@ namespace DiscordBot.Managers
             if (args.Count == 2 && int.TryParse(args[1].TrimStart('#'), out int theirNumber))
             {
                 //`.gang @someone 3`: look at one of their cards, claimed long ago or not, and vote it Glitched from there
-                CoinAccount theirs = FindRaidTarget(message, args[0]);
+                CoinAccount theirs = FindAccount(message, args[0]);
                 BattlePerson theirCard;
                 lock (_packLock)
                 {
@@ -327,7 +327,7 @@ namespace DiscordBot.Managers
             }
             CoinAccount shown = account;
             if (args.Count >= 1)
-                shown = FindRaidTarget(message, args[0]);
+                shown = FindAccount(message, args[0]);
 
             bool own = shown.UserId == account.UserId;
             var embed = DiscordHelper.GetEmbedBuilder(own ? "🕶️ Your gang" : $"🕶️ {shown.Name}'s gang", GangText(shown, now, own));
@@ -379,8 +379,8 @@ namespace DiscordBot.Managers
             if (ordered.Count == 0)
                 return own ? "No gang yet. A card drops in the active chats every hour or two: press **Claim** first to get it." : $"{account.Name} has no gang.";
 
-            var crew = GangRules.Crew(account.Cards, now);
-            lines.Add($"**{ordered.Count}/{GangRules.MaxCards} cards** · heist crew power **{RaidRules.TotalPower(crew, account.Cards):0}** ({crew.Count} ready) · defence **{RaidRules.TotalPower(GangRules.Defenders(account.Cards), account.Cards):0}** plus your places' security\n⚔️ Gang fight power **{GangFight.GangPower(account.Cards):0}**");
+            var crew = GangRules.Crew(account.Cards);
+            lines.Add($"**{ordered.Count}/{GangRules.MaxCards} cards** · heist and defence power **{RaidRules.TotalPower(crew, account.Cards):0}** (your best {crew.Count}; your places add security)\n⚔️ Gang fight power **{GangFight.GangPower(account.Cards):0}**");
             var families = GangRules.Families(ordered);
             if (families.Count > 0)
                 lines.Add($"👪 Family bonus ({GangRules.FamilyBonusPerRelative:0%} power per relative with the same surname): " +
@@ -395,9 +395,7 @@ namespace DiscordBot.Managers
             lines.Add("");
             for (int i = 0; i < ordered.Count; i++)
             {
-                var card = ordered[i];
-                string rest = card.IsResting(now) ? $" · 😴 {RaidService.Wait(new DateTime(card.RestedUntilUtcTicks) - now)}" : "";
-                lines.Add($"`{i + 1,2}` {card.Line()}{rest}");
+                lines.Add($"`{i + 1,2}` {ordered[i].Line()}");
             }
             if (own)
                 lines.Add("\n`.gang N` · `.train N` · `.fuse common` · `.scrap N into M` · `.trade @someone N for M` · `.raid @someone`");
@@ -597,6 +595,30 @@ namespace DiscordBot.Managers
             await component.FollowupAsync(glitched ? $"🌀 Your vote made {card.Name} Glitched!" : $"🌀 Vote counted for {card.Name}: {count}.", ephemeral: true);
             if (glitched && component.Channel != null)
                 await component.Channel.SendMessageAsync($"🌀 **{card.Name}** is **GLITCHED**! A bot admin confirmed it: {owner.Name}'s card is now the top rarity, power {card.Power:0}.", allowedMentions: AllowedMentions.None);
+        }
+
+        /// <summary>The most flagged cards `.glitched` lists.</summary>
+        private const int MaxFlagged = 20;
+
+        /// <summary>`.glitched`: the cards players flagged as glitched that no bot admin has confirmed yet, most votes first.</summary>
+        private async Task GlitchedList(DiscordSocketClient client, SocketMessage message, List<string> args)
+        {
+            List<(CoinAccount Owner, BattlePerson Card, int Number, int Votes)> flagged;
+            lock (_packLock)
+                flagged = _coinService.GetAll().Accounts
+                    .SelectMany(a => GangRules.Ordered(a.Cards).Select((c, i) => (Owner: a, Card: c, Number: i + 1, Votes: c.GlitchVoterIds.Count)))
+                    .Where(f => f.Votes > 0 && f.Card.Rarity != CardRarity.Glitched)
+                    .OrderByDescending(f => f.Votes).ToList();
+            if (flagged.Count == 0)
+            {
+                await message.Channel.SendMessageAsync("🌀 No cards are waiting on a glitch check. Flag one with the 🌀 button on `.gang 3`.");
+                return;
+            }
+            var lines = flagged.Take(MaxFlagged)
+                .Select(f => $"**{f.Card.Name}** · {f.Votes} vote{(f.Votes == 1 ? "" : "s")} · `.gang {f.Owner.Name} {f.Number}`").ToList();
+            if (flagged.Count > MaxFlagged) lines.Add($"…and {flagged.Count - MaxFlagged} more.");
+            lines.Add("\nA bot admin's press of 🌀 on the card makes it Glitched.");
+            await message.Channel.SendMessageAsync(embed: DiscordHelper.GetEmbedBuilder("🌀 Waiting on a glitch check", string.Join("\n", lines)).Build());
         }
 
         private MessageComponent GangButtons(CoinAccount account, DateTime now)

@@ -26,6 +26,23 @@ namespace DiscordBot.Models
         /// <summary>"+$1,234" or "-$1,234".</summary>
         public static string Signed(double amount) => (amount >= 0 ? "+$" : "-$") + FormatHelper.GetCommaNumber(Math.Abs(Math.Round(amount, 2)));
 
+        /// <summary>A bet as a share of the cash it came from (0 to 1), which is what the Again, Spin and Play again buttons repeat.</summary>
+        public static double ShareOf(double bet, double cashBefore) => cashBefore > 0 && double.IsFinite(bet) ? Math.Clamp(bet / cashBefore, 0, 1) : 0;
+
+        /// <summary>That share of the cash there is now: whole dollars, at least $1 and never more than the cash (0 when there isn't a dollar).</summary>
+        public static double FromShare(double share, double cash)
+        {
+            double all = Math.Floor(Math.Max(0, cash));
+            return Math.Min(all, Math.Max(1, Math.Floor(all < 1 ? 0 : cash * share + 1e-6)));
+        }
+
+        /// <summary>A share as it is carried in a button's id. False for anything that isn't above 0 and at most 1.</summary>
+        public static bool TryReadShare(string text, out double share) =>
+            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out share) && share > 0 && share <= 1;
+
+        /// <summary>A share for a button: "10% of cash", "all in".</summary>
+        public static string ShareLabel(double share) => share >= 0.9995 ? "all in" : $"{(share * 100).ToString(share < 0.01 ? "0.##" : "0.#", CultureInfo.InvariantCulture)}% of cash";
+
         /// <summary>Rounds down to the cent.</summary>
         public static double Cents(double amount) => Math.Floor(amount * 100 + 1e-7) / 100;
 

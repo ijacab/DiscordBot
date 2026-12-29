@@ -105,8 +105,15 @@ namespace Tests
             session.Run.Steal(session.Street[0], 0);
             foreach (string id in Ids(GtaView.Buttons(session)))
                 AssertOwnedBy(id, owner);
-            foreach (string id in Ids(GtaView.Again(owner, 1_000)))
+            foreach (string id in Ids(GtaView.Again(owner, 1.0 / 3)))
                 AssertOwnedBy(id, owner);
+            foreach (double target in CrashGame.QuickTargets.Append(7.25))
+            {
+                var crash = Ids(CrashManager.Buttons(ulong.MaxValue - 1, 1.0 / 3, target)).ToList();
+                Assert.Equal(crash.Count, crash.Distinct().Count()); //Discord refuses a message with the same id twice
+                Assert.All(crash, id => Assert.True(id.Length <= 100, id));
+                Assert.All(crash, id => AssertOwnedBy(id, ulong.MaxValue - 1));
+            }
             Assert.NotNull(run);
         }
 
@@ -244,7 +251,7 @@ namespace Tests
             var owner = Player(coins, 82_041);
             Player(coins, 82_042);
             var slots = new SlotMachineManager(coins, Bets(coins), NullLogger<SlotMachineManager>.Instance);
-            var session = slots.Open(owner.UserId, owner.Name, 100);
+            var session = slots.Open(owner.UserId, owner.Name, 100, 10_000);
             slots.Attach(73_000, session);
 
             Assert.True(slots.TryGet(73_000, out var found));

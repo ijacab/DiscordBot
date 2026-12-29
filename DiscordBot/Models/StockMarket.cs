@@ -390,9 +390,8 @@ namespace DiscordBot.Models
         }
 
         /// <summary>
-        /// A crypto has collapsed: every share is worth nothing (no payout, and each holder's note says so), every short closes at the price the
-        /// coin fell from (<see cref="Stock.CollapseStartPrice"/>) and pays its equity, so the death is no free win for a short (which would be a sure
-        /// profit on a coin that must go within 7 days), and the coin comes off the market.
+        /// A crypto has collapsed: every share is worth nothing (no payout, and each holder's note says so), every short closes at the floor
+        /// price and pays its equity (they bet on a fall and got one), and the coin comes off the market.
         /// Returns what each short is owed. Caller credits it, launches the next coin (<see cref="SpawnCrypto"/>) and saves.
         /// </summary>
         public Dictionary<ulong, double> CollapseCrypto(Stock stock)
@@ -410,11 +409,10 @@ namespace DiscordBot.Models
             {
                 var position = GetShort(userId, symbol);
                 if (position == null) continue;
-                double closeAt = stock.CollapseStartPrice > 0 ? stock.CollapseStartPrice : stock.Price;
-                double equity = Math.Round(position.EquityAt(closeAt), 2);
+                double equity = Math.Round(position.EquityAt(stock.FloorPrice), 2); //the floor, not the quote, which a last big buy can push up
                 ReduceShort(userId, symbol, position.Shares);
                 owed[userId] = owed.GetValueOrDefault(userId) + equity;
-                AddSettledResult(userId, $"{symbol} collapsed to nothing. Your short closed at ${Stock.FormatPrice(closeAt)}, where it started falling, and returned ${equity:N2}.");
+                AddSettledResult(userId, $"{symbol} collapsed to nothing. Your short closed at ${Stock.FormatPrice(stock.FloorPrice)} and paid ${equity:N2}.");
             }
             foreach (var option in Options.Where(o => o.Symbol == symbol).ToList()) Options.Remove(option);
             foreach (var bet in Bets.Where(b => b.Symbol == symbol).ToList()) Bets.Remove(bet);

@@ -176,27 +176,15 @@ namespace DiscordBot.Managers
                 args = args.Take(args.Count - 1).ToList();
             }
 
-            if (args.Count > 1) throw new BadSyntaxException();
             if (args.Count == 1 && args[0].Equals("all", StringComparison.OrdinalIgnoreCase))
             {
                 await NetWorthGraphAll(message, window);
                 return;
             }
 
-            CoinAccount account;
-            if (args.Count == 0)
-            {
-                account = await _coinService.Get(message.Author.Id, message.Author.Username);
-            }
-            else if (DiscordHelper.TryGetUserId(args[0], out ulong userId))
-            {
-                account = _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == userId)
-                    ?? throw new BadInputException("Account not found.");
-            }
-            else
-            {
-                throw new BadSyntaxException();
-            }
+            CoinAccount account = args.Count == 0
+                ? await _coinService.Get(message.Author.Id, message.Author.Username)
+                : FindAccount(message, string.Join(" ", args));
 
             if (account.NetWorthHistory.Count == 0)
             {
@@ -215,7 +203,7 @@ namespace DiscordBot.Managers
                 $"{change:+0.00;-0.00;0.00}% over the last {StockChart.FormatSpan(points.Count, interval)}{windowNote} | low ${FormatHelper.GetCommaNumber(points.Min())} | high ${FormatHelper.GetCommaNumber(points.Max())}\n" +
                 "*Sampled once an hour, newest on the right. Add a time like `48h` or `7d` to change the window.*";
 
-            using var chart = StockChart.RenderPng(points, interval);
+            using var chart = StockChart.RenderPng(points, interval, floorAtZero: true);
             var embed = DiscordHelper.GetEmbedBuilder($"{account.Name} net worth", output)
                 .WithImageUrl("attachment://networth.png")
                 .Build();
@@ -256,7 +244,7 @@ namespace DiscordBot.Managers
             if (ranked.Count > _seriesDots.Length)
                 output += $"\n*Colours repeat after {_seriesDots.Length} people.*";
 
-            using var chart = StockChart.RenderMultiPng(series, _netWorthSample);
+            using var chart = StockChart.RenderMultiPng(series, _netWorthSample, floorAtZero: true);
             var embed = DiscordHelper.GetEmbedBuilder("Everyone's net worth", output)
                 .WithImageUrl("attachment://networth.png")
                 .Build();
@@ -271,8 +259,9 @@ namespace DiscordBot.Managers
 
         private async Task Donate(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
-            if (args.Count != 2 || !DiscordHelper.TryGetUserId(args[0], out ulong userIdToDonateTo))
-                throw new BadSyntaxException();
+            if (args.Count < 2) throw new BadSyntaxException();
+            //the whole name, not the start of one: money can't be asked back
+            ulong userIdToDonateTo = FindPersonId(message, string.Join(" ", args.SkipLast(1)), wholeName: true) ?? throw new BadInputException(UnknownPlayer);
 
             ulong userId = message.Author.Id;
             if (userId == userIdToDonateTo)
@@ -283,12 +272,12 @@ namespace DiscordBot.Managers
                 throw new BadInputException("You STUPID *CUNT*! YOU CAN'T DONATE TO A FUCKING BOT!");
             var existing = _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == userIdToDonateTo);
             if (existing == null && receiverUser == null)
-                throw new BadInputException("Never heard of them. @mention someone who actually plays.");
+                throw new BadInputException("Never heard of them. Pick someone who actually plays.");
             EnsureNotBetting(userId, "donating");
 
             CoinAccount account = await _coinService.Get(userId, message.Author.Username);
-            if (!Money.TryParse(args[1], account.NetWorth, out double donationAmount))
-                throw new BadInputException("That's not an amount, DUMBASS. Try `.donate @person 1000` or `.donate @person 10%`.");
+            if (!Money.TryParse(args[^1], account.NetWorth, out double donationAmount))
+                throw new BadInputException("That's not an amount, DUMBASS. Try `.donate name 1000` or `.donate name 10%`.");
             CoinAccount receiver = existing ?? await _coinService.Get(userIdToDonateTo, receiverUser.Username);
 
             if (!_appSettings.PrestigeDisabled && receiver.PrestigeLevel > account.PrestigeLevel)
@@ -333,40 +322,37 @@ namespace DiscordBot.Managers
         /// <summary>The `.jackpot` text: the pot, how to win it and what a win pays you.</summary>
         private string JackpotText(ulong? userId = null)
         {
-            string yours = "";
+            string yours = "", prize = "";
             var account = userId.HasValue ? _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == userId.Value) : null;
             if (account != null)
             {
                 int holdings = _stockService.PositionCount(account.UserId) + account.Properties.Count;
                 double share = BetManager.JackpotShareFor(holdings);
                 yours = $" You hold {holdings}, so a win pays **{share:P0}** ({Money.Format(Math.Floor(_coinService.JackpotPool * share))}).";
+                if (account.PrizeMoney >= 1)
+                    prize = $" The next {Money.Format(account.PrizeMoney)} you lose came from it, so that won't add to the pot.";
             }
             return $"🎰 **Jackpot: {Money.Format(_coinService.JackpotPool)}**\n"
                 + $"**Fills from** {BetManager.JackpotLossShare:P0} of lost bets, taxes and debt repayments.\n\n"
                 + $"**Win it:** bet all your cash (`max`) up to ${BetManager.JackpotSmallBetLimit:N0}, or {BetManager.JackpotBigBetShare:P0}+ of it above that, for a {BetManager.JackpotWinChance:P0} roll ({BetManager.JackpotRollsPerHour} an hour). Five 💎 on `.slots` win it too.\n\n"
                 + $"**Your cut:** each property and stock position takes some off: 1 / (1 + {BetManager.JackpotHoldingPenalty:0.00} x holdings) of the pot.{yours}\n\n"
-                + "Power-ups and the 🏦 Vault also draw from it. Winnings can't go back in.";
+                + $"Power-ups and the 🏦 Vault also draw from it. Winnings can't go back in.{prize}";
         }
 
         private async Task Stats(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
             //`.stats`, `.stats me`, `.stats @someone`, each with an optional page: `.stats me stocks`
-            var accounts = _coinService.GetAll().Accounts;
-            string who = args.Count > 0 ? args[0] : "me";
-            CoinAccount account;
-            if (who.StartsWith("me"))
-                account = accounts.FirstOrDefault(a => a.UserId == message.Author.Id);
-            else if (DiscordHelper.TryGetUserId(who, out ulong userId))
-                account = accounts.FirstOrDefault(a => a.UserId == userId);
-            else
-                throw new BadSyntaxException();
-
-            if (account == null)
-                throw new BadInputException($"Account not found.");
-
-            StatsReport.Section section = StatsReport.Sections[0];
-            if (args.Count > 1)
-                section = StatsReport.Find(args[1]) ?? throw new BadInputException($"There's no stats page called {args[1]}. Pages: {string.Join(", ", StatsReport.Sections.Select(s => s.Key))}.");
+            //the last word is a page when it names one; otherwise it's part of the name
+            string page = args.Count > 1 ? args[^1] : null;
+            StatsReport.Section section = page == null ? StatsReport.Sections[0] : StatsReport.Find(page);
+            bool onlyAPage = args.Count == 2 && (args[0].Equals("me", StringComparison.OrdinalIgnoreCase) || PlayerNames.TryReadId(args[0], out _));
+            if (section == null && onlyAPage)
+                throw new BadInputException($"There's no stats page called {page}. Pages: {string.Join(", ", StatsReport.Sections.Select(s => s.Key))}.");
+            string who = args.Count == 0 ? "me" : string.Join(" ", section != null && page != null ? args.SkipLast(1) : args);
+            section ??= StatsReport.Sections[0];
+            CoinAccount account = who.Equals("me", StringComparison.OrdinalIgnoreCase)
+                ? _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == message.Author.Id) ?? throw new BadInputException("Account not found.")
+                : FindAccount(message, who);
 
             await message.Channel.SendMessageAsync(embed: StatsEmbed(account, section), components: StatsMenu(account.UserId, section.Key));
         }

@@ -55,13 +55,31 @@ namespace Tests
         }
 
         [Fact]
-        public async Task CashPaysTheLienDown_AndNoMore_ThanItHasEach_Minute()
+        public async Task CashPaysTheLienDown_AndNoMore_ThanItHas()
         {
             var (_, account, debt) = Setup(cash: 300, debt: 0);
             account.Properties[0].Lien = 1_000;
-            await debt.PayLiensFromCash(Enumerable.Empty<ulong>());
+            await debt.PayLiensHourly(Enumerable.Empty<ulong>(), System.DateTime.UtcNow);
             Assert.Equal(700, account.Properties[0].Lien, 2);
             Assert.Equal(0, account.NetWorth, 2);
+        }
+
+        [Fact]
+        public async Task LiensArePaidFromCash_OnceAnHour_NotEveryMinute()
+        {
+            var (_, account, debt) = Setup(cash: 300, debt: 0);
+            account.Properties[0].Lien = 1_000;
+            var now = new System.DateTime(2030, 1, 1, 12, 5, 0, System.DateTimeKind.Utc);
+            await debt.PayLiensHourly(new[] { account.UserId }, now); //a bet is open: not yet
+            Assert.Equal(1_000, account.Properties[0].Lien, 2);
+            await debt.PayLiensHourly(Enumerable.Empty<ulong>(), now);
+            Assert.Equal(700, account.Properties[0].Lien, 2);
+
+            account.NetWorth = 200;
+            await debt.PayLiensHourly(Enumerable.Empty<ulong>(), now.AddMinutes(1));
+            Assert.Equal(200, account.NetWorth, 2); //theirs until the next hour
+            await debt.PayLiensHourly(Enumerable.Empty<ulong>(), now.AddHours(1));
+            Assert.Equal(500, account.Properties[0].Lien, 2);
         }
     }
 }

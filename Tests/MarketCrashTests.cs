@@ -132,21 +132,6 @@ namespace Tests
         }
 
         [Theory]
-        [InlineData(0.01)]
-        [InlineData(0.07)]
-        [InlineData(0.30)]
-        [InlineData(0.60)]
-        public void NoiseDrag_IsTheAverageLogMoveOfOneTick(double swing)
-        {
-            //integrate ln(1 + swing * u) over u in [-1, 1)
-            const int steps = 200_000;
-            double sum = 0;
-            for (int i = 0; i < steps; i++) sum += Math.Log(1 + swing * ((i + 0.5) / steps * 2 - 1));
-            Assert.Equal(sum / steps, Stock.NoiseDrag(swing), 6);
-            Assert.True(Stock.NoiseDrag(swing) < 0);
-        }
-
-        [Theory]
         [InlineData(3, 0)]
         [InlineData(3, 1)]
         [InlineData(4, 0.25)]

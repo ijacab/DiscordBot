@@ -509,7 +509,6 @@ namespace Tests
             var (coins, raids, crew, target) = Setup(2, new[] { PropertyKind.Mansion }, 0.0);
             crew[0].NetWorth = 10_000_000; //the usual stake is what the rooms say, whatever the crew has
             var usual = raids.PlanHeist(crew[0], target, Now);
-            crew[0].Cards.ForEach(c => c.RestedUntilUtcTicks = 0);
 
             crew[1].NetWorth = 500.5;
             Assert.True(crew[1].NetWorth < usual.Stake);
@@ -534,7 +533,6 @@ namespace Tests
             Assert.Equal(1, full.StakeScale);
             Assert.Equal(full.FullHaul, full.ScaledHaul);
 
-            crew[0].Cards.ForEach(c => c.RestedUntilUtcTicks = 0);
             var half = raids.PlanHeist(crew[0], target, Now.AddHours(1), stakeMultiple: 0.5);
             Assert.Equal(0.5, half.StakeScale, 2);
             Assert.Equal(Math.Floor(half.FullHaul * half.StakeScale), half.ScaledHaul);

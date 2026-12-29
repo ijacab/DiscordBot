@@ -114,9 +114,19 @@ namespace DiscordBot.Games
             double total = bets.Sum(b => b.Amount);
             if (total < 1 || ceiling < 1) return new List<RouletteChoice>();
             double wanted = action == "half" ? total / 2 : action == "double" ? total * 2 : action == "max" ? ceiling : total;
-            double factor = Math.Min(wanted, ceiling) / total;
-            return bets.Select(b => new RouletteChoice { Choice = b.Choice, Amount = Math.Floor(b.Amount * factor) })
-                .Where(b => b.Amount >= 1).ToList();
+            return ScaleTo(bets, Math.Min(wanted, ceiling));
+        }
+
+        /// <summary>The bets scaled together to add up to <paramref name="wanted"/>, in whole dollars (what rounding leaves over goes on the biggest; ones that fall under $1 are dropped).</summary>
+        public static List<RouletteChoice> ScaleTo(IReadOnlyList<RouletteChoice> bets, double wanted)
+        {
+            double total = bets.Sum(b => b.Amount);
+            if (total <= 0) return new List<RouletteChoice>();
+            double factor = wanted / total;
+            var amounts = bets.Select(b => Math.Floor(b.Amount * factor + 1e-6)).ToArray();
+            int biggest = Array.IndexOf(amounts, amounts.Max());
+            amounts[biggest] += Math.Max(0, Math.Floor(wanted + 1e-6) - amounts.Sum()); //so rounding can't take the total under the minimum bet
+            return bets.Select((b, i) => new RouletteChoice { Choice = b.Choice, Amount = amounts[i] }).Where(b => b.Amount >= 1).ToList();
         }
     }
 }

@@ -167,9 +167,9 @@ namespace DiscordBot.Managers
         {
             var names = (await _mappingService.GetAll()).Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList();
             //the person typed after the command, not whoever a reply points at
-            ulong whoId = 0;
-            bool filter = args.Count > 0 && DiscordHelper.TryGetUserId(args[0], out whoId);
-            string whoName = filter ? message.MentionedUsers.FirstOrDefault(u => u.Id == whoId)?.Username ?? whoId.ToString() : null;
+            bool filter = args.Count > 0;
+            ulong whoId = filter ? FindPersonId(message, string.Join(" ", args)) ?? throw new BadInputException(UnknownPlayer) : 0;
+            string whoName = filter ? client.GetUser(whoId)?.Username ?? _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == whoId)?.Name ?? whoId.ToString() : null;
             string title = $"Custom commands ({names.Count})";
             string footer = null;
             if (filter)

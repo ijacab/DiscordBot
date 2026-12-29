@@ -140,14 +140,15 @@ namespace Tests
         }
 
         [Fact]
-        public void NoNewShorts_WhileACrashIsFalling()
+        public void NewShorts_AreAllowedWhileACrashIsFalling()
         {
             var (stocks, coins, account) = Setup(100_000, 930_006);
             coins.GetAll().MarketPhase = CrisisPhase.Decline;
             try
             {
                 var stock = stocks.GetMarket().Stocks.First(s => s.Role == StockRole.Normal);
-                Assert.Throws<BadInputException>(() => stocks.Short(account, stock.Symbol, "1"));
+                stocks.Short(account, stock.Symbol, "1");
+                Assert.NotNull(stocks.GetMarket().GetShort(account.UserId, stock.Symbol));
             }
             finally { coins.GetAll().MarketPhase = CrisisPhase.None; }
         }

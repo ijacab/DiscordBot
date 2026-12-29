@@ -3,20 +3,19 @@
 namespace DiscordBot.Games
 {
     /// <summary>
-    /// Crash (`.crash`): a multiplier climbs from 1.00x and the rocket blows up at a point fixed when it launches. Cash out
-    /// before it does and you get your bet times the multiplier; wait too long and it's gone. The crash point is drawn so that
-    /// P(it reaches m) = (1 - <see cref="HouseEdge"/>) / m, so whatever you aim for, you get back 97% on average: no strategy
-    /// beats it and none is worse. <see cref="HouseEdge"/> of launches blow up on the pad.
+    /// Crash (`.crash`): you pick a bail-out point (2x, 5x...) and the rocket blows up at a random one. If it gets to yours you win your
+    /// bet times it; if it blows first the bet is gone. The crash point is drawn so that P(it reaches m) = (1 - <see cref="HouseEdge"/>) / m,
+    /// so whatever you aim for, you get back 97% on average. <see cref="HouseEdge"/> of launches blow up on the pad.
     /// </summary>
     public static class CrashGame
     {
         public const double HouseEdge = 0.03;
-        /// <summary>The rocket never goes past this; reaching it cashes you out automatically.</summary>
+        /// <summary>The rocket never goes past this, so it's the highest bail-out point.</summary>
         public const double MaxMultiplier = 100;
-        /// <summary>The multiplier is e^(rate x seconds): 2x after about 6 s, 10x after 19 s, 100x after 38 s.</summary>
-        public const double GrowthPerSecond = 0.12;
-        /// <summary>How often the rocket's message is edited (2.3 s; it was 1.5 s, 2.3 s and 1.3 s before that, which Discord's edit limit couldn't keep up with). A click pays the multiplier on the last frame the player saw.</summary>
-        public static readonly TimeSpan TickEvery = TimeSpan.FromSeconds(2.3);
+        /// <summary>The bail-out point when the player doesn't pick one.</summary>
+        public const double DefaultTarget = 2;
+        /// <summary>The bail-out points offered as buttons under a result.</summary>
+        public static readonly double[] QuickTargets = { 1.5, 2, 3, 5, 10 };
 
         /// <summary>Where a launch blows up, from a uniform random number in [0, 1).</summary>
         public static double CrashPoint(double uniform)
@@ -27,11 +26,7 @@ namespace DiscordBot.Games
             return Math.Min(MaxMultiplier, Math.Max(1.01, Math.Floor(point * 100) / 100)); //anything that gets off the pad reaches 1.01x
         }
 
-        /// <summary>The multiplier after the rocket has been up this long.</summary>
-        public static double MultiplierAt(TimeSpan elapsed) =>
-            Math.Min(MaxMultiplier, Math.Floor(Math.Exp(GrowthPerSecond * Math.Max(0, elapsed.TotalSeconds)) * 100) / 100);
-
-        /// <summary>A target like "2x", "1.5x" or "2": an automatic cash-out. Must be above 1x and at most the cap.</summary>
+        /// <summary>A target like "2x", "1.5x" or "2": where to bail out. Must be above 1x and at most the cap.</summary>
         public static bool TryParseTarget(string text, out double target)
         {
             target = 0;
@@ -39,6 +34,9 @@ namespace DiscordBot.Games
             return double.TryParse(t, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out target)
                 && double.IsFinite(target) && target >= 1.01 && target <= MaxMultiplier;
         }
+
+        /// <summary>What a launch pays: the bet times the target when it got there, else nothing.</summary>
+        public static double Payout(double bet, double target, double crashPoint) => crashPoint >= target ? Math.Floor(bet * target * 100 + 1e-6) / 100 : 0;
 
         /// <summary>The chance a launch gets to <paramref name="multiplier"/>.</summary>
         public static double ChanceToReach(double multiplier) => multiplier <= 1 ? 1 : Math.Min(1, (1 - HouseEdge) / multiplier);

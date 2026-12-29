@@ -39,9 +39,9 @@ namespace DiscordBot.Services
         /// <summary>
         /// Renders a series of values (oldest first) as a PNG. <paramref name="pointInterval"/> is the time between points,
         /// used for the time labels. Expects at least two values. The line is green if the series ends above where it started
-        /// and red if below, unless <paramref name="lineColour"/> overrides that.
+        /// and red if below, unless <paramref name="lineColour"/> overrides that. <paramref name="floorAtZero"/>: see <see cref="Floor"/>.
         /// </summary>
-        public static MemoryStream RenderPng(IReadOnlyList<double> prices, TimeSpan pointInterval, Rgba32? lineColour = null)
+        public static MemoryStream RenderPng(IReadOnlyList<double> prices, TimeSpan pointInterval, Rgba32? lineColour = null, bool floorAtZero = false)
         {
             if (prices.Count < 2) throw new ArgumentException("A chart needs at least two prices.", nameof(prices));
 
@@ -49,7 +49,7 @@ namespace DiscordBot.Services
             double max = prices.Max();
             double padding = (max - min) * 0.08;
             if (padding == 0) padding = Math.Max(max * 0.05, 0.01); //flat prices still get a sensible scale
-            double low = min - padding;
+            double low = Floor(min, padding, floorAtZero);
             double high = max + padding;
 
             //work out the price labels first, so the left margin can fit the widest one
@@ -156,7 +156,7 @@ namespace DiscordBot.Services
         /// later on the x axis. Expects every series to have at least one value and the longest to have two.
         /// If <paramref name="lineColour"/> is set, every line and dot uses it instead of <see cref="SeriesColors"/>.
         /// </summary>
-        public static MemoryStream RenderMultiPng(IReadOnlyList<IReadOnlyList<double>> series, TimeSpan pointInterval, Func<double, string> formatLabel = null, Rgba32? lineColour = null)
+        public static MemoryStream RenderMultiPng(IReadOnlyList<IReadOnlyList<double>> series, TimeSpan pointInterval, Func<double, string> formatLabel = null, Rgba32? lineColour = null, bool floorAtZero = false)
         {
             formatLabel ??= v => FormatMoney(v);
             if (series.Count == 0) throw new ArgumentException("A chart needs at least one series.", nameof(series));
@@ -168,7 +168,7 @@ namespace DiscordBot.Services
             double max = series.Max(s => s.Max());
             double padding = (max - min) * 0.08;
             if (padding == 0) padding = Math.Max(Math.Abs(max) * 0.05, 0.01); //flat values still get a sensible scale
-            double low = min - padding;
+            double low = Floor(min, padding, floorAtZero);
             double high = max + padding;
 
             var gridValues = new double[_gridLines + 1];
@@ -264,7 +264,14 @@ namespace DiscordBot.Services
         /// <summary>Green for a stock at or above its starting price, red below it.</summary>
         public static Rgba32 ColourForChange(double percentChange) => percentChange >= 0 ? _upColor : _downColor;
 
-        private static string FormatMoney(double value) => $"${value:N0}";
+        private static string FormatMoney(double value) => value < 0 ? $"-${-value:N0}" : $"${value:N0}";
+
+        /// <summary>
+        /// The bottom of a chart's scale: a little under the lowest value, or with <paramref name="atZero"/> (money and % change charts) 0, or
+        /// the lowest value when something really is below 0. Never below 0 for values that aren't: padding under a boom of millions would
+        /// otherwise label the bottom minus millions.
+        /// </summary>
+        public static double Floor(double min, double padding, bool atZero) => atZero ? Math.Min(0, min) : min >= 0 ? Math.Max(0, min - padding) : min - padding;
 
         /// <summary>How long the series covers, given one point per <paramref name="pointInterval"/>. Example: "6d 22h" or "1h 0m".</summary>
         public static string FormatSpan(int pointCount, TimeSpan pointInterval)
@@ -275,7 +282,8 @@ namespace DiscordBot.Services
 
         /// <summary>A price for a chart label: cents, 4 decimals under a dollar, and K, M, B for big prices (a boom can multiply a crypto thousands of times).</summary>
         private static string FormatPrice(double price) =>
-            price >= 1e9 ? $"${price / 1e9:0.#}B" : price >= 1e6 ? $"${price / 1e6:0.#}M" : price >= 1e5 ? $"${price / 1e3:0}K"
+            price < 0 ? "-" + FormatPrice(-price)
+            : price >= 1e9 ? $"${price / 1e9:0.#}B" : price >= 1e6 ? $"${price / 1e6:0.#}M" : price >= 1e5 ? $"${price / 1e3:0}K"
             : price < 1 ? $"${price:0.####}" : $"${price:N2}";
 
         /// <summary>A % change for a chart axis, short enough to fit even for a 1,000x boom: +250%, +12K%, +3M%.</summary>

@@ -60,6 +60,8 @@ namespace DiscordBot.Models
         public const double StreakBonusPerSet = 0.01;
         public const int MaxStreak = 5;
         private static readonly object Sync = new object();
+        /// <summary>The kinds dealt. Power-ups are rare and mostly go off by themselves, so "use a power-up" isn't one any more (the kind stays because it is saved).</summary>
+        public static readonly IReadOnlyList<ChallengeKind> Dealt = Enum.GetValues(typeof(ChallengeKind)).Cast<ChallengeKind>().Where(k => k != ChallengeKind.UsePowerUp).ToList();
 
         public static double Reward(double worth) => Math.Floor(Math.Max(MinReward, Math.Max(0, worth) * RewardShare));
 
@@ -107,27 +109,42 @@ namespace DiscordBot.Models
         /// <summary>Deals a new set of three different challenges. The betting total is scaled to their cash.</summary>
         public static void Deal(CoinAccount account, DateTime now, Random random)
         {
-            var kinds = Enum.GetValues(typeof(ChallengeKind)).Cast<ChallengeKind>().OrderBy(_ => random.Next()).Take(PerSet).ToList();
-            account.Challenges = kinds.Select(k => new Challenge
-            {
-                Kind = k,
-                Target = k switch
-                {
-                    ChallengeKind.WinBets => 3,
-                    ChallengeKind.PlayGames => 3,
-                    ChallengeKind.BetTotal => Math.Max(5_000, Math.Round(Math.Max(0, account.NetWorth) / 1_000) * 1_000),
-                    _ => 1,
-                },
-            }).ToList();
+            account.Challenges = Dealt.OrderBy(_ => random.Next()).Take(PerSet).Select(k => New(k, account)).ToList();
             account.ChallengeSetUtcTicks = now.Ticks;
         }
 
-        /// <summary>Deals a new set if one is due. True when it dealt.</summary>
+        private static Challenge New(ChallengeKind kind, CoinAccount account) => new Challenge
+        {
+            Kind = kind,
+            Target = kind switch
+            {
+                ChallengeKind.WinBets => 3,
+                ChallengeKind.PlayGames => 3,
+                ChallengeKind.BetTotal => Math.Max(5_000, Math.Round(Math.Max(0, account.NetWorth) / 1_000) * 1_000),
+                _ => 1,
+            },
+        };
+
+        /// <summary>Swaps an unfinished challenge of a kind that isn't dealt any more for another one, so a set dealt before the change can still be finished.</summary>
+        private static bool SwapRetired(CoinAccount account, Random random)
+        {
+            bool swapped = false;
+            for (int i = 0; i < account.Challenges.Count; i++)
+            {
+                if (account.Challenges[i].Done || Dealt.Contains(account.Challenges[i].Kind)) continue;
+                var kind = Dealt.Where(k => account.Challenges.All(c => c.Kind != k)).OrderBy(_ => random.Next()).First();
+                account.Challenges[i] = New(kind, account);
+                swapped = true;
+            }
+            return swapped;
+        }
+
+        /// <summary>Deals a new set if one is due, or swaps out a retired challenge. True when anything changed.</summary>
         public static bool EnsureDealt(CoinAccount account, DateTime now, Random random = null)
         {
             lock (Sync)
             {
-                if (!Due(account, now)) return false;
+                if (!Due(account, now)) return SwapRetired(account, random ?? Random.Shared);
                 Deal(account, now, random ?? Random.Shared);
                 return true;
             }
@@ -144,6 +161,7 @@ namespace DiscordBot.Models
             lock (Sync)
             {
                 if (Due(account, now)) Deal(account, now, random ?? Random.Shared);
+                else SwapRetired(account, random ?? Random.Shared);
                 foreach (var c in account.Challenges.Where(c => c.Kind == kind && !c.Done))
                 {
                     if (size.HasValue) c.Size += Math.Max(0, size.Value); //every bet counts towards the reward, not only a game's first

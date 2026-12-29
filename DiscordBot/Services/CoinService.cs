@@ -147,6 +147,13 @@ namespace DiscordBot.Services
             return fresh.Take(CoinAccounts.MaxAnnounceChannels).ToList();
         }
 
+        /// <summary>When money was last used in a channel (the oldest possible date if it never was).</summary>
+        public DateTime LastActiveUtc(ulong channelId)
+        {
+            lock (_coinAccounts.ChannelLastActiveUtcTicks)
+                return new DateTime(_coinAccounts.ChannelLastActiveUtcTicks.GetValueOrDefault(channelId), DateTimeKind.Utc);
+        }
+
         /// <summary>What the player's houses would sell for right now, after selling costs.</summary>
         public double PropertyValue(CoinAccount account) =>
             account.Properties.Sum(p => PropertyCatalog.EquityValue(p, _coinAccounts.PropertyIndex));

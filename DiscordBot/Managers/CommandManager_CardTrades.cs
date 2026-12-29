@@ -50,7 +50,7 @@ namespace DiscordBot.Managers
             if (cashWords.Count > 2) throw new BadSyntaxException();
 
             CoinAccount proposer = await _coinService.Get(message.Author.Id, message.Author.Username);
-            CoinAccount target = FindRaidTarget(message, words[0]);
+            CoinAccount target = FindAccount(message, words[0]);
             if (target.UserId == proposer.UserId) throw new BadInputException("You can't trade with yourself.");
             EnsureNotBetting(proposer.UserId, "trading cards");
 

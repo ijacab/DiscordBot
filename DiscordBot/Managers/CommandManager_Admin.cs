@@ -161,39 +161,39 @@ namespace DiscordBot.Managers
 
         private async Task Ban(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
-            var target = message.MentionedUsers.FirstOrDefault();
-            if (target == null)
-                throw new BadSyntaxException("you have to mention someone to ban them");
+            if (args.Count == 0)
+                throw new BadSyntaxException("you have to say who to ban");
+            ulong target = FindPersonId(message, PlayerNames.TryReadId(args[0], out _) ? args[0] : string.Join(" ", args), wholeName: true) ?? throw new BadInputException(UnknownPlayer);
 
-            if (_adminIds.Contains(target.Id))
+            if (_adminIds.Contains(target))
                 throw new BadSyntaxException("you can't ban an admin");
 
-            if (_bannedUserIds.Contains(target.Id))
+            if (_bannedUserIds.Contains(target))
             {
-                await message.Channel.SendMessageAsync($"{target.Mention} is already banned");
+                await message.Channel.SendMessageAsync($"<@{target}> is already banned");
                 return;
             }
 
-            await _banService.Save(_bannedUserIds.Concat(new[] { target.Id }));
-            _bannedUserIds.Add(target.Id);
-            await message.Channel.SendMessageAsync($"Banned {target.Mention}");
+            await _banService.Save(_bannedUserIds.Concat(new[] { target }));
+            _bannedUserIds.Add(target);
+            await message.Channel.SendMessageAsync($"Banned <@{target}>");
         }
 
         private async Task Unban(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
-            var target = message.MentionedUsers.FirstOrDefault();
-            if (target == null)
-                throw new BadSyntaxException("you have to mention someone to unban them");
+            if (args.Count == 0)
+                throw new BadSyntaxException("you have to say who to unban");
+            ulong target = FindPersonId(message, PlayerNames.TryReadId(args[0], out _) ? args[0] : string.Join(" ", args), wholeName: true) ?? throw new BadInputException(UnknownPlayer);
 
-            if (!_bannedUserIds.Contains(target.Id))
+            if (!_bannedUserIds.Contains(target))
             {
-                await message.Channel.SendMessageAsync($"{target.Mention} is not banned");
+                await message.Channel.SendMessageAsync($"<@{target}> is not banned");
                 return;
             }
 
-            await _banService.Save(_bannedUserIds.Where(id => id != target.Id));
-            _bannedUserIds.Remove(target.Id);
-            await message.Channel.SendMessageAsync($"Unbanned {target.Mention}");
+            await _banService.Save(_bannedUserIds.Where(id => id != target));
+            _bannedUserIds.Remove(target);
+            await message.Channel.SendMessageAsync($"Unbanned <@{target}>");
         }
     }
 }

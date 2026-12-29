@@ -114,7 +114,7 @@ namespace DiscordBot.Games
         }
 
         /// <summary>The cards that earn the XP: the strongest <see cref="GangRules.CrewSize"/>.</summary>
-        public static List<BattlePerson> XpCards(IEnumerable<BattlePerson> cards) => GangRules.Defenders(cards ?? Enumerable.Empty<BattlePerson>());
+        public static List<BattlePerson> XpCards(IEnumerable<BattlePerson> cards) => GangRules.Crew(cards ?? Enumerable.Empty<BattlePerson>());
 
         /// <summary>The rounds, in order, for these fighters. <paramref name="next"/> gives uniform draws in [0, 1). The last gang left wins.</summary>
         public static List<GangFightRound> Run(IReadOnlyList<GangFightFighter> fighters, Func<double> next)

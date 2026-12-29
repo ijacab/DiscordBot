@@ -72,22 +72,23 @@ namespace Common.Helpers
                     }
 
                     int lastNewLineIndex = fieldLimitSubstring.LastIndexOf('\n');
-                    int lastCommaIndex = fieldLimitSubstring.LastIndexOf(',');
+                    int lastCommaIndex = fieldLimitSubstring.LastIndexOf(", "); //in a list, never the comma inside a number like 123,456
 
+                    //at the end of a line if there is one, else between two items of a list
                     string outputSubstring;
-                    if (lastCommaIndex > lastNewLineIndex)
-                    {
-                        endOfSubstringIndex = lastCommaIndex;
-                        outputSubstring = fieldLimitSubstring.Substring(0, endOfSubstringIndex);
-                    }
-                    else if (lastCommaIndex < lastNewLineIndex)
+                    if (lastNewLineIndex > 0)
                     {
                         endOfSubstringIndex = lastNewLineIndex;
                         outputSubstring = fieldLimitSubstring.Substring(0, endOfSubstringIndex);
                     }
+                    else if (lastCommaIndex > 0)
+                    {
+                        endOfSubstringIndex = lastCommaIndex;
+                        outputSubstring = fieldLimitSubstring.Substring(0, endOfSubstringIndex);
+                    }
                     else 
                     {
-                        //they are both -1 i.e. not found
+                        //neither was found
                         outputSubstring = fieldLimitSubstring;
                     }
 

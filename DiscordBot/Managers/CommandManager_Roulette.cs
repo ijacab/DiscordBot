@@ -26,7 +26,7 @@ namespace DiscordBot.Managers
             if (args.Count == 0)
             {
                 await message.Channel.SendMessageAsync(
-                    RouletteView.HowToBet + " Pressing **Spin again** plays your own last bets.",
+                    RouletteView.HowToBet + " Pressing **Spin again** plays your own last bets, at the same % of your cash.",
                     components: RouletteView.Buttons());
                 return;
             }
@@ -51,7 +51,8 @@ namespace DiscordBot.Managers
                 return;
             }
             //nothing to repeat yet: ask for bets instead
-            if (!_rouletteManager.TryLastBets(component.User.Id, out var last))
+            CoinAccount account = await _coinService.Get(component.User.Id, component.User.Username);
+            if (!_rouletteManager.TryLastBets(component.User.Id, account.NetWorth, out var last))
             {
                 await component.RespondWithModalAsync(BetsModal());
                 return;
@@ -59,7 +60,6 @@ namespace DiscordBot.Managers
 
             //the result is a new message, so acknowledge without posting anything yet
             await component.DeferAsync();
-            CoinAccount account = await _coinService.Get(component.User.Id, component.User.Username);
             var bets = action == "spin" ? last : RouletteView.Scale(last, action, account.NetWorth);
             await PlayRoulette(component, account, bets);
         }

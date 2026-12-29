@@ -52,15 +52,13 @@ namespace Tests
         }
 
         [Fact]
-        public void TheCrew_IsTheBestRestedCards_AndEveryoneBestDefends()
+        public void TheCrew_IsTheBestCards_EveryTime()
         {
             var cards = new List<BattlePerson>
             {
                 RaidTests.AverageCard(1), RaidTests.AverageCard(30), RaidTests.AverageCard(20), RaidTests.AverageCard(10), RaidTests.AverageCard(5),
             };
-            cards[1].RestedUntilUtcTicks = Now.AddMinutes(30).Ticks;
-            Assert.Equal(new[] { 20, 10, 5 }, GangRules.Crew(cards, Now).Select(c => c.Level));
-            Assert.Equal(new[] { 30, 20, 10 }, GangRules.Defenders(cards).Select(c => c.Level));
+            Assert.Equal(new[] { 30, 20, 10 }, GangRules.Crew(cards).Select(c => c.Level));
             Assert.Equal(30, GangRules.At(cards, 1).Level);
             Assert.Throws<BadInputException>(() => GangRules.At(cards, 6));
         }

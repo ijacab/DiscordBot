@@ -32,8 +32,8 @@ namespace DiscordBot.Models
         public const int MaxTier = 6;
         /// <summary>The crypto tier: calm-ish noise, then sudden bursts of mooning or crashing, and a rebound after a crash.</summary>
         public const int CryptoTier = 6;
-        /// <summary>Normal crypto noise per tick, as a log move (about ±12%). Symmetric in log space, so it has no downward drift.</summary>
-        public const double CryptoSwing = 0.12;
+        /// <summary>The fresh push a tick gives an idle crypto, as a log move (about ±7%, before <see cref="StepCarry"/> and <see cref="Turbulence"/>). Symmetric in log space, so it has no downward drift.</summary>
+        public const double CryptoSwing = 0.072;
         /// <summary>Chance per idle tick that a moon streak starts. Equal to <see cref="CryptoCrashChance"/>.</summary>
         public const double CryptoMoonChance = 0.0225;
         /// <summary>
@@ -55,9 +55,9 @@ namespace DiscordBot.Models
         /// <summary>The last this many recovery ticks are the rebound. The ticks before them are the bottom.</summary>
         public const int CryptoReboundTicks = 40;
         /// <summary>Largest log move per tick at the bottom, up or down.</summary>
-        public const double CryptoBottomSwing = 0.04;
+        public const double CryptoBottomSwing = 0.032;
         /// <summary>Largest log move per tick while rebounding, up or down.</summary>
-        public const double CryptoReboundSwing = 0.06;
+        public const double CryptoReboundSwing = 0.048;
         /// <summary>Fraction of the log gap to the base price closed per tick while rebounding. Strong enough to beat the noise.</summary>
         public const double CryptoReboundReversion = 0.06;
         /// <summary>
@@ -74,17 +74,11 @@ namespace DiscordBot.Models
         public const double CryptoMegaMinLog = 2.302585092994046, CryptoMegaMaxLog = 11.512925464970229;
         /// <summary>A mega move is spread over this many ticks, so the chart ramps. Afterwards it fades back at the normal pull.</summary>
         public const int CryptoMegaMinTicks = 2 * CryptoStreakStretch, CryptoMegaMaxTicks = 6 * CryptoStreakStretch;
-        /// <summary>Selling can push a crypto's quote down at most this far (as a fraction of the fair price). Buying has no limit when it isn't crashing: the market is thin.</summary>
+        /// <summary>Selling can push a crypto's quote down at most this far (as a fraction of the fair price). Buying has no limit: the market is thin.</summary>
         public const double CryptoMaxSellImpact = 0.95;
-        /// <summary>
-        /// While a crypto is crashing (a crash streak, a mega crash or the bottom after one), buying can push its quote up at most this far
-        /// above the fair price in total (see <see cref="MaxBuyShares"/>), so one big buyer can't prop it up and turn the crash round.
-        /// </summary>
-        public const double CryptoCrashBuyImpact = 0.10;
-
         /// <summary>A coin lives this many ticks before it collapses: 3 to 7 days, picked at random when it launches.</summary>
         public const int CryptoMinLifeTicks = 3 * TicksPerDay, CryptoMaxLifeTicks = 7 * TicksPerDay;
-        /// <summary>The final collapse takes this many ticks (an hour): the price falls in equal log steps to its floor, then the coin is gone.</summary>
+        /// <summary>The final collapse takes this many ticks (an hour): the price falls in uneven log steps to its floor, then the coin is gone.</summary>
         public const int CryptoCollapseTicks = 12;
         /// <summary>Pull back to the base price on normal ticks, which bleeds off a moon over a few hours.</summary>
         public const double CryptoMeanReversionRate = 0.03;
@@ -92,8 +86,22 @@ namespace DiscordBot.Models
         public const double CryptoTickVolatility = 0.25;
         /// <summary>Shares a crypto is issued with. A thin market, so trades move it more.</summary>
         public const double CryptoSharesOutstanding = 20_000;
-        /// <summary>Fraction of the gap between the price and <see cref="BasePrice"/> closed on each tick.</summary>
-        public const double MeanReversionRate = 0.05;
+        /// <summary>
+        /// Fraction of the log gap between the price and <see cref="BasePrice"/> closed on each tick: half of it in about 7 hours. It was 0.05 with
+        /// swings 2.5 times as big, which kept prices in the same range but made every chart a band of static instead of a line that wanders.
+        /// </summary>
+        public const double MeanReversionRate = 0.008;
+        /// <summary>The fresh push a tick gives an ordinary stock, as a share of its tier's <see cref="MaxSwingByTier"/>.</summary>
+        public const double StepShare = 0.36;
+        /// <summary>
+        /// The share of a tick's move that carries into the next one, so prices curve instead of zigzagging. Kept low on purpose: a longer
+        /// carry would let anyone make money by buying whatever just went up.
+        /// </summary>
+        public const double StepCarry = 0.1;
+        /// <summary>How the size of the swings follows recent swings (quiet spells and busy spells, as in a real market): see <see cref="NextStep"/>.</summary>
+        private const double TurbulencePersistence = 0.88, TurbulenceReaction = 0.08, MinTurbulence = 0.25, MaxTurbulence = 5;
+        /// <summary>A mega move or the final collapse takes uneven steps: each is up to this much bigger or smaller than an even share of what is left.</summary>
+        private const double SlideUnevenness = 0.6;
         /// <summary>One price per 5 minute tick, so this is 7 days.</summary>
         public const int MaxHistoryPoints = 7 * 24 * 12;
 
@@ -149,15 +157,19 @@ namespace DiscordBot.Models
         public int MegaTicks { get; set; }
         /// <summary>The log move each tick of the running mega event (always positive; the sign is on <see cref="MegaTicks"/>).</summary>
         public double MegaStep { get; set; }
+        /// <summary>The log move left in the running mega event (always positive). 0 on one saved before it existed, which finishes in even steps of <see cref="MegaStep"/>.</summary>
+        public double MegaLogLeft { get; set; }
+        /// <summary>The last tick's ordinary log move, part of which carries into the next (<see cref="StepCarry"/>).</summary>
+        public double LastStep { get; set; }
+        /// <summary>How busy trading is: the variance of the swings, 1 on average.</summary>
+        public double Turbulence { get; set; } = 1;
         /// <summary>Ticks this crypto has been listed. Counted by <see cref="StockService"/> (a coin saved before lifespans starts at 0 and gets a full life).</summary>
         public int AgeTicks { get; set; }
         /// <summary>How many ticks this crypto lives before it collapses (<see cref="CryptoMinLifeTicks"/> to <see cref="CryptoMaxLifeTicks"/>). 0 until set.</summary>
         public int LifespanTicks { get; set; }
         /// <summary>Ticks left of the final collapse. 0 when it isn't collapsing.</summary>
         public int CollapseTicksLeft { get; set; }
-        /// <summary>The log fall each tick of the final collapse.</summary>
-        public double CollapseStep { get; set; }
-        /// <summary>The quote when the collapse began. Shorts close at this price when the coin goes (so a short can't profit from the fall: it is the same bet as before).</summary>
+        /// <summary>The quote when the collapse began, for the headline when the coin is gone.</summary>
         public double CollapseStartPrice { get; set; }
         /// <summary>The collapse has finished: this coin is worth nothing and is about to be taken off the market.</summary>
         public bool Collapsed { get; set; }
@@ -167,7 +179,10 @@ namespace DiscordBot.Models
         /// <summary>A lifespan in ticks for a uniform draw in [0, 1): 3 to 7 days.</summary>
         public static int LifespanFor(double u) => CryptoMinLifeTicks + (int)Math.Min(CryptoMaxLifeTicks - CryptoMinLifeTicks, Math.Floor(u * (CryptoMaxLifeTicks - CryptoMinLifeTicks + 1)));
 
-        /// <summary>Starts the final collapse: every other move stops and the price falls to its floor over <see cref="CryptoCollapseTicks"/> ticks.</summary>
+        /// <summary>
+        /// Starts the final collapse: every other move stops and the price falls to its floor over <see cref="CryptoCollapseTicks"/> ticks. Nothing
+        /// tells the players: it looks like any other mega crash until the coin is gone.
+        /// </summary>
         public void BeginCollapse()
         {
             MomentumTicks = 0;
@@ -175,30 +190,8 @@ namespace DiscordBot.Models
             CrashRecoveryTicks = 0;
             CollapseStartPrice = Price;
             CollapseTicksLeft = CryptoCollapseTicks;
-            CollapseStep = Math.Max(0, Math.Log(Math.Max(FairPrice, FloorPrice) / FloorPrice)) / CryptoCollapseTicks;
         }
 
-        /// <summary>
-        /// True while this crypto is crashing: a crash streak, a mega crash, the bottom after one, or its final collapse. Buying is limited
-        /// then (<see cref="MaxBuyShares"/>).
-        /// </summary>
-        public bool IsCrashing => IsCrypto && (MomentumTicks < 0 || MegaTicks < 0 || CrashRecoveryTicks > CryptoReboundTicks || IsCollapsing);
-
-        /// <summary>
-        /// The most shares that can be bought right now. Unlimited normally; while a crypto is crashing it is the number that would push the quote
-        /// to <see cref="CryptoCrashBuyImpact"/> above fair at most (none during the final collapse), so one big buyer can't reverse the crash.
-        /// </summary>
-        public int MaxBuyShares
-        {
-            get
-            {
-                if (!IsCrashing) return int.MaxValue;
-                if (IsCollapsing) return 0;
-                double headroom = CryptoCrashBuyImpact - Impact;
-                if (headroom <= 0) return 0;
-                return (int)Math.Min(int.MaxValue, Math.Floor(SharesOutstanding * Math.Pow(headroom / ImpactCoefficient, 2)));
-            }
-        }
         /// <summary>
         /// During a market crisis, the price an ordinary stock is pulled towards instead of <see cref="BasePrice"/>: where it was when
         /// the crisis began, moved by the crisis drift each tick. 0 outside a crisis (and on saves from before).
@@ -227,16 +220,33 @@ namespace DiscordBot.Models
         public StockRole Role { get; set; } = StockRole.Normal;
 
         /// <summary>Marks a safe haven or bond in listings. Null for an ordinary stock.</summary>
-        public string TypeEmoji => Role == StockRole.SafeHaven ? "🥇" : Role == StockRole.Bond ? "🏦" : IsCollapsing ? "💀" : null;
+        public string TypeEmoji => Role == StockRole.SafeHaven ? "🥇" : Role == StockRole.Bond ? "🏦" : null;
 
         /// <summary>What kind of listing this is, for headers: "safe haven", "bond", or the tier for ordinary stocks.</summary>
         public string KindLabel => Role == StockRole.SafeHaven ? "safe haven" : Role == StockRole.Bond ? "bond" : $"tier {RiskTier}";
 
-        /// <summary>Standard deviation of one tick's move as a fraction of the price.</summary>
-        public double TickVolatility => IsCrypto ? CryptoTickVolatility : MaxSwingByTier[RiskTier] / Math.Sqrt(3);
+        /// <summary>Rough standard deviation of one tick's move, as a fraction of the price, once what carries over is counted.</summary>
+        public double TickVolatility => IsCrypto ? CryptoTickVolatility : MaxSwingByTier[RiskTier] * StepShare / (1 - StepCarry) / Math.Sqrt(3);
 
         /// <summary>
-        /// Moves the fair price by a random amount within this stock's tier swing, pulls it back towards <see cref="BasePrice"/>,
+        /// The next ordinary log move: a fresh push of up to <paramref name="swing"/> either way (<paramref name="noise"/> in [-1, 1)) plus part of
+        /// the last move. The push is bigger after big pushes and smaller after small ones, so charts have calm and busy spells.
+        /// </summary>
+        private double NextStep(double noise, double swing)
+        {
+            double turbulence = Turbulence > 0 ? Turbulence : 1;
+            LastStep = StepCarry * LastStep + noise * swing * Math.Sqrt(turbulence);
+            double next = 1 - TurbulencePersistence - TurbulenceReaction + turbulence * (TurbulencePersistence + TurbulenceReaction * 3 * noise * noise); //3 x noise² is 1 on average
+            Turbulence = Math.Clamp(next, MinTurbulence, MaxTurbulence);
+            return LastStep;
+        }
+
+        /// <summary>One uneven step of a slide with <paramref name="left"/> to go in <paramref name="ticks"/> ticks. The last step takes all that is left.</summary>
+        private static double SlideStep(double left, int ticks, double noise) =>
+            ticks <= 1 ? left : left / ticks * (1 + SlideUnevenness * noise);
+
+        /// <summary>
+        /// Moves the fair price by a random step (<see cref="NextStep"/>), pulls it back towards <see cref="BasePrice"/>,
         /// then lets the trading impact fade. <paramref name="random"/> returns a value in [0, 1).
         /// Crypto works in log space and has bursts: a moon or crash streak of several big steps, then after a crash a short
         /// bottom and a strong rebound. Random draws, in order: the noise, then for a streak tick the step size, or for an idle
@@ -251,10 +261,12 @@ namespace DiscordBot.Models
 
             if (IsCrypto && CollapseTicksLeft > 0)
             {
-                //the final collapse: equal log steps to the floor, ignoring everything else. The last step lands exactly on it
+                //the final collapse: uneven log steps to the floor (as a mega crash takes, so it doesn't give itself away), ignoring everything
+                //else. The last step lands exactly on it
+                double fall = SlideStep(Math.Log(Math.Max(FairPrice, FloorPrice) / FloorPrice), CollapseTicksLeft, noise);
                 CollapseTicksLeft--;
                 PreviousPrice = Price;
-                FairPrice = CollapseTicksLeft == 0 ? FloorPrice : Math.Max(FloorPrice, Math.Round(FairPrice * Math.Exp(-CollapseStep), 4));
+                FairPrice = CollapseTicksLeft == 0 ? FloorPrice : Math.Max(FloorPrice, Math.Round(FairPrice * Math.Exp(-fall), 4));
                 Impact *= ImpactDecayPerTick;
                 RefreshQuote();
                 if (CollapseTicksLeft == 0) Collapsed = true;
@@ -277,13 +289,16 @@ namespace DiscordBot.Models
 
             if (!IsCrypto)
             {
-                moved = FairPrice * (1 + noise * MaxSwingByTier[RiskTier] * drift.SwingScale);
+                moved = FairPrice * Math.Exp(NextStep(noise, MaxSwingByTier[RiskTier] * StepShare * drift.SwingScale));
             }
             else if (MegaTicks != 0)
             {
-                //a mega boom or crash in progress: the same log step each tick, nothing else moves the price
+                //a mega boom or crash in progress: nothing else moves the price
                 int direction = Math.Sign(MegaTicks);
-                moved = FairPrice * Math.Exp(direction * MegaStep);
+                double left = MegaLogLeft > 0 ? MegaLogLeft : MegaStep * Math.Abs(MegaTicks);
+                double step = SlideStep(left, Math.Abs(MegaTicks), noise);
+                moved = FairPrice * Math.Exp(direction * step);
+                MegaLogLeft = left - step;
                 MegaTicks -= direction;
                 reversion = 0;
             }
@@ -320,6 +335,7 @@ namespace DiscordBot.Models
                     MegaStep = size / length;
                     moved = FairPrice * Math.Exp(direction * MegaStep);
                     MegaTicks = direction * (length - 1); //this tick was the first of the move
+                    MegaLogLeft = size - MegaStep;
                     reversion = 0;
                 }
                 else if (crash || moon)
@@ -332,7 +348,7 @@ namespace DiscordBot.Models
                 }
                 else
                 {
-                    moved = FairPrice * Math.Exp(noise * CryptoSwing);
+                    moved = FairPrice * Math.Exp(NextStep(noise, CryptoSwing));
                     reversion = CryptoMeanReversionRate;
                 }
             }
@@ -346,16 +362,13 @@ namespace DiscordBot.Models
             else
             {
                 //during a crisis the price is pulled towards a price that itself follows the crisis drift, not towards the old base,
-                //so the typical stock falls by its stated amount and the spread stays as narrow as in normal trading. Without that
-                //pull a stock random-walks for days, and the noise's own downward pull in log terms (a +30% then a -30% leaves it
-                //lower) took a mild crash far past its stated fall; that pull is cancelled here, as the reversion does in normal times
+                //so the typical stock falls by its stated amount and the spread stays as narrow as in normal trading. The noise is
+                //symmetric in log terms, so it adds no fall of its own
                 if (CrisisAnchor <= 0) CrisisAnchor = FairPrice;
                 CrisisAnchor = Math.Max(FloorPrice, CrisisAnchor * Math.Exp(drift.LogPerTick));
                 target = CrisisAnchor;
-                moved *= Math.Exp(-NoiseDrag(MaxSwingByTier[RiskTier] * drift.SwingScale));
             }
             moved = Math.Max(FloorPrice, moved);
-            //a fixed percentage move up or down has a negative average log change, so the price would slowly decay without this
             if (target > 0 && reversion > 0)
                 moved *= Math.Pow(target / moved, reversion);
 
@@ -364,18 +377,6 @@ namespace DiscordBot.Models
             FairPrice = Math.Max(FloorPrice, Math.Round(moved, 4));
             Impact *= ImpactDecayPerTick;
             RefreshQuote();
-        }
-
-        /// <summary>
-        /// The average log move of one tick of plain noise (a uniform percentage in ±<paramref name="swing"/>), which is below zero:
-        /// a +30% then a -30% leaves the price lower. <see cref="ApplyTick(Func{double}, MarketDrift)"/> adds its opposite during a
-        /// crisis, so the price follows the crisis drift and nothing more.
-        /// </summary>
-        public static double NoiseDrag(double swing)
-        {
-            if (swing < 1e-9) return 0;
-            if (swing >= 1) throw new ArgumentOutOfRangeException(nameof(swing), "A swing of 100% or more can take the price to zero.");
-            return ((1 + swing) * Math.Log(1 + swing) - (1 - swing) * Math.Log(1 - swing)) / (2 * swing) - 1;
         }
 
         /// <summary>The log size of a mega event for a uniform draw <paramref name="u"/> in [0, 1): at least ln 10, an exponential tail, cut off at ln 100,000.</summary>

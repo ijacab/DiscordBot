@@ -7,14 +7,12 @@ namespace DiscordBot.Games.Models.Cards
 {
     /// <summary>
     /// A player's gang: many cards (<see cref="MaxCards"/>), claimed from card drops in chat, fused up a rarity or scrapped for XP. A heist sends the
-    /// best <see cref="CrewSize"/> cards that aren't lying low, and the best <see cref="CrewSize"/> always defend.
+    /// best <see cref="CrewSize"/> cards, which are also the ones that defend.
     /// </summary>
     public static class GangRules
     {
         public const int MaxCards = 15;
         public const int CrewSize = 3;
-        /// <summary>A card that went on a raid lies low this long before it can go on another.</summary>
-        public static readonly TimeSpan RestTime = TimeSpan.FromHours(1);
         /// <summary>A foil has this much more power.</summary>
         public const double FoilBonus = 0.15;
 
@@ -67,12 +65,8 @@ namespace DiscordBot.Games.Models.Cards
         public static List<BattlePerson> Ordered(IEnumerable<BattlePerson> cards) =>
             new List<BattlePerson>(cards ?? Enumerable.Empty<BattlePerson>()).OrderByDescending(c => c.Power).ThenByDescending(c => c.Level).ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
 
-        /// <summary>Who goes on a raid: the strongest cards that aren't lying low.</summary>
-        public static List<BattlePerson> Crew(IEnumerable<BattlePerson> cards, DateTime now) =>
-            Ordered(cards).Where(c => !c.IsResting(now)).Take(CrewSize).ToList();
-
-        /// <summary>Who defends: the strongest cards, resting or not.</summary>
-        public static List<BattlePerson> Defenders(IEnumerable<BattlePerson> cards) => Ordered(cards).Take(CrewSize).ToList();
+        /// <summary>Who goes on a heist and who defends: the strongest cards. Cards never need a rest.</summary>
+        public static List<BattlePerson> Crew(IEnumerable<BattlePerson> cards) => Ordered(cards).Take(CrewSize).ToList();
 
         /// <summary>The card at a 1-based place in <see cref="Ordered"/>, as `.gang` numbers them.</summary>
         public static BattlePerson At(IList<BattlePerson> cards, int number)

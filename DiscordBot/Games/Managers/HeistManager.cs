@@ -425,7 +425,7 @@ namespace DiscordBot.Games.Managers
 
         /// <summary>
         /// Reposts the Vault dashboard every <see cref="VaultRepostEvery"/> (a new message at the bottom, the old one deleted) so gambling
-        /// can't bury it. Runs until the Vault is over (<see cref="Finish"/> removes it from the heists).
+        /// can't bury it. Skipped while nothing has happened in the channel since the last one, so a quiet channel isn't spammed. Runs until the Vault is over (<see cref="Finish"/> removes it from the heists).
         /// </summary>
         private void KeepVaultInView(Live live)
         {
@@ -442,7 +442,9 @@ namespace DiscordBot.Games.Managers
                     {
                         lock (_sync)
                             if (!_heists.ContainsKey(live.Session.Id)) return;
-                        await Publish(live, bump: true);
+                        var dashboard = live.Dashboard.Message;
+                        if (dashboard == null || _coinService.LastActiveUtc(dashboard.Channel.Id) > dashboard.CreatedAt.UtcDateTime || await live.Dashboard.PeopleTalkedSinceAsync())
+                            await Publish(live, bump: true);
                     }
                     catch (Exception ex)
                     {
@@ -515,7 +517,7 @@ namespace DiscordBot.Games.Managers
                 var leader = Account(s.LeaderId);
                 var target = Account(s.TargetId);
                 var lead = leader?.Cards.FirstOrDefault(c => c.Id == s.Members[0].LeadCardId);
-                var guard = target == null ? null : GangRules.Defenders(target.Cards).FirstOrDefault();
+                var guard = target == null ? null : GangRules.Crew(target.Cards).FirstOrDefault();
                 var room = s.Rooms[roll.Room];
                 var scene = new RaidScene
                 {

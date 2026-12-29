@@ -192,38 +192,90 @@ namespace DiscordBot.Managers
 
             bool pay = args[0].Equals("pay", StringComparison.OrdinalIgnoreCase);
             var rest = pay ? args.Skip(1).ToList() : args;
-            if (rest.Count < 1 || rest.Count > 2 || !int.TryParse(rest[0].TrimStart('#'), out int number)) throw new BadSyntaxException();
-            string amountText = rest.Count == 2 ? rest[1] : "max";
+            if (rest.Count > 2 || (rest.Count == 0 && !pay)) throw new BadSyntaxException();
 
+            //`.lien max` and `.lien pay max` (or just `.lien pay`) cover every property
+            if (rest.Count == 0 || (rest.Count == 1 && IsMax(rest[0])))
+            {
+                await message.Channel.SendMessageAsync(pay ? await PayAllLiens(message, account) : await MoveAllDebt(message, account, index));
+                return;
+            }
+            if (!int.TryParse(rest[0].TrimStart('#'), out int number)) throw new BadSyntaxException();
+            string amountText = rest.Count == 2 ? rest[1] : "max";
             var holding = _propertyService.Get(account, number);
+            string name = PropertyCatalog.DisplayName(holding.Kind).ToLower();
             if (pay)
             {
-                if (!Money.TryParse(amountText, Math.Min(holding.Lien, Math.Max(0, account.NetWorth)), out double amount))
+                if (holding.Lien <= 0) throw new BadInputException($"Your {name} has no lien to pay.");
+                if (account.NetWorth < 0.01) throw new BadInputException($"You have no cash to pay the {Money.Format(holding.Lien)} lien with.");
+                if (!Money.TryParse(amountText, Math.Min(holding.Lien, account.NetWorth), out double amount))
                     throw new BadInputException("That's not an amount. Try `.lien pay 1 5000` or `.lien pay 1 max`.");
                 var (_, paid) = await _propertyService.PayLien(account, number, amount);
-                await message.Channel.SendMessageAsync($"🏦 {message.Author.Mention} paid {Money.Format(paid)} off the lien on your {PropertyCatalog.DisplayName(holding.Kind).ToLower()}. " +
+                await message.Channel.SendMessageAsync($"🏦 {message.Author.Mention} paid {Money.Format(paid)} off the lien on your {name}. " +
                     (holding.Lien > 0 ? $"It still owes {Money.Format(holding.Lien)}." : "It's clear.") + $" Cash is now {Money.Format(account.NetWorth)}.");
                 return;
             }
 
-            if (!Money.TryParse(amountText, Math.Min(account.Debt, PropertyCatalog.LienRoom(holding, index)), out double move))
+            EnsureDebtToMove(account);
+            double room = PropertyCatalog.LienRoom(holding, index);
+            if (room < 1) throw new BadInputException($"Your {name} can't take any more lien: a lien is at most {PropertyCatalog.LienMaxShare:0%} of what it sells for.");
+            if (!Money.TryParse(amountText, Math.Min(account.Debt, room), out double move))
                 throw new BadInputException("That's not an amount. Try `.lien 1 5000` or `.lien 1 max`.");
             var (_, moved) = await _propertyService.MoveDebtToLien(account, number, move);
-            await message.Channel.SendMessageAsync($"🏦 {message.Author.Mention} moved {Money.Format(moved)} of your debt onto your {PropertyCatalog.DisplayName(holding.Kind).ToLower()} as a lien. " +
+            await message.Channel.SendMessageAsync($"🏦 {message.Author.Mention} moved {Money.Format(moved)} of your debt onto your {name} as a lien. " +
                 $"It grows {PropertyCatalog.LienHourlyInterest:0%} an hour instead of {CoinAccount.HourlyDebtInterest:0%} and is paid from the sale if you sell. `.lien pay {number}` clears it. You still owe {Money.Format(account.Debt)}.");
+        }
+
+        private static bool IsMax(string word) => word.Equals("max", StringComparison.OrdinalIgnoreCase) || word.Equals("all", StringComparison.OrdinalIgnoreCase);
+
+        private static void EnsureDebtToMove(CoinAccount account)
+        {
+            if (account.Debt < 1) throw new BadInputException("You don't owe anything, so there's no debt to move onto a property. `.lien pay max` pays liens off.");
+        }
+
+        /// <summary>`.lien pay max`: as much of every lien as the cash covers, the biggest first.</summary>
+        private async Task<string> PayAllLiens(SocketMessage message, CoinAccount account)
+        {
+            var owing = account.Properties.Where(p => p.Lien > 0).OrderByDescending(p => p.Lien).ToList();
+            if (owing.Count == 0) throw new BadInputException("You don't have any liens to pay.");
+            if (account.NetWorth < 0.01) throw new BadInputException($"You have no cash to pay your {Money.Format(owing.Sum(p => p.Lien))} of liens with.");
+            double paid = 0;
+            foreach (var holding in owing)
+            {
+                int number = account.Properties.IndexOf(holding) + 1;
+                if (number < 1 || account.NetWorth < 0.01) break;
+                paid += (await _propertyService.PayLien(account, number, holding.Lien)).Paid;
+            }
+            double left = account.Properties.Sum(p => p.Lien);
+            return $"🏦 {message.Author.Mention} paid {Money.Format(paid)} off your liens. " +
+                (left > 0 ? $"{Money.Format(left)} still owed on them." : "They're all clear.") + $" Cash is now {Money.Format(account.NetWorth)}.";
+        }
+
+        /// <summary>`.lien max`: as much debt as the properties can take, in order.</summary>
+        private async Task<string> MoveAllDebt(SocketMessage message, CoinAccount account, double index)
+        {
+            EnsureDebtToMove(account);
+            if (account.Properties.Count == 0) throw new BadInputException("You don't own any property to put a lien on.");
+            double moved = 0;
+            for (int number = 1; number <= account.Properties.Count && account.Debt >= 1; number++)
+                if (PropertyCatalog.LienRoom(account.Properties[number - 1], index) >= 1)
+                    moved += (await _propertyService.MoveDebtToLien(account, number, account.Debt)).Moved;
+            if (moved <= 0) throw new BadInputException($"None of your properties can take any more lien: a lien is at most {PropertyCatalog.LienMaxShare:0%} of what a property sells for.");
+            return $"🏦 {message.Author.Mention} moved {Money.Format(moved)} of your debt onto your property as liens, growing {PropertyCatalog.LienHourlyInterest:0%} an hour instead of {CoinAccount.HourlyDebtInterest:0%}. " +
+                $"You still owe {Money.Format(account.Debt)}. `.lien pay max` pays liens off.";
         }
 
         private static string LienText(CoinAccount account, double index)
         {
             if (account.Properties.Count == 0)
                 return $"You don't own any property. A lien moves your debt onto a property you own, at {PropertyCatalog.LienHourlyInterest:0%} an hour instead of {CoinAccount.HourlyDebtInterest:0%}.";
-            var lines = new List<string> { $"🏦 **Liens** · you owe {Money.Format(account.Debt)}. `.lien N amount` moves debt onto property N, `.lien pay N amount` pays it down." };
+            var lines = new List<string> { $"🏦 **Liens** · you owe {Money.Format(account.Debt)}. `.lien N amount` moves debt onto property N, `.lien pay N amount` pays it down, `.lien pay max` pays all you can." };
             for (int i = 0; i < account.Properties.Count && i < MaxPropertyLines; i++)
             {
                 var p = account.Properties[i];
                 lines.Add($"{i + 1}. {PropertyCatalog.Label(p.Kind)} · sells for {Money.Format(PropertyCatalog.SaleValue(p.Kind, index))} · lien {Money.Format(p.Lien)} · room {Money.Format(PropertyCatalog.LienRoom(p, index))}");
             }
-            lines.Add($"A lien is at most {PropertyCatalog.LienMaxShare:0%} of what a property sells for and grows {PropertyCatalog.LienHourlyInterest:0%} an hour. If it outgrows the property, the lender takes it.");
+            lines.Add($"A lien is at most {PropertyCatalog.LienMaxShare:0%} of what a property sells for and grows {PropertyCatalog.LienHourlyInterest:0%} an hour. Spare cash pays liens down once an hour. If one outgrows the property, the lender takes it.");
             return string.Join("\n", lines);
         }
 

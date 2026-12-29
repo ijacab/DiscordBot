@@ -119,7 +119,7 @@ namespace DiscordBot.Services
         {
             double first = points[0];
             var series = new List<IReadOnlyList<double>> { points.Select(p => first <= 0 ? 0 : (p - first) / first * 100).ToList() };
-            return StockChart.RenderMultiPng(series, Tick, StockChart.FormatPercentLabel, colour);
+            return StockChart.RenderMultiPng(series, Tick, StockChart.FormatPercentLabel, colour, floorAtZero: true);
         }
 
         private static string NameLine(Stock stock)

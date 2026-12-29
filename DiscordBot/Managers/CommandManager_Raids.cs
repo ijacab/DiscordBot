@@ -39,8 +39,8 @@ namespace DiscordBot.Managers
             var stake = args.Count > 1 ? StakeFrom(args[^1], attacker) : null;
             var who = stake == null ? args : args.Take(args.Count - 1).ToList();
             CoinAccount target;
-            try { target = FindRaidTarget(message, string.Join(" ", who)); }
-            catch (BadInputException) when (who.Count > 1) { target = FindRaidTarget(message, who[0]); } //as before: the first word alone
+            try { target = FindAccount(message, string.Join(" ", who)); }
+            catch (BadInputException) when (who.Count > 1) { target = FindAccount(message, who[0]); } //as before: the first word alone
             var (multiple, amount) = stake ?? (1, 0.0);
             //off the gateway task: planning posts a dashboard, which can wait on Discord
             _ = Task.Run(async () =>
@@ -77,41 +77,6 @@ namespace DiscordBot.Managers
             return (1, amount);
         }
 
-        /// <summary>A player to raid: a mention, an id, or the name on their account.</summary>
-        private CoinAccount FindRaidTarget(SocketMessage message, string text)
-        {
-            var accounts = _coinService.GetAll().Accounts;
-            ulong id = 0;
-            var mentioned = message.MentionedUsers.FirstOrDefault();
-            if (mentioned != null)
-            {
-                if (mentioned.IsBot) throw new BadInputException("Bots don't have anything to raid.");
-                id = mentioned.Id;
-            }
-            else
-            {
-                var match = Regex.Match(text ?? "", @"^<@!?(\d+)>$");
-                if (match.Success) ulong.TryParse(match.Groups[1].Value, out id);
-                else ulong.TryParse(text, out id);
-            }
-
-            CoinAccount found = id != 0 ? accounts.FirstOrDefault(a => a.UserId == id) : null;
-            if (found == null && id == 0)
-            {
-                string name = (text ?? "").Trim().TrimStart('@');
-                found = accounts.FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
-                if (found == null)
-                {
-                    var starts = accounts.Where(a => a.Name != null && a.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase)).ToList();
-                    if (starts.Count == 1) found = starts[0];
-                    else if (starts.Count > 1) throw new BadInputException($"More than one player starts with \"{name}\": {string.Join(", ", starts.Take(5).Select(a => a.Name))}. Use more of the name or @mention them.");
-                }
-            }
-            if (found == null || found.UserId == _botId)
-                throw new BadInputException("I can't find that player. @mention them, or use the name on the leaderboard.");
-            return found;
-        }
-
         private string RaidOverview(CoinAccount account, DateTime now)
         {
             var data = _coinService.GetAll();
@@ -119,7 +84,7 @@ namespace DiscordBot.Managers
             account.RevengeTokens.RemoveAll(t => t.ExpiresUtcTicks <= now.Ticks);
             var lines = new List<string>
             {
-                $"**Jobs left this hour:** {Math.Max(0, RaidRules.RaidsPerHour - account.RecentRaidUtcTicks.Count)} of {RaidRules.RaidsPerHour} · **your crew:** {RaidService.GangLabel(account, now)}",
+                $"**Jobs left this hour:** {Math.Max(0, RaidRules.RaidsPerHour - account.RecentRaidUtcTicks.Count)} of {RaidRules.RaidsPerHour} · **your crew:** {RaidService.GangLabel(account)}",
             };
             var wanted = data.Accounts.FirstOrDefault(a => a.UserId == data.MostWantedUserId);
             if (wanted != null)

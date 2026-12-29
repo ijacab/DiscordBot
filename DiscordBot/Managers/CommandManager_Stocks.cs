@@ -58,9 +58,16 @@ namespace DiscordBot.Managers
         {
             var market = _stockService.GetMarket();
             if (args.Count > 2) throw new BadSyntaxException();
-            //`.stocks all` is the table with all-time changes; plain `.stocks` shows the last day
-            bool allTime = args.Count == 1 && args[0].Equals("all", StringComparison.OrdinalIgnoreCase);
-            if (args.Count >= 1 && !allTime)
+            //`.stocks all` is the table and graphs over all time, `.stocks 24h` or `.stocks all 24h` over any window; plain `.stocks` graphs
+            //everything and lists the last day
+            bool everything = args.Count >= 1 && args[0].Equals("all", StringComparison.OrdinalIgnoreCase);
+            TimeSpan? marketWindow = null;
+            if (args.Count >= 1 && (everything || market.Find(args[0]) == null) && DurationParser.TryParseWindow(args[args.Count - 1], StockTickerCard.Tick, out TimeSpan asked) && (everything || args.Count == 1))
+                marketWindow = asked;
+            else if (everything && args.Count == 2)
+                throw new BadSyntaxException();
+            bool allTime = everything && marketWindow == null;
+            if (args.Count >= 1 && !everything && marketWindow == null)
             {
                 var chosen = market.Find(args[0]) ?? throw new BadInputException($"There's no stock called {args[0].ToUpper()}.");
                 //`.stocks SYMBOL` graphs the last day, `.stocks SYMBOL all` the whole history, `.stocks SYMBOL 48h` any window
@@ -77,14 +84,14 @@ namespace DiscordBot.Managers
 
             //the chart goes first, so it still arrives before the text if that gets split into more than one message.
             //gold and bonds barely move, so their flat lines are left off (their prices are in the list and `.stocks GOLD` still graphs them)
-            await SendMarketChart(message, market.Stocks.Where(s => s.Role == StockRole.Normal));
+            await SendMarketChart(message, market.Stocks.Where(s => s.Role == StockRole.Normal), marketWindow);
 
             string running = MarketEvents.StatusLine(_coinService.GetAll());
             //one table: a row a stock with its price and how it moved, the tiers as headings and the safe havens at the end
             var rows = new List<string>();
-            var head = new[] { "Stock", "Price", "5m", allTime ? "All" : "1d" };
+            var head = new[] { "Stock", "Price", "5m", allTime ? "All" : marketWindow != null ? args[args.Count - 1].ToLowerInvariant() : "1d" };
             string Change(double percent) => $"{percent:+0.0;-0.0;0.0}%";
-            IReadOnlyList<string> Cells(Stock stock) => new[] { stock.Symbol, "$" + Stock.FormatPrice(stock.Price), Change(stock.PercentChange), Change(allTime ? stock.AllTimeChange : DayChange(stock)) };
+            IReadOnlyList<string> Cells(Stock stock) => new[] { stock.Symbol, "$" + Stock.FormatPrice(stock.Price), Change(stock.PercentChange), Change(allTime ? stock.AllTimeChange : ChangeOver(stock, marketWindow ?? TimeSpan.FromDays(1))) };
 
             var sections = new List<(string Title, List<Stock> Stocks)>();
             foreach (var tier in market.Stocks.Where(s => s.Role == StockRole.Normal).GroupBy(s => s.RiskTier).OrderBy(g => g.Key))
@@ -103,24 +110,24 @@ namespace DiscordBot.Managers
                     lines.Add(all[row++]);
             }
             //the market event, the table and a small-print footer are separate blocks (a long event line ran into the table in one box)
-            string footer = "Updates every 5 minutes. 1d = the last day; .stocks all shows all time. .stocks SYMBOL graphs one (SYMBOL all, or 48h). Gold rises in a crash and bonds pay a steady yield. Trade with .buy .sell .short .cover or the menu.";
+            string footer = "Updates every 5 minutes. .stocks shows the last day, .stocks all shows all time and .stocks all 24h any window. .stocks SYMBOL graphs one (SYMBOL all, or 48h). Gold rises in a crash and bonds pay a steady yield. Trade with .buy .sell .short .cover or the menu.";
             await ComponentsV2Text.SendSectionsAsync(message.Channel, "Stock Market", new[] { running, TextTable.Block(lines) }, footer, StockPickMenu(StockTickerCard.Ordered(market.Stocks)));
         }
 
-        /// <summary>The % change over the last day of ticks (the same window `.stocks SYMBOL` graphs by default), or 0 with no history.</summary>
-        private static double DayChange(Stock stock)
+        /// <summary>The % change over the latest <paramref name="window"/> of ticks, or 0 with no history.</summary>
+        private static double ChangeOver(Stock stock, TimeSpan window)
         {
-            var points = StockTickerCard.Window(stock.History, TimeSpan.FromDays(1));
+            var points = StockTickerCard.Window(stock.History, window);
             if (points.Count == 0 || points[0] <= 0) return 0;
             return (points[points.Count - 1] - points[0]) / points[0] * 100;
         }
 
         /// <summary>
-        /// Every stock's % change since its first kept tick, as one panel per stock in a single image (two per row), so
+        /// Every stock's % change over <paramref name="window"/> (since its first kept tick when null), as one panel per stock in a single image (two per row), so
         /// prices of very different sizes are comparable. Each panel is labelled with its ticker.
         /// Stocks with fewer than two ticks have nothing to draw and are left out, and so are the safe havens (gold and bonds).
         /// </summary>
-        private static async Task SendMarketChart(SocketMessage message, IEnumerable<Stock> stocks)
+        private static async Task SendMarketChart(SocketMessage message, IEnumerable<Stock> stocks, TimeSpan? window = null)
         {
             var symbols = new List<string>();
             var charts = new List<MemoryStream>();
@@ -128,7 +135,7 @@ namespace DiscordBot.Managers
             {
                 foreach (var stock in stocks)
                 {
-                    var history = stock.History.Count > 0 ? stock.History : new List<double> { stock.Price };
+                    IReadOnlyList<double> history = stock.History.Count > 0 ? StockTickerCard.Window(stock.History, window) : new List<double> { stock.Price };
                     if (history.Count < 2) continue;
 
                     double first = history[0];
@@ -136,14 +143,15 @@ namespace DiscordBot.Managers
                     {
                         history.Select(p => first <= 0 ? 0 : (p - first) / first * 100).ToList()
                     };
-                    charts.Add(StockChart.RenderMultiPng(series, TimeSpan.FromMinutes(5), StockChart.FormatPercentLabel, StockChart.ColourForChange(stock.AllTimeChange)));
+                    charts.Add(StockChart.RenderMultiPng(series, TimeSpan.FromMinutes(5), StockChart.FormatPercentLabel, StockChart.ColourForChange(window == null ? stock.AllTimeChange : series[0][series[0].Count - 1]), floorAtZero: true));
                     symbols.Add(stock.Symbol.ToUpperInvariant());
                 }
                 if (charts.Count == 0) return;
 
                 using var grid = StockChart.RenderGridPng(charts, symbols, 2);
                 var embed = DiscordHelper.GetEmbedBuilder("Stock prices",
-                        "% change since each stock's first recorded tick, newest on the right. Green is above the launch price, red is below.")
+                        window == null ? "% change since each stock's first recorded tick, newest on the right. Green is above the launch price, red is below."
+                            : "% change over the window you asked for, newest on the right. Green is up over it, red is down.")
                     .WithImageUrl("attachment://stocks.png")
                     .Build();
                 await message.Channel.SendFileAsync(grid, "stocks.png", embed: embed);
@@ -287,22 +295,9 @@ namespace DiscordBot.Managers
 
         private async Task Portfolio(DiscordSocketClient client, SocketMessage message, List<string> args)
         {
-            if (args.Count > 1) throw new BadSyntaxException();
-
-            CoinAccount account;
-            if (args.Count == 0)
-            {
-                account = await _coinService.Get(message.Author.Id, message.Author.Username);
-            }
-            else if (DiscordHelper.TryGetUserId(args[0], out ulong userId))
-            {
-                account = _coinService.GetAll().Accounts.FirstOrDefault(a => a.UserId == userId)
-                    ?? throw new BadInputException("Account not found.");
-            }
-            else
-            {
-                throw new BadSyntaxException();
-            }
+            CoinAccount account = args.Count == 0
+                ? await _coinService.Get(message.Author.Id, message.Author.Username)
+                : FindAccount(message, string.Join(" ", args));
 
             var lines = PortfolioLines(account, own: account.UserId == message.Author.Id);
             var market = _stockService.GetMarket();

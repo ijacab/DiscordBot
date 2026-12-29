@@ -33,7 +33,8 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     CommandManager_Attacks.cs  .attacks: recap of the latest attacks on you
     CommandManager_Suggest.cs  .sug/.suggest: master suggestions list
     CommandManager_ConvoSettings.cs  .convoset: change `.convo` randomness live (ConvoSettings, convo_settings.json)
-    CommandManager_Crash.cs    .crash and its Cash out / Again buttons
+    CommandManager_Crash.cs    .crash and its Again / other bail-out point buttons
+    CommandManager_People.cs   who a command is about: a typed @mention, id or name to an account (Models/PlayerNames.cs)
     CommandManager_Gta.cs      .gta (and `garage`, `cheat`, `help`) and its street / chase / chop shop buttons
     CommandManager_GangFight.cs .gangfight and its Join / Start / Leave buttons
     CommandManager_Fun.cs      .roll .time .img .dbz (searches DuckDuckGo, downloads a working picture, posts it as a file) .face .lang .convo .convolang .scrapeconvo
@@ -53,7 +54,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
     RouletteView.cs               the roulette result message and buttons (pure text and ids), bet scaling
     Blackjack.cs  Roulette.cs     game rules
     DuckRace.cs                  duck race rules (5 ducks, winner-takes-all)
-    CrashGame.cs                 crash rules: crash point (97% payback for any target), multiplier over time
+    CrashGame.cs                 crash rules: crash point (97% payback for any bail-out point), payout
     Gta.cs                       `.gta` rules: cars, wanted stars, chase moves, `GtaRun` (pure; every gamble pays back 97%)
     GtaView.cs  GtaFlavor.cs     `.gta` screens and buttons / its words (districts, radio, cheat codes)
     HeistView.cs                 the heist dashboard text and buttons (planning, rooms, getaway, result)
@@ -64,7 +65,7 @@ DiscordBot/                    main app (DiscordBot.csproj, .sln lives here)
       SlotMachineManager.cs        slot sessions, spin settlement (one or up to 50 at once) and result display
       RouletteManager.cs           roulette: bet parsing, remembered last bets, spin settlement
       GtaManager.cs                `.gta` jobs: stake through BetManager, one move at a time under a gate, idle sweep, settles once
-      CrashManager.cs              crash rounds: launch, live multiplier edits, cash out, settle through BetManager
+      CrashManager.cs              crash: takes the bet, settles through BetManager at once, posts one result
       HeistManager.cs              heists: one live dashboard each, join/break in/deeper/run/split-or-betray buttons, timers, settles through RaidService
       GangFightManager.cs          gang fights: one lobby per channel, antes through BetManager, replays the rounds, pays the winner, card XP
       BlackjackManager.cs  DuckRaceManager.cs
@@ -138,7 +139,7 @@ Common/                        shared net10.0 lib
 
 WebAlerter/                    StrawmanChecker.cs, Models/StrawmanTrade.cs
 
-Tests/                         xunit: CrashManagerTests (rocket flights with a fake clock), ButtonAccessTests (other players pressing buttons), CryptoLifecycleTests (coin lifespans, collapse, buy limit), ChallengeTests, HeistTests (heists, the Vault, card drops), ShortTests, JackpotPrizeTests, MarketEventTests, JackpotUncappedTests, SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
+Tests/                         xunit: CrashManagerTests (launches settle at once), SuggestionBatchTests (names without a mention, bet shares, text splitting), ButtonAccessTests (other players pressing buttons), CryptoLifecycleTests (coin lifespans, collapse), ChallengeTests, HeistTests (heists, the Vault, card drops), ShortTests, JackpotPrizeTests, MarketEventTests, JackpotUncappedTests, SeasonArchiveTests, ConvoLangTests, FaceServiceTests, TablesAndPotTests (roulette, pot power-ups, all-time records, convo names), BlackjackTests, GPTHelperTests, WebAlerterTests, PropertyTests, PropertyTierTests, PortfolioPropertyTests, GangTests, RaidTests, DebtTests, AutoSellTests, TextPaginatorTests, DiscordConfigTests
 ```
 
 ## Where to look

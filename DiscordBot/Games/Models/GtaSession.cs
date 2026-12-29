@@ -25,6 +25,8 @@ namespace DiscordBot.Games.Models
 
         public ulong UserId { get; }
         public string Name { get; }
+        /// <summary>The stake as a share of the cash it came from, for the Again button.</summary>
+        public double BetShare { get; init; }
         public IMessageChannel Channel { get; }
         public IUserMessage Message { get; set; }
         public GtaRun Run { get; }

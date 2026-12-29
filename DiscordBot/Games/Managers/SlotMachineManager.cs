@@ -1,6 +1,7 @@
 ﻿using Discord;
 using DiscordBot.Exceptions;
 using DiscordBot.Managers;
+using DiscordBot.Models;
 using DiscordBot.Services;
 using Microsoft.Extensions.Logging;
 using System;
@@ -17,7 +18,16 @@ namespace DiscordBot.Games.Managers
     {
         public ulong UserId { get; init; }
         public string Name { get; init; }
-        public double Bet { get; set; }
+        /// <summary>What the next spin bets: <see cref="Share"/> of the cash, worked out again before each press.</summary>
+        public double Bet { get; private set; }
+        /// <summary>The bet as a share of the player's cash, so it grows and shrinks with it.</summary>
+        public double Share { get; private set; }
+        /// <summary>The player picked a bet: it's kept as a share of the cash they have (with none, the share stays as it was).</summary>
+        public void SetBet(double bet, double cash) => (Bet, Share) = (bet, cash < 1 ? Share : Money.ShareOf(bet, cash));
+        /// <summary>Works the bet out again from the cash there is now.</summary>
+        public void Refresh(double cash) => Bet = SlotMachineManager.ClampBet(Money.FromShare(Share, cash), cash);
+        /// <summary>One spin of a run was held to the cash that was left; the share stays.</summary>
+        internal void HoldTo(double bet) => Bet = bet;
         public int Spins { get; set; }
         public double SessionNet { get; set; }
         public SlotSymbol[][] LastWindow { get; set; }
@@ -95,7 +105,12 @@ namespace DiscordBot.Games.Managers
 
         public static double DefaultBet(double cash) => ClampBet(Math.Floor(cash * DefaultBetShare), cash);
 
-        public SlotSession Open(ulong userId, string name, double bet) => new SlotSession { UserId = userId, Name = name, Bet = bet };
+        public SlotSession Open(ulong userId, string name, double bet, double cash)
+        {
+            var session = new SlotSession { UserId = userId, Name = name };
+            session.SetBet(bet, cash);
+            return session;
+        }
 
         /// <summary>Ties a session to its message. A player has one machine at a time, so their earlier ones close.</summary>
         public void Attach(ulong messageId, SlotSession session)
@@ -152,7 +167,7 @@ namespace DiscordBot.Games.Managers
                 throw new BadInputException("You're out of cash to bet. Wait for the hourly $1,000.");
 
             double bet = ClampBet(session.Bet, account.NetWorth);
-            session.Bet = bet;
+            session.HoldTo(bet);
             await _betManager.InitiateBet(account, bet);
 
             SlotResult result;
@@ -217,7 +232,9 @@ namespace DiscordBot.Games.Managers
                 return false;
             try
             {
+                session.Refresh((await _coinService.Get(session.UserId, session.Name)).NetWorth);
                 SlotSpin spin = await Spin(session);
+                session.Refresh(spin.Cash); //the buttons show what the next press bets
                 await Show(message, session, spin);
                 return true;
             }
@@ -237,7 +254,9 @@ namespace DiscordBot.Games.Managers
                 return false;
             try
             {
+                session.Refresh((await _coinService.Get(session.UserId, session.Name)).NetWorth); //once: every spin of the run bets the same
                 SlotBatch batch = await SpinMany(session, count);
+                session.Refresh(batch.Last.Cash);
                 var (status, colour) = SlotView.BatchOutcome(batch);
                 await ShowScreen(message, session, new SlotScreen
                 {

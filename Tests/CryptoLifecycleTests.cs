@@ -69,7 +69,7 @@ namespace Tests
             Assert.False(owed.ContainsKey(1)); //worthless: nothing paid
             Assert.Equal(0, market.GetShares(1, "DEAD"));
             Assert.Contains("worthless", market.RecentSettled[1][0]);
-            Assert.Equal(500, owed[2], 2); //closed at 50, where it started falling: the margin back, no windfall from the fall
+            Assert.Equal(500 + 10 * (50 - coin.FloorPrice), owed[2], 2); //bought back at the floor: the margin and the whole fall
             Assert.Null(market.GetShort(2, "DEAD"));
             Assert.Null(market.Find("DEAD"));
             Assert.Contains("DEAD", market.CollapsedCoins);
@@ -102,61 +102,27 @@ namespace Tests
         }
 
         [Fact]
-        public void BuyingACrashingCoin_IsLimitedToAFewPercentOfImpact_ButABoomingOrIdleOneIsNot()
-        {
-            var idle = Coin();
-            Assert.Equal(int.MaxValue, idle.MaxBuyShares);
-
-            var crashing = Coin();
-            crashing.MomentumTicks = -4;
-            int limit = crashing.MaxBuyShares;
-            Assert.InRange(limit, 1, 20_000);
-            Assert.True(crashing.PreviewTrade(limit).NewImpact <= Stock.CryptoCrashBuyImpact + 1e-6);
-            Assert.True(crashing.PreviewTrade(limit * 4).NewImpact > Stock.CryptoCrashBuyImpact);
-
-            var megaCrash = Coin();
-            megaCrash.MegaTicks = -3;
-            Assert.True(megaCrash.MaxBuyShares < int.MaxValue);
-
-            var bottom = Coin();
-            bottom.CrashRecoveryTicks = Stock.CryptoRecoveryTicks;
-            Assert.True(bottom.MaxBuyShares < int.MaxValue);
-            bottom.CrashRecoveryTicks = Stock.CryptoReboundTicks; //the rebound: buy as you like
-            Assert.Equal(int.MaxValue, bottom.MaxBuyShares);
-
-            var boom = Coin();
-            boom.MomentumTicks = 4;
-            boom.MegaTicks = 3;
-            Assert.Equal(int.MaxValue, boom.MaxBuyShares);
-
-            crashing.Impact = Stock.CryptoCrashBuyImpact; //already pushed up that far
-            Assert.Equal(0, crashing.MaxBuyShares);
-        }
-
-        [Fact]
-        public void ACrashingCoin_RefusesABigBuy_AndACollapsingOneRefusesAnyBuyOrShort()
+        public void ACrashingOrCollapsingCoin_CanBeBoughtShortedAndCovered_WithNoLimit()
         {
             var coins = new CoinService(new LocalFileService(), new AppSettings { PrestigeDisabled = true });
             var stocks = new StockService(new LocalFileService(), coins);
             stocks.ClearAll().Wait();
-            var account = new CoinAccount { UserId = 940_001, Name = "buyer", NetWorth = 1_000_000_000 };
+            var account = new CoinAccount { UserId = 940_001, Name = "buyer", NetWorth = 1_000_000 };
             coins.GetAll().Accounts.Add(account);
             var coin = stocks.GetMarket().Stocks.Single(s => s.IsCrypto);
 
             coin.MomentumTicks = -5;
-            int limit = coin.MaxBuyShares;
-            Assert.Throws<BadInputException>(() => stocks.Buy(account, coin.Symbol, (limit + 1).ToString()));
-            var (_, shares, _) = stocks.Buy(account, coin.Symbol, "max"); //a max buy is cut to the limit
-            Assert.InRange(shares, 1, limit);
-            Assert.True(coin.Impact <= Stock.CryptoCrashBuyImpact + 1e-6);
-
             coin.BeginCollapse();
-            Assert.Throws<BadInputException>(() => stocks.Buy(account, coin.Symbol, "1"));
-            Assert.Throws<BadInputException>(() => stocks.Short(account, coin.Symbol, "1"));
+            var (_, shares, _) = stocks.Buy(account, coin.Symbol, "50%");
+            Assert.True(shares * coin.Price > 100_000); //half their cash went in, not a few percent of impact
+            stocks.Sell(account, coin.Symbol, "all");
+            stocks.Short(account, coin.Symbol, "1");
+            stocks.Cover(account, coin.Symbol, "all");
+            Assert.Null(stocks.GetMarket().GetShort(account.UserId, coin.Symbol));
         }
 
         [Fact]
-        public void AShortOnACollapsingCoin_CantBeCoveredOnTheWayDown_AndClosesWhereItStartedFalling()
+        public void AShortStillOpenWhenTheCoinDies_IsPaidAtTheFloor()
         {
             var coins = new CoinService(new LocalFileService(), new AppSettings { PrestigeDisabled = true });
             var stocks = new StockService(new LocalFileService(), coins);
@@ -168,11 +134,8 @@ namespace Tests
             var position = stocks.GetMarket().GetShort(account.UserId, coin.Symbol);
 
             coin.BeginCollapse();
-            coin.FairPrice = coin.Price = coin.Price / 10; //well down the fall
-            Assert.Throws<BadInputException>(() => stocks.Cover(account, coin.Symbol, "all"));
-
             coin.FairPrice = coin.Price = Stock.CryptoMinPrice;
-            double expected = position.EquityAt(coin.CollapseStartPrice);
+            double expected = position.EquityAt(coin.FloorPrice);
             var owed = stocks.GetMarket().CollapseCrypto(coin);
             Assert.Equal(expected, owed[account.UserId], 2);
         }
@@ -215,16 +178,13 @@ namespace Tests
             Assert.Equal(holderCash, holder.NetWorth, 2); //nothing was paid back: what they paid for the shares is gone
             Assert.True(shorter.NetWorth > shorterCash); //the short came back with its margin
             Assert.Null(market.GetShort(shorter.UserId, oldSymbol));
-            Assert.Contains(headlines, h => h.Contains("free fall") && h.Contains(oldSymbol));
-            Assert.Contains(headlines, h => h.Contains("collapsed") && h.Contains(next.Symbol));
-            //the headlines say who was left holding it, how long it lived and what replaced it
-            var fall = headlines.Single(h => h.Contains("free fall") && h.Contains(oldSymbol));
-            Assert.Contains("1 player holds 10 shares", fall);
+            //nothing gives the end away: the only headline is the one that says it's gone and what replaced it
+            Assert.Single(headlines, h => h.Contains(oldSymbol));
             var gone = headlines.Single(h => h.Contains("collapsed") && h.Contains(oldSymbol));
             Assert.Contains("**1** player lost 10 shares", gone);
             Assert.Contains("peaked at", gone);
             Assert.Contains($"launched at ${Stock.FormatPrice(launch)}", gone); //an event or crash moving the base price doesn't change it
-            Assert.Contains("1 short closed", gone);
+            Assert.Contains("1 short paid out", gone);
             Assert.Contains($"A new coin lists: **{next.Symbol}**", gone);
         }
     }

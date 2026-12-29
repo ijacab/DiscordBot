@@ -206,7 +206,7 @@ namespace Tests
             coins.GetAll().Accounts.Add(account);
             var bets = new BetManager(coins, new StockService(new LocalFileService(), coins), settings);
             var slots = new SlotMachineManager(coins, bets, NullLogger<SlotMachineManager>.Instance);
-            return (slots, coins, bets, account, slots.Open(5, "spinner", bet));
+            return (slots, coins, bets, account, slots.Open(5, "spinner", bet, cash));
         }
 
         [Fact]
@@ -388,13 +388,28 @@ namespace Tests
         }
 
         [Fact]
+        public void TheBet_IsAShareOfTheCash_AndFollowsIt()
+        {
+            var (_, _, _, _, session) = Setup(cash: 10_000, bet: 1_000);
+            session.Refresh(20_000);
+            Assert.Equal(2_000, session.Bet);
+            session.Refresh(500);
+            Assert.Equal(50, session.Bet);
+            session.Refresh(10_000); //shrinking and growing back loses nothing
+            Assert.Equal(1_000, session.Bet);
+            session.SetBet(10_000, 10_000);
+            session.Refresh(1_234.56);
+            Assert.Equal(1_234, session.Bet);
+        }
+
+        [Fact]
         public void Sessions_AreOnePerPlayer_AndCloseWhenIdle()
         {
             var (slots, _, _, _, first) = Setup();
             slots.Attach(100, first);
             Assert.True(slots.TryGet(100, out _));
 
-            var second = slots.Open(5, "spinner", 10);
+            var second = slots.Open(5, "spinner", 10, 1_000);
             slots.Attach(200, second); //their earlier machine closes
             Assert.False(slots.TryGet(100, out _));
             Assert.True(slots.TryGet(200, out _));

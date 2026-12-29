@@ -89,8 +89,9 @@ namespace DiscordBot.Games
             return builder.Build();
         }
 
-        public static MessageComponent Again(ulong userId, double bet) => new ComponentBuilder()
-            .WithButton($"🚗 Again · {Money.Format(bet)}", ComponentId.Build(Prefix, "again", userId.ToString(), bet.ToString(CultureInfo.InvariantCulture)), ButtonStyle.Primary)
+        /// <summary>Another job for the same share of the player's cash.</summary>
+        public static MessageComponent Again(ulong userId, double share) => new ComponentBuilder()
+            .WithButton($"🚗 Again · {Money.ShareLabel(share)}", ComponentId.Build(Prefix, "repeat", userId.ToString(), share.ToString(CultureInfo.InvariantCulture)), ButtonStyle.Primary)
             .Build();
 
         public static Embed Sold(GtaSession s, double paid, double cash, string extra, string why)
@@ -137,7 +138,7 @@ namespace DiscordBot.Games
             + $"At {GtaGame.WantedAt}⭐ the cops are on you: shake them (back alleys, roadblock or bridge jump, all gambles) or surrender for {GtaGame.SurrenderFee:0%} of the haul. "
             + $"A 🎨 respray ({GtaGame.RespraySplash:0%}) takes a star off first, a 🏁 street race doubles the haul or loses it, and the 💰 chop shop pays out.\n\n"
             + $"The haul tops out at {GtaGame.MaxMultiple:0}x the stake. A job left alone for {GtaGame.IdleLimit.TotalMinutes:0} minutes is sold for you. "
-            + $"`.gta` alone bets the minimum ({Money.MinBetShare:P0} of your cash); `.gta garage [@person]` shows the collection.\n\n"
+            + $"`.gta` alone bets the minimum ({Money.MinBetShare:P0} of your cash); `.gta garage [name]` shows the collection.\n\n"
             + $"Every gamble pays back {GtaGame.Payback:P0} on average, however you play.";
     }
 }

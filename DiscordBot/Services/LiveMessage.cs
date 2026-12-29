@@ -91,6 +91,17 @@ namespace DiscordBot.Services
             return true;
         }
 
+        /// <summary>How many of the messages after the dashboard are looked at for one from a person.</summary>
+        private const int TalkLookback = 50;
+
+        /// <summary>True when a person (not a bot) has posted in the channel since the dashboard was posted.</summary>
+        public async Task<bool> PeopleTalkedSinceAsync()
+        {
+            if (Message == null) return false;
+            var after = await Channel.GetMessagesAsync(Message.Id, Direction.After, TalkLookback).FlattenAsync();
+            return after.Any(m => !m.Author.IsBot);
+        }
+
         private async Task<bool> PostAsync(Frame frame, Embed[] embeds, MessageComponent components)
         {
             List<FileAttachment> files = frame.ToAttachments();

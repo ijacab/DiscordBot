@@ -78,7 +78,7 @@ namespace DiscordBot.Managers
             switch (action)
             {
                 case "crash":
-                    await component.RespondWithModalAsync(AmountModal(HubId("crashamt"), "Launch a rocket", "Your bet"));
+                    await component.RespondWithModalAsync(AmountModal(HubId("crashamt"), "Launch a rocket", "Your bet, and a bail-out like 5x", "1000, 10% or max, then 5x"));
                     return;
                 case "gta":
                     await component.RespondWithModalAsync(AmountModal(HubId("gtaamt"), "Start a job", "Your stake"));
@@ -90,7 +90,7 @@ namespace DiscordBot.Managers
                     CoinAccount account = await _coinService.Get(user.Id, user.Username);
                     if (Math.Floor(account.NetWorth) < 1) throw new BadInputException("You're out of cash to bet. Wait for the hourly $1,000.");
                     double bet = SlotMachineManager.DefaultBet(account.NetWorth);
-                    SlotSession session = _slotMachineManager.Open(account.UserId, user.Username, bet);
+                    SlotSession session = _slotMachineManager.Open(account.UserId, user.Username, bet, account.NetWorth);
                     var posted = await component.Channel.SendMessageAsync(embed: SlotView.Build(_slotMachineManager.Idle(session, account.NetWorth)),
                         components: SlotView.Buttons(account.UserId, bet, account.NetWorth));
                     _slotMachineManager.Attach(posted.Id, session);
@@ -100,7 +100,7 @@ namespace DiscordBot.Managers
                 case "roulette":
                     if (component.Channel == null) break;
                     await component.DeferAsync(ephemeral: true);
-                    await component.Channel.SendMessageAsync(RouletteView.HowToBet + " Pressing **Spin again** plays your own last bets.", components: RouletteView.Buttons());
+                    await component.Channel.SendMessageAsync(RouletteView.HowToBet + " Pressing **Spin again** plays your own last bets, at the same % of your cash.", components: RouletteView.Buttons());
                     await component.FollowupAsync("🎡 The table is below.", ephemeral: true);
                     return;
                 case "heist":
@@ -180,21 +180,22 @@ namespace DiscordBot.Managers
             await modal.DeferAsync(ephemeral: true);
             CoinAccount account = await _coinService.Get(modal.User.Id, modal.User.Username);
             string text = modal.Data.Components.FirstOrDefault(c => c.CustomId == "amount")?.Value?.Trim() ?? "";
+            if (action == "crashamt")
+            {
+                var (crashBet, target) = CrashBet(text.Split(' ', StringSplitOptions.RemoveEmptyEntries), account.NetWorth);
+                await _crashManager.Launch(account, crashBet, target, modal.Channel);
+                MarkActiveFromInteraction(modal);
+                await modal.FollowupAsync("🚀 Your rocket is below.", ephemeral: true);
+                return;
+            }
             if (!Money.TryParse(text, account.NetWorth, out double bet))
             {
                 await modal.FollowupAsync("That's not a bet. Try 1000, 10% or max.", ephemeral: true);
                 return;
             }
-            if (action == "gtaamt")
-            {
-                await _gtaManager.Start(account, bet, modal.Channel);
-                MarkActiveFromInteraction(modal);
-                await modal.FollowupAsync("🚨 Your job is below.", ephemeral: true);
-                return;
-            }
-            await _crashManager.Launch(account, bet, null, modal.Channel);
+            await _gtaManager.Start(account, bet, modal.Channel);
             MarkActiveFromInteraction(modal);
-            await modal.FollowupAsync("🚀 Your rocket is below.", ephemeral: true);
+            await modal.FollowupAsync("🚨 Your job is below.", ephemeral: true);
         }
 
         private Embed InvestPanel(CoinAccount account)
@@ -256,7 +257,7 @@ namespace DiscordBot.Managers
             string text = $"🎟️ Power-ups kept: {account.HeldPowerUps.Count}\n" +
                 $"⚔️ Attacks on you in the last 24 hours: {hits}{(net > 0 ? $", {Money.Format(net)} lost" : "")} (`.attacks`)\n" +
                 $"🏁 Challenge streak: {account.ChallengeStreak}\n" +
-                "Donate with `.donate @person amount`, see the leaderboard with `.lb`.";
+                "Donate with `.donate name amount`, see the leaderboard with `.lb`.";
             return DiscordHelper.GetEmbedBuilder($"👤 {account.Name}", text).Build();
         }
 

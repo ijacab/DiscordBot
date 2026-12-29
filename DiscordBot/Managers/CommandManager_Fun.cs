@@ -211,6 +211,12 @@ namespace DiscordBot.Managers
                     throw new BadInputException($"I haven't read anything from {ConvoCorpusService.DisplayNameOf(tagged[0])} yet, so I can't do their voice.");
                 args = args.Where(a => !Regex.IsMatch(a, @"^<@!?\d+>$")).ToList();
             }
+            else if (args.Count > 0 && model != null && model.HasSpeaker(args[0].TrimStart('@')))
+            {
+                //their username typed without a tag
+                only = args[0].TrimStart('@');
+                args = args.Skip(1).ToList();
+            }
 
             var lines = model?.Generate(RandomHelper.ThisThreadsRandom, string.Join(" ", args), only);
             if (lines != null && lines.Count > 0)

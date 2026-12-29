@@ -122,12 +122,17 @@ namespace DiscordBot.Services
             return lines;
         }
 
-        /// <summary>Called every minute: any cash the player has goes to paying their liens down, largest first (`.lien pay` does it by hand).</summary>
-        public async Task PayLiensFromCash(IEnumerable<ulong> skipUserIds)
+        /// <summary>
+        /// Called every minute, but pays each player's liens down (from all their cash, in order) only once an hour, so cash isn't gone the
+        /// moment it arrives (`.lien pay` does it by hand). A player with a bet open is paid for on the first minute after it closes.
+        /// </summary>
+        public async Task PayLiensHourly(IEnumerable<ulong> skipUserIds, DateTime now)
         {
             var skip = new HashSet<ulong>(skipUserIds);
-            foreach (var account in _coinService.GetAll().Accounts.Where(a => a.Properties.Any(p => p.Lien > 0) && a.NetWorth >= 1 && !skip.Contains(a.UserId)).ToList())
+            long hour = now.Ticks / TimeSpan.TicksPerHour;
+            foreach (var account in _coinService.GetAll().Accounts.Where(a => a.LastLienPaymentHour != hour && a.Properties.Any(p => p.Lien > 0) && !skip.Contains(a.UserId)).ToList())
             {
+                account.LastLienPaymentHour = hour;
                 for (int number = 1; number <= account.Properties.Count && account.NetWorth >= 1; number++)
                 {
                     if (account.Properties[number - 1].Lien <= 0) continue;

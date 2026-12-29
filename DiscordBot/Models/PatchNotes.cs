@@ -65,6 +65,14 @@ namespace DiscordBot.Models
 
         public static readonly IReadOnlyList<PatchNote> All = new List<PatchNote>
         {
+            new PatchNote("2026-12-29", "🚀 `.crash` is instant: pick a bail-out point (`.crash 1000 5x`) and it flies or blows straight away. No more laggy rocket."),
+            new PatchNote("2026-12-29", "🏦 Liens: `.lien pay max` pays all you can and `.lien max` moves all your debt onto property. Spare cash pays liens once an hour, not every minute."),
+            new PatchNote("2026-12-29", "👤 Names work without an @: `.pf name`, `.nw name`, `.donate name 1000`, `.stats name`."),
+            new PatchNote("2026-12-29", "🎰 Again and Spin buttons (crash, GTA, slots, roulette) repeat the same % of your cash, not the same dollars."),
+            new PatchNote("2026-12-29", "🪙 No buying or shorting limits in a crash any more. A dying coin gives no warning, and shorts still open when it dies are paid out."),
+            new PatchNote("2026-12-29", "📈 Stocks wander like real charts instead of zigzagging round one price. Net worth graphs start at $0. New: `.stocks all 24h`."),
+            new PatchNote("2026-12-29", "🕶️ Gang cards never need a rest, so the Vault can't tire out your crew. `.glitched` lists cards waiting on a glitch check."),
+            new PatchNote("2026-12-29", "🏁 No more \"use a power-up\" challenge. The Vault message only reposts if the channel is active, and long lists don't cut numbers in half."),
             new PatchNote("2026-12-22", "🏋️ `.train 3 10` trains card 3 up to level 10 with your cash (as far as it pays)."),
             new PatchNote("2026-12-22", "🏠 Debt that cash doesn't clear goes onto your property as a lien every minute, and cash pays the lien down. Auto-sell only sells when no property can take it."),
             new PatchNote("2026-12-22", "📊 `.stocks SYMBOL` graphs the last day, `.stocks SYMBOL all` the whole history. `.stocks` shows a 1d column, `.stocks all` the all-time one."),

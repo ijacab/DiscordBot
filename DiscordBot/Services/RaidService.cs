@@ -59,15 +59,10 @@ namespace DiscordBot.Services
             return null;
         }
 
-        /// <summary>Why <paramref name="member"/> has no crew to send right now (no gang, all resting, out of jobs this hour), or null.</summary>
+        /// <summary>Why <paramref name="member"/> has no crew to send right now (no gang, out of jobs this hour), or null.</summary>
         private static string CrewRefusal(CoinAccount member, DateTime now, bool hourlyLimit = true)
         {
             if (member.Cards.Count == 0) return "You need a gang to rob anyone. Grab a card when one drops in chat.";
-            if (GangRules.Crew(member.Cards, now).Count == 0)
-            {
-                long ready = member.Cards.Min(c => c.RestedUntilUtcTicks);
-                return $"Your whole gang is lying low after the last job. The first is ready in {Wait(new DateTime(ready, DateTimeKind.Utc) - now)}.";
-            }
             if (hourlyLimit && member.RecentRaidUtcTicks.Count >= RaidRules.RaidsPerHour)
             {
                 long next = member.RecentRaidUtcTicks.Min() + TimeSpan.TicksPerHour;
@@ -123,7 +118,7 @@ namespace DiscordBot.Services
                     TargetName = target.Name,
                     IsRevenge = revenge,
                     Solo = revenge,
-                    DefenderPower = RaidRules.TotalPower(GangRules.Defenders(target.Cards), target.Cards),
+                    DefenderPower = RaidRules.TotalPower(GangRules.Crew(target.Cards), target.Cards),
                     PunchDown = revenge ? 1 : RaidRules.PunchDownMultiplier(_totalWorth(leader), targetWorth),
                     BagCap = Math.Floor(Math.Max(0, targetWorth) * (target.Properties.Count > 0 ? RaidRules.MaxLootShare : RaidRules.StashMaxLootShare)),
                     Bounty = MostWantedBountyOn(target, now),
@@ -164,7 +159,7 @@ namespace DiscordBot.Services
                 if (refusal != null) throw new BadInputException(refusal);
                 if (session.Rooms.Sum(r => r.Loot) < 1 || session.BagCap < 1)
                     throw new BadInputException($"{target.Name} has nothing worth taking.");
-                var leading = MemberFor(leader, now);
+                var leading = MemberFor(leader);
                 session.TryJoin(leading);
                 leading.Stake = leaderStake == session.Stake ? 0 : leaderStake;
                 return session;
@@ -207,9 +202,9 @@ namespace DiscordBot.Services
             member.Stake = stake == session.Stake ? 0 : stake;
         }
 
-        private static HeistMember MemberFor(CoinAccount account, DateTime now)
+        private static HeistMember MemberFor(CoinAccount account)
         {
-            var crew = GangRules.Crew(account.Cards, now);
+            var crew = GangRules.Crew(account.Cards);
             return new HeistMember
             {
                 UserId = account.UserId,
@@ -233,7 +228,7 @@ namespace DiscordBot.Services
                     double stake = RaidRules.VaultStake(_totalWorth(member));
                     string vault = VaultRefusal(member, now, stake);
                     if (vault != null) throw new BadInputException(vault);
-                    var joining = MemberFor(member, now);
+                    var joining = MemberFor(member);
                     joining.Stake = stake;
                     session.TryJoin(joining);
                     return;
@@ -245,7 +240,7 @@ namespace DiscordBot.Services
                 double joinStake = Math.Min(session.Stake, Math.Floor(Math.Max(0, member.NetWorth))); //the usual stake, or all their cash when that's less
                 string refusal = HeistRefusal(member, target, now, false, joinStake);
                 if (refusal != null) throw new BadInputException(refusal);
-                var joiner = MemberFor(member, now);
+                var joiner = MemberFor(member);
                 if (session.TryJoin(joiner))
                 {
                     joiner.Stake = joinStake == session.Stake ? 0 : joinStake;
@@ -255,7 +250,7 @@ namespace DiscordBot.Services
         }
 
         /// <summary>
-        /// The crew breaks in: every member's job counts (hourly limit and the 6-hour gap on this target), their crews lie low, the leader's
+        /// The crew breaks in: every member's job counts (hourly limit and the 6-hour gap on this target), the leader's
         /// revenge is used up, then the first room is rolled. Members who can no longer go (their cards went, they spent the stake) drop out
         /// first; the leader dropping out stops a heist (in the Vault the next member leads instead). Returns the first room's roll.
         /// </summary>
@@ -279,15 +274,13 @@ namespace DiscordBot.Services
                 foreach (var member in session.Members)
                 {
                     var account = members.First(a => a.UserId == member.UserId);
-                    var fresh = MemberFor(account, now); //their crew as it is now
+                    var fresh = MemberFor(account); //their crew as it is now
                     member.Power = fresh.Power;
                     member.CrewCardIds = fresh.CrewCardIds;
                     member.LeadCardId = fresh.LeadCardId;
                     if (!session.IsVault) account.RecentRaidUtcTicks.Add(now.Ticks); //the Vault isn't a raid, so it doesn't use up one of the hour's jobs
                     Challenges.Note(account, ChallengeKind.JoinJob, now, size: session.IsVault ? session.StakeOf(member) : Math.Min(session.StakeOf(member), session.Stake)); //what they put in, never more than the usual stake, so raising can't farm the reward
                     if (target != null) account.LastRaidOnUtcTicks[target.UserId] = now.Ticks;
-                    foreach (var card in account.Cards.Where(c => member.CrewCardIds.Contains(c.Id)))
-                        card.RestedUntilUtcTicks = (now + GangRules.RestTime).Ticks;
                 }
                 if (!session.IsVault && !session.IsRevenge && target != null)
                 {
@@ -369,7 +362,7 @@ namespace DiscordBot.Services
                     var ids = session.Members.FirstOrDefault(m => m.UserId == a.UserId)?.CrewCardIds ?? new List<string>();
                     return a.Cards.Where(c => ids.Contains(c.Id)).ToList();
                 });
-                var defenders = GangRules.Defenders(target.Cards);
+                var defenders = GangRules.Crew(target.Cards);
                 string source = session.IsRevenge ? "Revenge heist" : "Heist";
                 bool raidedUp = members.Any(a => _totalWorth(a) < _totalWorth(target));
 
@@ -628,11 +621,11 @@ namespace DiscordBot.Services
         }
 
         /// <summary>A player's gang as a short phrase: "a crew of 3 (power 142)", or that they have none.</summary>
-        public static string GangLabel(CoinAccount account, DateTime now)
+        public static string GangLabel(CoinAccount account)
         {
             if (account.Cards.Count == 0) return "no gang";
-            var crew = GangRules.Crew(account.Cards, now);
-            return crew.Count == 0 ? $"{account.Cards.Count} cards, all lying low" : $"a crew of {crew.Count} (power {RaidRules.TotalPower(crew, account.Cards):0})";
+            var crew = GangRules.Crew(account.Cards);
+            return $"a crew of {crew.Count} (power {RaidRules.TotalPower(crew, account.Cards):0})";
         }
 
         public static string Money(double amount) => "$" + FormatHelper.GetCommaNumber(Math.Round(amount, 2));

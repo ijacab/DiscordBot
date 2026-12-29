@@ -66,7 +66,7 @@ namespace DiscordBot.Games
                 .WithDescription(text.ToString())
                 .AddField("Pays per line (x its share of your bet)", PayTable(), false)
                 .WithColor(screen.Colour)
-                .WithFooter($"Bet ${FormatHelper.GetCommaNumber(screen.Bet)} · Cash ${FormatHelper.GetCommaNumber(screen.Cash)} · Session {session} · {screen.Spins} spin{(screen.Spins == 1 ? "" : "s")}")
+                .WithFooter($"Bet ${FormatHelper.GetCommaNumber(screen.Bet)} ({Money.ShareLabel(Money.ShareOf(screen.Bet, screen.Cash))}) · Cash ${FormatHelper.GetCommaNumber(screen.Cash)} · Session {session} · {screen.Spins} spin{(screen.Spins == 1 ? "" : "s")}")
                 .Build();
         }
 

@@ -27,7 +27,7 @@ namespace DiscordBot.Games.Managers
         private readonly CoinService _coinService;
         private readonly BetManager _betManager;
         private readonly AppSettings _appSettings;
-        private readonly Dictionary<ulong, (List<RouletteChoice> Bets, DateTime At)> _last = new Dictionary<ulong, (List<RouletteChoice>, DateTime)>();
+        private readonly Dictionary<ulong, (List<RouletteChoice> Bets, double Cash, DateTime At)> _last = new Dictionary<ulong, (List<RouletteChoice>, double, DateTime)>();
         private readonly object _sync = new object();
 
         public RouletteManager(CoinService coinService, BetManager betManager, AppSettings appSettings)
@@ -39,14 +39,19 @@ namespace DiscordBot.Games.Managers
 
         public bool PrestigeDisabled => _appSettings.PrestigeDisabled;
 
-        /// <summary>The bets this player last played, for Spin again and the scaling buttons. False when they have none (or it was a while ago).</summary>
-        public bool TryLastBets(ulong userId, out List<RouletteChoice> bets)
+        /// <summary>
+        /// The bets this player last played, for Spin again and the scaling buttons: the same share of <paramref name="cash"/> as they were of
+        /// their cash then, so they grow and shrink with it. Never under the minimum a spin takes. False when they have none (or it was a while ago).
+        /// </summary>
+        public bool TryLastBets(ulong userId, double cash, out List<RouletteChoice> bets)
         {
             lock (_sync)
             {
                 if (_last.TryGetValue(userId, out var last) && DateTime.UtcNow - last.At <= Remembered)
                 {
-                    bets = last.Bets.ToList();
+                    double share = Money.ShareOf(last.Bets.Sum(b => b.Amount), last.Cash);
+                    double total = Math.Min(Math.Floor(Math.Max(0, cash)), Math.Max(Money.FromShare(share, cash), Math.Ceiling(cash * MinimumPercent / 100)));
+                    bets = RouletteView.ScaleTo(last.Bets, total);
                     return true;
                 }
             }
@@ -54,11 +59,11 @@ namespace DiscordBot.Games.Managers
             return false;
         }
 
-        private void Remember(ulong userId, List<RouletteChoice> bets)
+        private void Remember(ulong userId, List<RouletteChoice> bets, double cash)
         {
             lock (_sync)
             {
-                _last[userId] = (bets.ToList(), DateTime.UtcNow);
+                _last[userId] = (bets.ToList(), cash, DateTime.UtcNow);
                 foreach (ulong stale in _last.Where(p => DateTime.UtcNow - p.Value.At > Remembered).Select(p => p.Key).ToList())
                     _last.Remove(stale);
             }
@@ -142,6 +147,7 @@ namespace DiscordBot.Games.Managers
             var inputBets = bets.Select(b => new RouletteBet(userId, b.Choice, b.Amount)).ToList();
             double staked = inputBets.Sum(b => b.Amount);
 
+            double cashBefore = account.NetWorth;
             await _betManager.InitiateBet(account, staked, MinimumPercent);
 
             Tuple<List<string>, List<RouletteBet>> played;
@@ -158,7 +164,7 @@ namespace DiscordBot.Games.Managers
             var winning = played.Item2;
             double baseWinnings = winning.Sum(w => w.Amount + w.PayoutMultiple * w.Amount);
             var resolved = await _betManager.ResolveBet(userId, name, staked, baseWinnings, game: "Roulette");
-            Remember(userId, bets);
+            Remember(userId, bets, cashBefore);
 
             var notes = new[]
             {

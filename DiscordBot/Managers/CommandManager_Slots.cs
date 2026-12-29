@@ -48,7 +48,7 @@ namespace DiscordBot.Managers
             else
                 throw new BadSyntaxException();
 
-            SlotSession session = _slotMachineManager.Open(account.UserId, message.Author.Username, bet);
+            SlotSession session = _slotMachineManager.Open(account.UserId, message.Author.Username, bet, account.NetWorth);
             if (spinsAtOnce > 0)
                 await session.Gate.WaitAsync(); //held from the start, so a click on the new machine can't take the spins' place
             IUserMessage posted;
@@ -156,7 +156,8 @@ namespace DiscordBot.Managers
                 await component.FollowupAsync("That button doesn't do anything any more.", ephemeral: true);
                 return;
             }
-            session.Bet = SlotView.NextBet(action, session.Bet, account.NetWorth);
+            session.Refresh(account.NetWorth);
+            session.SetBet(SlotView.NextBet(action, session.Bet, account.NetWorth), account.NetWorth);
             session.LastUsed = DateTime.UtcNow;
             await ShowMachine(message, session, account);
         }
@@ -190,7 +191,7 @@ namespace DiscordBot.Managers
             }
 
             await modal.DeferAsync();
-            session.Bet = SlotMachineManager.ClampBet(amount, account.NetWorth);
+            session.SetBet(SlotMachineManager.ClampBet(amount, account.NetWorth), account.NetWorth);
             session.LastUsed = DateTime.UtcNow;
             await ShowMachine(modal.Message, session, account);
         }
